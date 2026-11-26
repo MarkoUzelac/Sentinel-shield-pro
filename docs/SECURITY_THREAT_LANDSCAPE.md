@@ -1,1 +1,1 @@
-The full Appendix upload is in progress; please do not use this interim file.
+Appendix publication failed; this file is temporarily unavailable. See the main README link.
