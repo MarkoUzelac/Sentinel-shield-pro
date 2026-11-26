@@ -105,7 +105,8 @@ class GeminiApiService {
         appendLine()
         appendLine("OBSERVED SECURITY EVENTS (${events.size}):")
         events.take(10).forEach { ev ->
-            appendLine("- [${ev.severity.name}/${ev.classification.name}] ${ev.title} | Evidence: ${ev.technicalEvidence}")
+            // Raw evidence may contain cell, network, or device identifiers; keep cloud prompts coarse.
+            appendLine("- Severity: ${ev.severity.name}; classification: ${ev.classification.name}; category: ${ev.category}")
         }
     }
 

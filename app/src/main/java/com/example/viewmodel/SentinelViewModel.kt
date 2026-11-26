@@ -547,6 +547,12 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setOpenCellIdExternalLookupsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            cellTowerRepository.setExternalLookupsEnabled(enabled)
+        }
+    }
+
     fun clearTowerCache() {
         viewModelScope.launch {
             cellTowerRepository.clearCache()

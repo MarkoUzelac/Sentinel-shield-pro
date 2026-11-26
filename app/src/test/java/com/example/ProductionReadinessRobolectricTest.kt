@@ -386,7 +386,7 @@ class ProductionReadinessRobolectricTest {
     }
 
     @Test
-    fun vpnSettingsScreen_containsNoApiKeyOrTileUrlTextFields() {
+    fun vpnSettingsScreen_exposesOnlyMaskedApiKeyInput_notTileUrlInput() {
         composeRule.setContent {
             MyApplicationTheme {
                 com.example.ui.screens.VpnSettingsScreen(
@@ -447,7 +447,8 @@ class ProductionReadinessRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        assertEquals(0, composeRule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).fetchSemanticsNodes().size)
+        assertEquals(1, composeRule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("opencellid_api_key_input").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_sat_eox_chip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_sat_esri_chip").performScrollTo().assertIsDisplayed()
     }

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.EvidenceStatus
@@ -30,6 +31,7 @@ fun VpnSettingsScreen(
     customSatelliteUrl: String,
     permissionState: PermissionDashboardState,
     onSaveOpenCellIdKey: (String) -> Unit = {},
+    onSetExternalLookupsEnabled: (Boolean) -> Unit = {},
     onClearTowerCache: () -> Unit,
     onSaveSatelliteUrl: (String) -> Unit,
     onSetRefreshInterval: (Int) -> Unit,
@@ -45,6 +47,8 @@ fun VpnSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
+    var openCellIdApiKey by remember { mutableStateOf("") }
+    var showOpenCellIdConsent by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -160,19 +164,98 @@ fun VpnSettingsScreen(
                 }
             }
 
-            // OpenCellID Real Database Status & Cache Management (configured via Secrets / BuildConfig)
+            // OpenCellID requires a personal key and explicit disclosure before identifiers leave the device.
             TacticalCard(
                 title = "OpenCellID Tower Registry API",
                 icon = Icons.Default.CellTower,
-                status = if (openCellIdConfig.apiKeyConfigured) EvidenceStatus.ACTIVE else EvidenceStatus.UNAVAILABLE
+                status = if (openCellIdConfig.apiKeyConfigured && openCellIdConfig.externalLookupsEnabled) {
+                    EvidenceStatus.ACTIVE
+                } else {
+                    EvidenceStatus.UNAVAILABLE
+                }
             ) {
                 TelemetryRow(
                     "API Key Status",
-                    if (openCellIdConfig.apiKeyConfigured) "CONFIGURED (BUILD SECRETS)" else "NOT CONFIGURED IN SECRETS",
+                    if (openCellIdConfig.apiKeyConfigured) "PERSONAL KEY STORED ENCRYPTED" else "PERSONAL KEY REQUIRED",
                     accentColor = if (openCellIdConfig.apiKeyConfigured) PhosphorSecondaryGreen else PhosphorAmber
                 )
+                TelemetryRow("External Lookups", if (openCellIdConfig.externalLookupsEnabled) "ENABLED BY USER" else "DISABLED")
                 TelemetryRow("Cached Cell Towers", "${openCellIdConfig.cachedTowerCount} towers cached")
                 TelemetryRow("Last Lookup Status", openCellIdConfig.lastSyncStatus)
+                OutlinedTextField(
+                    value = openCellIdApiKey,
+                    onValueChange = { openCellIdApiKey = it },
+                    label = { Text("Personal OpenCellID API key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth().testTag("opencellid_api_key_input")
+                )
+                Text(
+                    "The key is stored in encrypted Android Keystore-backed preferences. Do not use a shared service key embedded in the APK.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            onSaveOpenCellIdKey(openCellIdApiKey)
+                            openCellIdApiKey = ""
+                        },
+                        enabled = openCellIdApiKey.isNotBlank(),
+                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize().heightIn(min = 48.dp)
+                            .testTag("opencellid_save_key_button")
+                    ) { Text("SAVE KEY", fontSize = 10.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            onSaveOpenCellIdKey("")
+                            openCellIdApiKey = ""
+                        },
+                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize().heightIn(min = 48.dp)
+                            .testTag("opencellid_clear_key_button")
+                    ) { Text("CLEAR KEY", fontSize = 10.sp) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Allow external tower lookups", color = PhosphorTextPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Sends MCC, MNC, TAC/LAC, Cell ID and radio technology to OpenCellID when a local cache entry is missing.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PhosphorTextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = openCellIdConfig.externalLookupsEnabled,
+                        enabled = openCellIdConfig.apiKeyConfigured,
+                        onCheckedChange = { enabled ->
+                            if (enabled) showOpenCellIdConsent = true else onSetExternalLookupsEnabled(false)
+                        },
+                        modifier = Modifier.testTag("opencellid_external_lookup_switch")
+                    )
+                }
+                if (showOpenCellIdConsent) {
+                    AlertDialog(
+                        onDismissRequest = { showOpenCellIdConsent = false },
+                        title = { Text("Allow cellular identifier lookup?") },
+                        text = {
+                            Text(
+                                "When enabled, Sentinel Shield sends MCC, MNC, TAC/LAC, Cell ID and radio technology to OpenCellID to look up tower coordinates. OpenCellID also receives standard connection metadata such as your IP address and request time. This may reveal coarse network/location context. No lookup is sent until you confirm; you can disable it at any time."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                onSetExternalLookupsEnabled(true)
+                                showOpenCellIdConsent = false
+                            }) { Text("ALLOW LOOKUPS") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showOpenCellIdConsent = false }) { Text("CANCEL") }
+                        }
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = onClearTowerCache,

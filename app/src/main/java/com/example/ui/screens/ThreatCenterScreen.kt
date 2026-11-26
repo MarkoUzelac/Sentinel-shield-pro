@@ -47,11 +47,32 @@ fun ThreatCenterScreen(
 ) {
     val context = LocalContext.current
     var urlInput by remember { mutableStateOf("") }
+    var showGeminiConsent by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        if (showGeminiConsent) {
+            AlertDialog(
+                onDismissRequest = { showGeminiConsent = false },
+                title = { Text("Send a redacted security summary to cloud AI?") },
+                text = {
+                    Text(
+                        "Firebase AI Logic processes this request outside your device. The prompt contains Android version and security-patch posture, radio technology and signal level, plus event categories, severity and classification. Raw cell IDs, MCC/MNC, SIM identifiers, SSID/BSSID, precise coordinates and raw technical evidence are excluded. The AI provider receives standard request metadata such as IP address and request time. Continue only if you agree to this external processing."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showGeminiConsent = false
+                        onAnalyzeWithGemini()
+                    }) { Text("SEND REDACTED SUMMARY") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showGeminiConsent = false }) { Text("CANCEL") }
+                }
+            )
+        }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -114,13 +135,13 @@ fun ThreatCenterScreen(
                     icon = Icons.Default.Security
                 ) {
                     Text(
-                        text = "Generate an evidence-grounded threat assessment of currently observed radio and device posture events via Firebase AI Logic.",
+                        text = "Generate an evidence-grounded assessment using a redacted summary sent to Firebase AI Logic. This feature uses an external cloud service.",
                         style = MaterialTheme.typography.bodySmall,
                         color = PhosphorTextSecondary
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Button(
-                        onClick = onAnalyzeWithGemini,
+                        onClick = { showGeminiConsent = true },
                         enabled = geminiAnalysisState !is GeminiAnalysisState.Loading &&
                             geminiAnalysisState !is GeminiAnalysisState.Streaming,
                         colors = ButtonDefaults.buttonColors(
