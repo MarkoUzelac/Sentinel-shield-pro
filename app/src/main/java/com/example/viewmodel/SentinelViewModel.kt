@@ -770,7 +770,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         geminiJob?.cancel()
         val serving = _systemState.value.cellular.servingCell
         val servingSummary = if (serving != null) {
-            "${serving.technology} CI=${serving.cellId ?: "N/A"} MCC=${serving.mcc ?: "--"} MNC=${serving.mnc ?: "--"} ${serving.signalDbm ?: "--"} dBm"
+            "${serving.technology}, signal dBm=${serving.signalDbm ?: "UNAVAILABLE"}"
         } else {
             "UNAVAILABLE"
         }

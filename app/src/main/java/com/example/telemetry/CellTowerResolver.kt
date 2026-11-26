@@ -115,13 +115,11 @@ class CellTowerResolver {
                 setRequestProperty("User-Agent", "SentinelShield-PRO/1.0")
             }
 
-            val code = try {
-                conn.responseCode
-            } finally {
-                // Connection is disconnected below after the bounded response body is read.
-            }
-            val body = try {
-                if (code in 200..299) {
+            val code: Int
+            val body: String
+            try {
+                code = conn.responseCode
+                body = if (code in 200..299) {
                     conn.inputStream.bufferedReader().use { it.readText() }
                 } else {
                     conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""

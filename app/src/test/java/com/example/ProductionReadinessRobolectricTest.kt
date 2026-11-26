@@ -286,7 +286,7 @@ class ProductionReadinessRobolectricTest {
         val prompt = geminiService.buildDiagnosticPrompt(
             events = emptyList(),
             deviceSecurity = deviceSnap,
-            servingSummary = "LTE CI=101 -88 dBm"
+            servingSummary = "LTE, signal dBm=-88"
         )
         assertTrue(prompt.contains("LTE CI=101"))
 
