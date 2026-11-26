@@ -257,7 +257,7 @@ class BleCollector(private val context: Context) {
         if (!hasScanPermission()) return
 
         val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
             .build()
         try {
             scanner.startScan(null, settings, scanCallback)
