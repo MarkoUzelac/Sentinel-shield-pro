@@ -79,6 +79,13 @@ class PermissionRepository(
     fun hasPhoneState(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
 
+    fun hasPhoneNumbers(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_NUMBERS) == PackageManager.PERMISSION_GRANTED
+        } else {
+            hasPhoneState()
+        }
+
     fun hasNotifications(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -100,6 +107,7 @@ class PermissionRepository(
         val bleScan = hasBluetoothScan()
         val bleConnect = hasBluetoothConnect()
         val phone = hasPhoneState()
+        val phoneNumbers = hasPhoneNumbers()
         val notif = hasNotifications()
         val vpnAuth = isVpnAuthorized()
 
@@ -175,6 +183,20 @@ class PermissionRepository(
                 affectedFunctionality = "MCC/MNC/Cell ID/RSRP/SINR telemetry and rogue-cell downgrade anomaly detection.",
                 canRequestRuntime = true,
                 runtimePermissions = listOf(Manifest.permission.READ_PHONE_STATE)
+            ),
+            PermissionStatusItem(
+                key = "phone_numbers",
+                title = "SIM Line & Subscription Numbers",
+                statusLabel = if (phoneNumbers) "Granted" else "Denied",
+                isGrantedOrEnabled = phoneNumbers,
+                explanation = "Permits reading carrier-provisioned subscription line identifiers on Android 8.0+ without accessing call logs or audio.",
+                affectedFunctionality = "Multi-SIM line correlation and subscription metadata verification.",
+                canRequestRuntime = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
+                runtimePermissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    listOf(Manifest.permission.READ_PHONE_NUMBERS)
+                } else {
+                    listOf(Manifest.permission.READ_PHONE_STATE)
+                }
             ),
             PermissionStatusItem(
                 key = "notifications",

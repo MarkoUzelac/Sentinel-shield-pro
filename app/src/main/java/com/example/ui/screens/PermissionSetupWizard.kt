@@ -101,15 +101,29 @@ fun PermissionSetupWizard(
         }
     )
 
-    // 2. Accompanist PermissionState for Telephony / Phone State
-    val phonePermissionState = rememberPermissionState(
-        permission = Manifest.permission.READ_PHONE_STATE,
-        onPermissionResult = { granted ->
+    // 2. Accompanist MultiplePermissionsState for Telephony (READ_PHONE_STATE + READ_PHONE_NUMBERS on API 26+)
+    val phonePermissionsList = remember {
+        buildList {
+            add(Manifest.permission.READ_PHONE_STATE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                add(Manifest.permission.READ_PHONE_NUMBERS)
+            }
+        }
+    }
+    val phonePermissionsState = rememberMultiplePermissionsState(
+        permissions = phonePermissionsList,
+        onPermissionsResult = { resultMap ->
             hasRequestedPhone = true
-            feedbackBanner = if (granted) {
-                "Cellular Phone State access granted."
+            val stateGranted = resultMap[Manifest.permission.READ_PHONE_STATE] == true
+            val numbersGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                resultMap[Manifest.permission.READ_PHONE_NUMBERS] == true
             } else {
-                "Phone State denied. Carrier subscription details and cellular radio downgrade alerts are restricted."
+                stateGranted
+            }
+            feedbackBanner = when {
+                stateGranted && numbersGranted -> "Cellular Phone State & SIM Subscription permissions granted."
+                stateGranted -> "Phone State granted; SIM line number access remains limited."
+                else -> "Phone State denied. Carrier subscription details and cellular radio downgrade alerts are restricted."
             }
             onPermissionsUpdated()
         }
@@ -155,12 +169,15 @@ fun PermissionSetupWizard(
         )
     } else null
 
-    // Combined Accompanist state for all core runtime permissions (Location + Phone + Notifications)
+    // Combined Accompanist state for all core runtime permissions (Location + Phone State/Numbers + Notifications)
     val corePermissionsList = remember {
         buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
             add(Manifest.permission.READ_PHONE_STATE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                add(Manifest.permission.READ_PHONE_NUMBERS)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -210,7 +227,12 @@ fun PermissionSetupWizard(
         else -> PermissionFeedbackState.NOT_REQUESTED
     }
 
-    val phoneFeedback = classifySinglePermission(phonePermissionState.status, hasRequestedPhone)
+    val phoneFeedback = when {
+        phonePermissionsState.allPermissionsGranted -> PermissionFeedbackState.GRANTED
+        phonePermissionsState.shouldShowRationale -> PermissionFeedbackState.RATIONALE_NEEDED
+        hasRequestedPhone -> PermissionFeedbackState.PERMANENTLY_DENIED
+        else -> PermissionFeedbackState.NOT_REQUESTED
+    }
 
     val notificationsFeedback = if (notificationsPermissionState == null) {
         PermissionFeedbackState.GRANTED
@@ -380,18 +402,18 @@ fun PermissionSetupWizard(
                 )
             }
 
-            // 2. Phone State Card
+            // 2. Phone State & SIM Numbers Card
             item(key = "phone_card") {
                 AccompanistPermissionCard(
-                    title = "Phone State (Cellular Radio)",
+                    title = "Phone State & SIM Subscriptions",
                     icon = Icons.Default.CellTower,
                     feedbackState = phoneFeedback,
-                    explanation = "Allows reading active SIM carrier info, operator codes (MCC/MNC), network generation (2G/3G/4G/5G), and radio downgrade transitions.",
-                    rationaleText = "Phone State is strictly used for defensive RF telemetry and rogue-cell downgrade detection—Sentinel Shield never places calls or reads call audio.",
-                    permanentlyDeniedText = "Phone State was blocked. Open Android App Settings -> Permissions -> Phone and grant access to restore cellular security monitoring.",
-                    impactText = "Affects: SIM Operator, Cell Telemetry Service, 2G Downgrade Alerts",
+                    explanation = "Allows reading active SIM carrier info, subscription line identifiers, operator codes (MCC/MNC), network generation (2G/3G/4G/5G), and radio downgrade transitions.",
+                    rationaleText = "Phone State & SIM Number permissions are strictly used for defensive RF telemetry and rogue-cell downgrade detection—Sentinel Shield never places calls or reads call audio.",
+                    permanentlyDeniedText = "Phone permissions were blocked. Open Android App Settings -> Permissions -> Phone and grant access to restore cellular security monitoring.",
+                    impactText = "Affects: SIM Operator, Multi-SIM Metadata, Cell Telemetry Service, 2G Downgrade Alerts",
                     requestTestTag = "perm_enable_cellular_access",
-                    onRequestPermission = { phonePermissionState.launchPermissionRequest() },
+                    onRequestPermission = { phonePermissionsState.launchMultiplePermissionRequest() },
                     onOpenSettings = openAppSettings
                 )
             }

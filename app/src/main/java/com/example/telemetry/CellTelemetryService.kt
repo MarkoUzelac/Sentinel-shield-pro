@@ -34,8 +34,10 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.example.MainActivity
+import com.example.data.CellRepository
 import com.example.model.CellSignalMetric
 import com.example.model.CellularSnapshot
+import com.example.persistence.CellEntity as PersistenceCellEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,6 +68,7 @@ class CellTelemetryService : Service() {
 
     private lateinit var cellularRepository: CellularRepository
     private lateinit var sharedRepository: SentinelTelemetryRepository
+    private lateinit var cellRepository: CellRepository
     private var telephonyManager: TelephonyManager? = null
 
     private var telephonyCallbackApi31: Any? = null
@@ -78,6 +81,7 @@ class CellTelemetryService : Service() {
         super.onCreate()
         cellularRepository = CellularRepository(applicationContext)
         sharedRepository = SentinelTelemetryRepository.getInstance(applicationContext)
+        cellRepository = CellRepository.fromContext(applicationContext)
         telephonyManager = getSystemService(TelephonyManager::class.java)
         createNotificationChannel()
     }
@@ -100,6 +104,7 @@ class CellTelemetryService : Service() {
 
         val initialSnapshot = cellularRepository.getCellularSnapshot()
         sharedRepository.ingestCellSnapshot(initialSnapshot, fromServiceCallback = false)
+        persistSnapshotToRoom(initialSnapshot)
 
         val notification = buildForegroundNotification(initialSnapshot)
         startForegroundCompat(notification)
@@ -365,8 +370,37 @@ class CellTelemetryService : Service() {
 
     private fun handleSnapshotUpdate(snapshot: CellularSnapshot) {
         sharedRepository.ingestCellSnapshot(snapshot, fromServiceCallback = true)
+        persistSnapshotToRoom(snapshot)
         updateNotification(snapshot)
         broadcastTelemetryUpdate(snapshot)
+    }
+
+    private fun persistSnapshotToRoom(snapshot: CellularSnapshot) {
+        if (snapshot.cells.isEmpty()) return
+        val nowMs = System.currentTimeMillis()
+        val entities = snapshot.cells.map { cell ->
+            PersistenceCellEntity(
+                cellId = cell.cellId,
+                mcc = cell.mcc,
+                mnc = cell.mnc,
+                technology = cell.technology,
+                signalStrength = cell.signalDbm ?: cell.rsrp,
+                timestamp = nowMs,
+                areaCode = cell.areaCode,
+                pci = cell.pci,
+                registered = cell.registered,
+                capturedAt = snapshot.capturedAt
+            )
+        }
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                cellRepository.insertAll(entities)
+                val sevenDaysMs = 7L * 24L * 60L * 60L * 1000L
+                cellRepository.pruneOlderThan(nowMs - sevenDaysMs)
+            } catch (_: Exception) {
+                // Keep foreground telemetry resilient if database write encounters transient lock
+            }
+        }
     }
 
     private fun extractSignalMetrics(signalStrength: SignalStrength): List<CellSignalMetric> {

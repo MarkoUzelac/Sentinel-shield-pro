@@ -89,6 +89,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     val securityRepository = SecurityRepository(application, database.evidenceLogDao())
     val notificationRepository = NotificationRepository(application, database.notificationLogDao())
     val vpnRepository = VpnRepository(application, database.evidenceLogDao())
+    val cellRepository = com.example.data.CellRepository(database.persistenceCellDao())
 
     private val _systemState = MutableStateFlow(createInitialState())
     val systemState: StateFlow<SentinelSystemState> = _systemState.asStateFlow()
@@ -111,6 +112,9 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     val selectedCellId: StateFlow<String?> = sharedRepo.selectedCellId
     val persistedRecordCount: StateFlow<Int> = sharedRepo.persistedRecordCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    val persistedCellTelemetry: StateFlow<List<com.example.persistence.CellEntity>> =
+        cellRepository.latestTelemetry
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val selectedCellEntity: StateFlow<CellEntity?> = combine(
         sharedRepo.cellEntities,

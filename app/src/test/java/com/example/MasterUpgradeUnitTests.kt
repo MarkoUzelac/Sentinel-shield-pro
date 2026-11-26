@@ -6,6 +6,10 @@ import com.example.model.TowerLocationConfidence
 import com.example.repositories.OpenStreetMapProvider
 import com.example.telemetry.CellTowerResolver
 import com.wireguard.config.Config
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -99,5 +103,84 @@ class MasterUpgradeUnitTests {
         assertEquals("NR", entity.technology)
         assertEquals(-84, entity.signalStrength)
         assertEquals(ts, entity.timestamp)
+    }
+
+    @Test
+    fun cellRepository_abstractsCellDaoCrudAndStreams() = runBlocking {
+        val backing = MutableStateFlow<List<com.example.persistence.CellEntity>>(emptyList())
+        val fakeDao = object : com.example.persistence.CellDao {
+            private var nextId = 1L
+            override suspend fun insert(entity: com.example.persistence.CellEntity): Long {
+                val stored = if (entity.id == 0L) entity.copy(id = nextId++) else entity
+                backing.value = (backing.value.filterNot { it.id == stored.id } + stored)
+                    .sortedByDescending { it.timestamp }
+                return stored.id
+            }
+
+            override suspend fun insertAll(entities: List<com.example.persistence.CellEntity>) {
+                entities.forEach { insert(it) }
+            }
+
+            override fun observeLatest(limit: Int): kotlinx.coroutines.flow.Flow<List<com.example.persistence.CellEntity>> =
+                backing.map { it.take(limit) }
+
+            override fun observeById(id: Long): kotlinx.coroutines.flow.Flow<com.example.persistence.CellEntity?> =
+                backing.map { list -> list.find { it.id == id } }
+
+            override fun observeByCellId(cellId: Long, limit: Int): kotlinx.coroutines.flow.Flow<List<com.example.persistence.CellEntity>> =
+                backing.map { list -> list.filter { it.cellId == cellId }.take(limit) }
+
+            override fun observeByTechnology(technology: String, limit: Int): kotlinx.coroutines.flow.Flow<List<com.example.persistence.CellEntity>> =
+                backing.map { list -> list.filter { it.technology == technology }.take(limit) }
+
+            override fun observeCount(): kotlinx.coroutines.flow.Flow<Int> =
+                backing.map { it.size }
+
+            override suspend fun update(entity: com.example.persistence.CellEntity): Int {
+                val exists = backing.value.any { it.id == entity.id }
+                if (exists) {
+                    backing.value = backing.value.map { if (it.id == entity.id) entity else it }
+                }
+                return if (exists) 1 else 0
+            }
+
+            override suspend fun delete(entity: com.example.persistence.CellEntity): Int = deleteById(entity.id)
+
+            override suspend fun deleteById(id: Long): Int {
+                val before = backing.value.size
+                backing.value = backing.value.filterNot { it.id == id }
+                return before - backing.value.size
+            }
+
+            override suspend fun deleteOlderThan(cutoffTimestampMs: Long): Int {
+                val before = backing.value.size
+                backing.value = backing.value.filterNot { it.timestamp < cutoffTimestampMs }
+                return before - backing.value.size
+            }
+
+            override suspend fun clearAll() {
+                backing.value = emptyList()
+            }
+        }
+
+        val repo = com.example.data.CellRepository(fakeDao)
+        val insertedId = repo.insert(
+            com.example.persistence.CellEntity(
+                cellId = 9001L,
+                mcc = "310",
+                mnc = "410",
+                technology = "LTE",
+                signalStrength = -92,
+                timestamp = 1764100005000L
+            )
+        )
+        assertEquals(1L, insertedId)
+        assertEquals(1, repo.totalCount.first())
+        val lteList = repo.observeByTechnology("LTE").first()
+        assertEquals(1, lteList.size)
+        assertEquals(9001L, lteList.first().cellId)
+
+        assertEquals(1, repo.deleteById(insertedId))
+        assertEquals(0, repo.totalCount.first())
     }
 }

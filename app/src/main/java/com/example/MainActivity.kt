@@ -48,6 +48,7 @@ enum class SentinelTab(
 
 enum class IntelligenceSubTab(val label: String) {
     TOWERS("TOWERS"),
+    STREAM("STREAM"),
     GNSS("GNSS"),
     BLE("BLE"),
     WIFI("WI-FI"),
@@ -424,6 +425,7 @@ fun SentinelMainApp(
                                 onSelectCell = { viewModel.selectCell(it) },
                                 onRefresh = { viewModel.refreshAllTelemetry() }
                             )
+                            IntelligenceSubTab.STREAM -> CellTelemetryScreen()
                             IntelligenceSubTab.GNSS -> GnssMonitorScreen(
                                 gps = state.gps,
                                 gnss = gnssEvidence,
