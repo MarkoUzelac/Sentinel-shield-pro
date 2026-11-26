@@ -122,7 +122,7 @@ class CellTowerRepository(
                     lastSyncStatus = "SECURE_STORAGE_UNAVAILABLE"
                 )
             }
-            return
+            return@withContext
         }
 
         if (clean.isBlank()) {
