@@ -21,27 +21,19 @@
 
 ## 📲 Download Sentinel Shield PRO
 
-Download the latest verified Android APK directly from official GitHub Releases or the local repository release bundle:
+**Release status: no verified APK is currently published.** The repository contains the Android source and release workflow, but no APK binary or published GitHub Release is available yet. Do not use the old checksum or download paths as proof of a valid package.
 
 <p align="center">
-  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/releases/latest">
-    <img src="https://img.shields.io/badge/⬇️%20DOWNLOAD%20SENTINEL%20SHIELD%20PRO-LATEST%20VERSION-00E676?style=for-the-badge&logo=android&logoColor=black" alt="Download Latest APK" height="48" />
+  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/releases">
+    <img src="https://img.shields.io/badge/RELEASE%20STATUS-CHECK%20GITHUB%20RELEASES-00E676?style=for-the-badge&logo=android&logoColor=black" alt="Check GitHub Releases" height="48" />
   </a>
 </p>
 
-- **Official Releases Portal:** [https://github.com/MarkoUzelac/Sentinel-shield-pro/releases/latest](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases/latest)
-- **Direct APK Download (v1.0.0):** [SentinelShieldPRO-v1.0.0-debug.apk](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases/download/v1.0.0/SentinelShieldPRO-v1.0.0-debug.apk)
-- **Repository Pre-Staged Copy:** `releases/SentinelShieldPRO-v1.0.0-debug.apk`
-- **Verified SHA-256 Checksum:**
-  ```text
-  3a04bcae9c3670b6c1f4e705bb932208669287b15b31e68f83c54f90bc0a7d88  SentinelShieldPRO-v1.0.0-debug.apk
-  ```
+- **GitHub Releases:** [View published builds](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases)
+- **Build verification:** Follow the [Android CI workflow](.github/workflows/android-ci.yml).
+- **Release packaging:** Follow the [release workflow](.github/workflows/release.yml).
 
-### 📱 Installation Instructions (Sideloading)
-1. Download `SentinelShieldPRO-v1.0.0-debug.apk` from the link above.
-2. If prompted by Android, permit your browser or file manager to **Install unknown apps** (`Settings > Apps > Special app access > Install unknown apps`).
-3. Tap the downloaded APK file and follow the on-screen prompts to install.
-4. On first launch, follow the built-in **Permission Setup Wizard** to grant required radio permissions (`READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`, `POST_NOTIFICATIONS`, `BLUETOOTH_SCAN`).
+When a build has passed CI and a release is published, its APK, release type, and SHA-256 checksum will be listed on the release page. Debug builds must not be described as production-signed releases.
 
 ### ⚙️ Android Compatibility
 - **Minimum OS:** Android 7.0 Nougat (API Level 24)
@@ -352,6 +344,6 @@ For bug reports, feature requests, or documentation inquiries, please open an is
 ---
 
 ## U. Version and Release Information
-- **Application Version:** v1.0.0 (Production Release)
+- **Application Version:** 1.0 (project version; published APK release pending CI verification)
 - **Supported Android Versions:** Android 7.0 (API 24) through Android 16 (API 36)
 - **License:** Open Source / MIT (Documentation & Client Suite)
