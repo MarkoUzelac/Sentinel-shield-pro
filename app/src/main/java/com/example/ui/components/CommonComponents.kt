@@ -12,8 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,7 +42,10 @@ fun StatusBadge(
             .clip(RoundedCornerShape(4.dp))
             .background(bgColor)
             .border(1.dp, textColor.copy(alpha = 0.4f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Status $label"
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -54,8 +61,124 @@ fun StatusBadge(
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.5.sp
+            letterSpacing = 0.5.sp,
+            maxLines = 1,
+            softWrap = false
         )
+    }
+}
+
+@Composable
+fun TacticalLoadingBanner(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(PhosphorSurface)
+            .border(0.8.dp, PhosphorCyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+            .padding(12.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = message
+            },
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = PhosphorPrimary
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = PhosphorCyan,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        LinearProgressIndicator(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp)),
+            color = PhosphorPrimary,
+            trackColor = PhosphorSurfaceElevated
+        )
+    }
+}
+
+@Composable
+fun TacticalEmptyState(
+    title: String,
+    description: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    accentColor: Color = PhosphorCyan,
+    actionLabel: String? = null,
+    actionTestTag: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(PhosphorSurface)
+            .border(0.8.dp, PhosphorBorder, RoundedCornerShape(8.dp))
+            .padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(PhosphorBgSecondary)
+                .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = accentColor,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = PhosphorTextPrimary,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = PhosphorTextSecondary,
+            textAlign = TextAlign.Center
+        )
+        if (!actionLabel.isNullOrBlank() && onAction != null) {
+            Spacer(modifier = Modifier.height(2.dp))
+            OutlinedButton(
+                onClick = onAction,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = accentColor),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .let { if (actionTestTag != null) it.testTag(actionTestTag) else it }
+            ) {
+                Text(
+                    text = actionLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
 
@@ -118,7 +241,7 @@ fun TacticalCard(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (status != null) {
                         StatusBadge(status = status)
@@ -151,13 +274,22 @@ fun TelemetryRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary
+            color = TextSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
         )
         Text(
             text = value,
             style = if (isMono) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
             color = accentColor ?: TextPrimary,
-            fontWeight = if (isMono) FontWeight.SemiBold else FontWeight.Normal
+            fontWeight = if (isMono) FontWeight.SemiBold else FontWeight.Normal,
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
         )
     }
 }
@@ -186,13 +318,20 @@ fun EvidenceProvenanceFooter(
                 text = "SOURCE: $source",
                 fontSize = 9.sp,
                 fontFamily = FontFamily.Monospace,
-                color = TextMuted
+                color = TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
             )
             Text(
                 text = "AGE: ${freshnessMs?.let { "${it}ms" } ?: "UNAVAILABLE"}",
                 fontSize = 9.sp,
                 fontFamily = FontFamily.Monospace,
-                color = if (freshnessMs != null && freshnessMs > 300_000) StatusStale else NeonGreen
+                color = if (freshnessMs != null && freshnessMs > 300_000) StatusStale else NeonGreen,
+                maxLines = 1,
+                softWrap = false
             )
         }
         Text(
@@ -200,6 +339,8 @@ fun EvidenceProvenanceFooter(
             fontSize = 9.sp,
             fontFamily = FontFamily.Monospace,
             color = TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 2.dp)
         )
     }
@@ -214,7 +355,10 @@ fun SignalStrengthBar(
 ) {
     val activeBars = signalLevel?.coerceIn(0, maxBars) ?: 0
     Row(
-        modifier = modifier,
+        modifier = modifier.semantics {
+            contentDescription = signalDbm?.let { "Signal strength $it dBm, $activeBars of $maxBars bars" }
+                ?: "Signal strength unavailable"
+        },
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.Bottom
     ) {

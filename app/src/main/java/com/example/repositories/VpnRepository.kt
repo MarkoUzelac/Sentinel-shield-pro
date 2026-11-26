@@ -171,7 +171,11 @@ class VpnRepository(
     }
 
     fun getVpnConsentIntent(): Intent? = try {
-        vpnConsentIntentProvider?.invoke() ?: VpnService.prepare(context)
+        if (vpnConsentIntentProvider != null) {
+            vpnConsentIntentProvider.invoke()
+        } else {
+            VpnService.prepare(context)
+        }
     } catch (_: Exception) {
         null
     }

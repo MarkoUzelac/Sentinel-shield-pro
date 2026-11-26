@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.CellEvidence
@@ -44,260 +45,305 @@ fun CellTowersScreen(
     val servingCell = state.cellular.servingCell
     val neighborCells = state.cellular.neighborCells
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        // Header
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "CELL TOWER INTELLIGENCE",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "TOTAL OBSERVED: ${state.cellular.cells.size} (1 SERVING, ${neighborCells.size} NEIGHBORS)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NeonCyan
-                    )
-                }
-
-                IconButton(
-                    onClick = onRefresh,
-                    modifier = Modifier.testTag("towers_refresh_button")
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 760.dp)
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Header
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = NeonGreen)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
+                        Text(
+                            text = "CELL TOWER INTELLIGENCE",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "TOTAL OBSERVED: ${state.cellular.cells.size} (${if (servingCell != null) 1 else 0} SERVING, ${neighborCells.size} NEIGHBORS)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NeonCyan,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onRefresh,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("towers_refresh_button")
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh Cell Towers", tint = NeonGreen)
+                    }
                 }
             }
-        }
 
-        // Active SIM / Subscriptions Card
-        if (state.cellular.subscriptions.isNotEmpty()) {
+            if (state.isRefreshing && servingCell == null) {
+                item {
+                    TacticalLoadingBanner(
+                        message = "Querying modem serving & neighboring cell towers...",
+                        modifier = Modifier.testTag("towers_loading_state")
+                    )
+                }
+            }
+
+            // Active SIM / Subscriptions Card
+            if (state.cellular.subscriptions.isNotEmpty()) {
+                item {
+                    TacticalCard(
+                        title = "Active Subscriptions (${state.cellular.subscriptions.size})",
+                        icon = Icons.Default.SimCard
+                    ) {
+                        state.cellular.subscriptions.forEach { sub ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp)
+                                ) {
+                                    Text(
+                                        text = sub.carrierName ?: "Carrier Unspecified",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Slot ${sub.simSlotIndex} · SubID ${sub.subscriptionId} · ISO ${sub.countryIso ?: "--"}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (sub.isNetworkRoaming) {
+                                    StatusBadge(status = EvidenceStatus.STALE)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Primary Serving Cell Card
             item {
-                TacticalCard(
-                    title = "Active Subscriptions (${state.cellular.subscriptions.size})",
-                    icon = Icons.Default.SimCard
-                ) {
-                    state.cellular.subscriptions.forEach { sub ->
+                if (servingCell != null) {
+                    TacticalCard(
+                        title = "Primary Serving Cell (Registered)",
+                        icon = Icons.Default.CellTower,
+                        status = EvidenceStatus.ACTIVE,
+                        action = {
+                            IconButton(
+                                onClick = {
+                                    val info = "Tech: ${servingCell.technology}, MCC: ${servingCell.mcc}, MNC: ${servingCell.mnc}, CI: ${servingCell.cellId}, TAC: ${servingCell.areaCode}, PCI: ${servingCell.pci}, Signal: ${servingCell.signalDbm}dBm"
+                                    copyToClipboard(context, "Serving Cell Telemetry", info)
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("towers_copy_serving_button")
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy Serving Cell Telemetry", tint = NeonCyan, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            ) {
                                 Text(
-                                    text = sub.carrierName ?: "Carrier Unspecified",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = "${servingCell.technology} (MCC ${servingCell.mcc ?: "---"} / MNC ${servingCell.mnc ?: "--"})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = NeonGreen,
                                     fontWeight = FontWeight.Bold,
-                                    color = TextPrimary
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                servingCell.channelNumber?.let {
+                                    Text(
+                                        text = getBandDescription(servingCell.technology, it),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Column(horizontalAlignment = Alignment.End) {
+                                SignalStrengthBar(signalDbm = servingCell.signalDbm, signalLevel = servingCell.signalLevel)
                                 Text(
-                                    text = "Slot ${sub.simSlotIndex} · SubID ${sub.subscriptionId} · ISO ${sub.countryIso ?: "--"}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
-                                )
-                            }
-                            if (sub.isNetworkRoaming) {
-                                StatusBadge(status = EvidenceStatus.STALE)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Primary Serving Cell Card
-        item {
-            if (servingCell != null) {
-                TacticalCard(
-                    title = "Primary Serving Cell (Registered)",
-                    icon = Icons.Default.CellTower,
-                    status = EvidenceStatus.ACTIVE,
-                    action = {
-                        IconButton(onClick = {
-                            val info = "Tech: ${servingCell.technology}, MCC: ${servingCell.mcc}, MNC: ${servingCell.mnc}, CI: ${servingCell.cellId}, TAC: ${servingCell.areaCode}, PCI: ${servingCell.pci}, Signal: ${servingCell.signalDbm}dBm"
-                            copyToClipboard(context, "Serving Cell Telemetry", info)
-                        }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = NeonCyan, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "${servingCell.technology} (MCC ${servingCell.mcc ?: "---"} / MNC ${servingCell.mnc ?: "--"})",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = NeonGreen,
-                                fontWeight = FontWeight.Bold
-                            )
-                            servingCell.channelNumber?.let {
-                                Text(
-                                    text = getBandDescription(servingCell.technology, it),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
+                                    text = servingCell.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextTerminalGreen,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
 
-                        Column(horizontalAlignment = Alignment.End) {
-                            SignalStrengthBar(signalDbm = servingCell.signalDbm, signalLevel = servingCell.signalLevel)
-                            Text(
-                                text = servingCell.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextTerminalGreen,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = TacticalDarkCardBorder)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        TelemetryRow("Cell ID (CI / NCI)", servingCell.cellId?.toString() ?: "UNAVAILABLE")
+                        TelemetryRow("Tracking / Location Area (TAC/LAC)", servingCell.areaCode?.toString() ?: "UNAVAILABLE")
+                        TelemetryRow("Physical Cell ID (PCI / PSC)", servingCell.pci?.toString() ?: "UNAVAILABLE")
+                        servingCell.rsrp?.let { TelemetryRow("RSRP (Reference Signal Power)", "$it dBm") }
+                        servingCell.rsrq?.let { TelemetryRow("RSRQ (Reference Signal Quality)", "$it dB") }
+                        servingCell.sinr?.let { TelemetryRow("SINR (Signal-to-Interference-Noise)", "$it dB") }
+                        servingCell.rssi?.let { TelemetryRow("RSSI (Received Signal Strength)", "$it dBm") }
+                        servingCell.bandwidthKhz?.let { TelemetryRow("Channel Bandwidth", "${it / 1000} MHz") }
+                        TelemetryRow("Signal Evaluation", evaluateSignalQuality(servingCell.technology, servingCell.signalDbm))
+
+                        EvidenceProvenanceFooter(
+                            source = state.cellular.source,
+                            capturedAt = state.cellular.capturedAt,
+                            provenance = state.cellular.provenance,
+                            freshnessMs = state.cellular.freshnessMs
+                        )
                     }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = TacticalDarkCardBorder)
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    TelemetryRow("Cell ID (CI / NCI)", servingCell.cellId?.toString() ?: "UNAVAILABLE")
-                    TelemetryRow("Tracking / Location Area (TAC/LAC)", servingCell.areaCode?.toString() ?: "UNAVAILABLE")
-                    TelemetryRow("Physical Cell ID (PCI / PSC)", servingCell.pci?.toString() ?: "UNAVAILABLE")
-                    servingCell.rsrp?.let { TelemetryRow("RSRP (Reference Signal Power)", "$it dBm") }
-                    servingCell.rsrq?.let { TelemetryRow("RSRQ (Reference Signal Quality)", "$it dB") }
-                    servingCell.sinr?.let { TelemetryRow("SINR (Signal-to-Interference-Noise)", "$it dB") }
-                    servingCell.rssi?.let { TelemetryRow("RSSI (Received Signal Strength)", "$it dBm") }
-                    servingCell.bandwidthKhz?.let { TelemetryRow("Channel Bandwidth", "${it / 1000} MHz") }
-                    TelemetryRow("Signal Evaluation", evaluateSignalQuality(servingCell.technology, servingCell.signalDbm))
-
-                    EvidenceProvenanceFooter(
-                        source = state.cellular.source,
-                        capturedAt = state.cellular.capturedAt,
-                        provenance = state.cellular.provenance,
-                        freshnessMs = state.cellular.freshnessMs
-                    )
-                }
-            } else {
-                TacticalCard(
-                    title = "Serving Cell",
-                    icon = Icons.Default.CellTower,
-                    status = state.cellular.status
-                ) {
-                    Text(
-                        text = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                            "Cellular access unavailable. Ensure runtime permissions (ACCESS_FINE_LOCATION and READ_PHONE_STATE) are granted."
+                } else {
+                    TacticalEmptyState(
+                        title = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) "Cellular Access Unavailable" else "No Serving Cell Detected",
+                        description = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
+                            "Ensure runtime permissions (ACCESS_FINE_LOCATION and READ_PHONE_STATE) are granted to query live towers."
                         } else {
                             "No registered serving cell currently detected by the radio subsystem."
                         },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
+                        icon = Icons.Default.CellTower,
+                        accentColor = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) PhosphorAmber else NeonCyan,
+                        actionLabel = if (!state.isRefreshing) "SCAN TOWERS" else null,
+                        actionTestTag = "towers_empty_scan_button",
+                        onAction = onRefresh,
+                        modifier = Modifier.testTag("towers_empty_state")
                     )
                 }
             }
-        }
 
-        // Neighboring Cells Header
-        item {
-            Text(
-                text = "NEIGHBORING OBSERVED CELLS (${neighborCells.size})",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-
-        // Neighboring Cells List
-        if (neighborCells.isEmpty()) {
+            // Neighboring Cells Header
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(TacticalDarkCard)
-                        .border(1.dp, TacticalDarkCardBorder, RoundedCornerShape(8.dp))
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No neighboring cell towers currently reported by device modem.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextMuted
+                Text(
+                    text = "NEIGHBORING OBSERVED CELLS (${neighborCells.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+
+            // Neighboring Cells List
+            if (neighborCells.isEmpty()) {
+                item {
+                    TacticalEmptyState(
+                        title = "No Neighboring Cell Towers",
+                        description = "No neighboring cell towers currently reported by the device modem.",
+                        icon = Icons.Default.Sensors,
+                        accentColor = TextMuted
                     )
                 }
-            }
-        } else {
-            itemsIndexed(neighborCells) { index, cell ->
-                val isSelected = selectedCell == cell
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) NeonCyan else TacticalDarkCardBorder,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .clickable { onSelectCell(if (isSelected) null else cell) },
-                    colors = CardDefaults.cardColors(containerColor = TacticalDarkCard)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+            } else {
+                itemsIndexed(neighborCells) { index, cell ->
+                    val isSelected = selectedCell == cell
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) NeonCyan else TacticalDarkCardBorder,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .clickable(onClickLabel = "Inspect neighbor tower #${index + 1}") {
+                                onSelectCell(if (isSelected) null else cell)
+                            },
+                        colors = CardDefaults.cardColors(containerColor = TacticalDarkCard)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "#${index + 1}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = NeonCyan,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${cell.technology} (MCC ${cell.mcc ?: "---"} / MNC ${cell.mnc ?: "--"})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
                                 Text(
-                                    text = "#${index + 1}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = NeonCyan,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${cell.technology} (MCC ${cell.mcc ?: "---"} / MNC ${cell.mnc ?: "--"})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary,
+                                    text = cell.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextTerminalCyan,
+                                    fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
 
-                            Text(
-                                text = cell.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextTerminalCyan,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "CI: ${cell.cellId ?: "N/A"} · PCI: ${cell.pci ?: "N/A"}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
-                            cell.channelNumber?.let {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Text(
-                                    text = "EARFCN/ARFCN: $it",
+                                    text = "CI: ${cell.cellId ?: "N/A"} · PCI: ${cell.pci ?: "N/A"}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = TextMuted
+                                    color = TextSecondary,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                cell.channelNumber?.let {
+                                    Text(
+                                        text = "EARFCN/ARFCN: $it",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextMuted
+                                    )
+                                }
                             }
                         }
                     }

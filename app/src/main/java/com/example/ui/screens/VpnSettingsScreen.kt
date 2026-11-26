@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.EvidenceStatus
@@ -45,251 +46,312 @@ fun VpnSettingsScreen(
 ) {
     val scrollState = rememberScrollState()
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "SYSTEM & SETTINGS",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = PhosphorTextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "OPENCELLID · FGS · VPN · PERMISSIONS · ALERTS",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PhosphorPrimary
-                )
-            }
-
-            IconButton(
-                onClick = onRefresh,
-                modifier = Modifier.testTag("vpn_settings_refresh_button")
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = PhosphorPrimary)
-            }
-        }
-
-        // Quick Module Shortcuts
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = onOpenVpnCenter,
-                colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorPrimary),
-                modifier = Modifier.weight(1f).testTag("settings_open_vpn_center_button")
-            ) {
-                Icon(Icons.Default.VpnKey, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("VPN CENTER", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
-            Button(
-                onClick = onOpenNotifications,
-                colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorCyan),
-                modifier = Modifier.weight(1f).testTag("settings_open_notifications_button")
-            ) {
-                Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("ALERTS", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = onOpenEvidenceArchive,
-                colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorSecondaryGreen),
-                modifier = Modifier.weight(1f).testTag("settings_open_evidence_button")
-            ) {
-                Icon(Icons.Default.FolderShared, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("EVIDENCE & EXPORT", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
-            Button(
-                onClick = onOpenPermissionWizard,
-                colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorAmber),
-                modifier = Modifier.weight(1f).testTag("settings_open_permissions_button")
-            ) {
-                Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("PERMISSIONS (${permissionState.items.count { it.isGrantedOrEnabled }}/${permissionState.items.size})", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        // OpenCellID Real Database Status & Cache Management (configured via Secrets / BuildConfig)
-        TacticalCard(
-            title = "OpenCellID Tower Registry API",
-            icon = Icons.Default.CellTower,
-            status = if (openCellIdConfig.apiKeyConfigured) EvidenceStatus.ACTIVE else EvidenceStatus.UNAVAILABLE
-        ) {
-            TelemetryRow(
-                "API Key Status",
-                if (openCellIdConfig.apiKeyConfigured) "CONFIGURED (BUILD SECRETS)" else "NOT CONFIGURED IN SECRETS",
-                accentColor = if (openCellIdConfig.apiKeyConfigured) PhosphorSecondaryGreen else PhosphorAmber
-            )
-            TelemetryRow("Cached Cell Towers", "${openCellIdConfig.cachedTowerCount} towers cached")
-            TelemetryRow("Last Lookup Status", openCellIdConfig.lastSyncStatus)
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onClearTowerCache,
-                modifier = Modifier.fillMaxWidth().testTag("settings_clear_tower_cache_button")
-            ) {
-                Text("CLEAR TOWER CACHE", fontSize = 10.sp)
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = openCellIdConfig.attribution, fontSize = 9.sp, color = TextMuted)
-        }
-
-        // MapLibre Built-In Satellite Imagery Presets (zero manual URL entry)
-        TacticalCard(
-            title = "MapLibre Satellite Tile Provider",
-            icon = Icons.Default.Map,
-            status = EvidenceStatus.ACTIVE
-        ) {
-            val esriUrl = com.example.repositories.OpenStreetMapProvider.ESRI_WORLD_IMAGERY_TILE_URL
-            val isEsriSelected = customSatelliteUrl == esriUrl
-            TelemetryRow(
-                "Active Satellite Feed",
-                if (isEsriSelected) "Esri World Imagery" else "EOX Sentinel-2 Cloudless (MapLibre)",
-                accentColor = PhosphorCyan
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = !isEsriSelected,
-                    onClick = { onSaveSatelliteUrl("") },
-                    label = { Text("EOX SENTINEL-2", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PhosphorPrimary.copy(alpha = 0.22f),
-                        selectedLabelColor = PhosphorPrimary
-                    ),
-                    modifier = Modifier.weight(1f).testTag("settings_sat_eox_chip")
-                )
-                FilterChip(
-                    selected = isEsriSelected,
-                    onClick = { onSaveSatelliteUrl(esriUrl) },
-                    label = { Text("ESRI IMAGERY", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PhosphorCyan.copy(alpha = 0.22f),
-                        selectedLabelColor = PhosphorCyan
-                    ),
-                    modifier = Modifier.weight(1f).testTag("settings_sat_esri_chip")
-                )
-            }
-        }
-
-        // Foreground CellTelemetryService & Battery Efficiency Card
-        TacticalCard(
-            title = "CellTelemetryService & Power Management",
-            icon = Icons.Default.BatteryChargingFull,
-            status = if (state.serviceState.isForegroundRunning) EvidenceStatus.ACTIVE else EvidenceStatus.UNAVAILABLE
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp)
+                .verticalScroll(scrollState)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Continuous Foreground Monitor",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = PhosphorTextPrimary
-                    )
-                    Text(
-                        text = "Uses TelephonyCallback + adaptive intervals; throttles in Battery Saver.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PhosphorTextSecondary
-                    )
-                }
-                Switch(
-                    checked = state.serviceState.isForegroundRunning,
-                    onCheckedChange = { enabled ->
-                        if (enabled) onStartService() else onStopService()
-                    },
-                    modifier = Modifier.testTag("settings_fgs_switch")
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "WorkManager Periodic Snapshot (15m)",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = PhosphorTextPrimary
-                    )
-                    Text(
-                        text = "Deferred low-battery-safe background verification without wake locks.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PhosphorTextSecondary
-                    )
-                }
-                Switch(
-                    checked = state.serviceState.workManagerScheduled,
-                    onCheckedChange = onToggleWorkManager,
-                    modifier = Modifier.testTag("settings_workmanager_switch")
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            TelemetryRow("Battery Mode", state.serviceState.batteryMode, accentColor = PhosphorCyan)
-            TelemetryRow(
-                "Device Battery",
-                state.battery.levelPercent?.let {
-                    "$it%${if (state.battery.isCharging) " (Charging)" else ""}${if (state.battery.isPowerSaveMode) " · Power Saver" else ""}"
-                } ?: "UNAVAILABLE"
-            )
-            TelemetryRow("Callbacks Captured", state.serviceState.callbackCount.toString())
-            TelemetryRow("Room Cell Rows", "$persistedRecordCount stored", accentColor = PhosphorPrimary)
-            if (persistedRecordCount > 0) {
-                Spacer(modifier = Modifier.height(6.dp))
-                OutlinedButton(
-                    onClick = onClearHistory,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorAmber),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.testTag("settings_clear_room_history_button")
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 ) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("CLEAR LOCAL CELL LOGS", fontSize = 10.sp)
+                    Text(
+                        text = "SYSTEM & SETTINGS",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = PhosphorTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "OPENCELLID · FGS · VPN · PERMISSIONS · ALERTS",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PhosphorPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                IconButton(
+                    onClick = onRefresh,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("vpn_settings_refresh_button")
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh System Settings", tint = PhosphorPrimary)
                 }
             }
-        }
 
-        // UI Polling Interval
-        TacticalCard(
-            title = "UI Polling Interval",
-            icon = Icons.Default.Timer
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Quick Module Shortcuts
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onOpenVpnCenter,
+                    colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorPrimary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_open_vpn_center_button")
+                ) {
+                    Icon(Icons.Default.VpnKey, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("VPN CENTER", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Button(
+                    onClick = onOpenNotifications,
+                    colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorCyan),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_open_notifications_button")
+                ) {
+                    Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("ALERTS", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onOpenEvidenceArchive,
+                    colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorSecondaryGreen),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_open_evidence_button")
+                ) {
+                    Icon(Icons.Default.FolderShared, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("EVIDENCE & EXPORT", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Button(
+                    onClick = onOpenPermissionWizard,
+                    colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorAmber),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_open_permissions_button")
+                ) {
+                    Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "PERMS (${permissionState.items.count { it.isGrantedOrEnabled }}/${permissionState.items.size})",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // OpenCellID Real Database Status & Cache Management (configured via Secrets / BuildConfig)
+            TacticalCard(
+                title = "OpenCellID Tower Registry API",
+                icon = Icons.Default.CellTower,
+                status = if (openCellIdConfig.apiKeyConfigured) EvidenceStatus.ACTIVE else EvidenceStatus.UNAVAILABLE
             ) {
-                listOf(3, 5, 10, 0).forEach { sec ->
-                    val label = if (sec == 0) "MANUAL" else "${sec}s"
-                    val isSelected = state.autoRefreshIntervalSec == sec
+                TelemetryRow(
+                    "API Key Status",
+                    if (openCellIdConfig.apiKeyConfigured) "CONFIGURED (BUILD SECRETS)" else "NOT CONFIGURED IN SECRETS",
+                    accentColor = if (openCellIdConfig.apiKeyConfigured) PhosphorSecondaryGreen else PhosphorAmber
+                )
+                TelemetryRow("Cached Cell Towers", "${openCellIdConfig.cachedTowerCount} towers cached")
+                TelemetryRow("Last Lookup Status", openCellIdConfig.lastSyncStatus)
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onClearTowerCache,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_clear_tower_cache_button")
+                ) {
+                    Text("CLEAR TOWER CACHE", fontSize = 10.sp)
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(text = openCellIdConfig.attribution, fontSize = 9.sp, color = TextMuted)
+            }
+
+            // MapLibre Built-In Satellite Imagery Presets (zero manual URL entry)
+            TacticalCard(
+                title = "MapLibre Satellite Tile Provider",
+                icon = Icons.Default.Map,
+                status = EvidenceStatus.ACTIVE
+            ) {
+                val esriUrl = com.example.repositories.OpenStreetMapProvider.ESRI_WORLD_IMAGERY_TILE_URL
+                val isEsriSelected = customSatelliteUrl == esriUrl
+                TelemetryRow(
+                    "Active Satellite Feed",
+                    if (isEsriSelected) "Esri World Imagery" else "EOX Sentinel-2 Cloudless (MapLibre)",
+                    accentColor = PhosphorCyan
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
-                        selected = isSelected,
-                        onClick = { onSetRefreshInterval(sec) },
-                        label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        selected = !isEsriSelected,
+                        onClick = { onSaveSatelliteUrl("") },
+                        label = { Text("EOX SENTINEL-2", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = PhosphorPrimary.copy(alpha = 0.22f),
                             selectedLabelColor = PhosphorPrimary
                         ),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_sat_eox_chip")
                     )
+                    FilterChip(
+                        selected = isEsriSelected,
+                        onClick = { onSaveSatelliteUrl(esriUrl) },
+                        label = { Text("ESRI IMAGERY", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PhosphorCyan.copy(alpha = 0.22f),
+                            selectedLabelColor = PhosphorCyan
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_sat_esri_chip")
+                    )
+                }
+            }
+
+            // Foreground CellTelemetryService & Battery Efficiency Card
+            TacticalCard(
+                title = "CellTelemetryService & Power Management",
+                icon = Icons.Default.BatteryChargingFull,
+                status = if (state.serviceState.isForegroundRunning) EvidenceStatus.ACTIVE else EvidenceStatus.UNAVAILABLE
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Continuous Foreground Monitor",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = PhosphorTextPrimary
+                        )
+                        Text(
+                            text = "Uses TelephonyCallback + adaptive intervals; throttles in Battery Saver.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PhosphorTextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = state.serviceState.isForegroundRunning,
+                        onCheckedChange = { enabled ->
+                            if (enabled) onStartService() else onStopService()
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("settings_fgs_switch")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "WorkManager Periodic Snapshot (15m)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = PhosphorTextPrimary
+                        )
+                        Text(
+                            text = "Deferred low-battery-safe background verification without wake locks.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PhosphorTextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = state.serviceState.workManagerScheduled,
+                        onCheckedChange = onToggleWorkManager,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("settings_workmanager_switch")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                TelemetryRow("Battery Mode", state.serviceState.batteryMode, accentColor = PhosphorCyan)
+                TelemetryRow(
+                    "Device Battery",
+                    state.battery.levelPercent?.let {
+                        "$it%${if (state.battery.isCharging) " (Charging)" else ""}${if (state.battery.isPowerSaveMode) " · Power Saver" else ""}"
+                    } ?: "UNAVAILABLE"
+                )
+                TelemetryRow("Callbacks Captured", state.serviceState.callbackCount.toString())
+                TelemetryRow("Room Cell Rows", "$persistedRecordCount stored", accentColor = PhosphorPrimary)
+                if (persistedRecordCount > 0) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = onClearHistory,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorAmber),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_clear_room_history_button")
+                    ) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("CLEAR LOCAL CELL LOGS", fontSize = 10.sp)
+                    }
+                }
+            }
+
+            // UI Polling Interval
+            TacticalCard(
+                title = "UI Polling Interval",
+                icon = Icons.Default.Timer
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(3, 5, 10, 0).forEach { sec ->
+                        val label = if (sec == 0) "MANUAL" else "${sec}s"
+                        val isSelected = state.autoRefreshIntervalSec == sec
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onSetRefreshInterval(sec) },
+                            label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = PhosphorPrimary.copy(alpha = 0.22f),
+                                selectedLabelColor = PhosphorPrimary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_poll_${label.lowercase()}")
+                        )
+                    }
                 }
             }
         }

@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -206,25 +207,34 @@ fun TacticalMapScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 4.dp)
+            ) {
                 Text(
                     text = "MAPLIBRE TACTICAL MAP",
                     style = MaterialTheme.typography.titleLarge,
                     color = PhosphorTextPrimary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 val hdg = state.compass.azimuthDegrees?.let { "${it.roundToInt()}°" } ?: "N/A"
                 Text(
                     text = "GPS ${if (state.gps.latitude != null) "LOCKED" else "NO FIX"} · SATS ${gnss.satellitesUsedInFix}/${gnss.satellitesInView} · HDG $hdg",
                     style = MaterialTheme.typography.labelSmall,
                     color = PhosphorCyan,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 IconButton(
                     onClick = { showLayerSheet = !showLayerSheet },
-                    modifier = Modifier.testTag("map_layers_toggle_button")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("map_layers_toggle_button")
                 ) {
                     Icon(Icons.Default.Layers, contentDescription = "Toggle Layers", tint = PhosphorPrimary)
                 }
@@ -240,11 +250,18 @@ fun TacticalMapScreen(
                             )
                         }
                     },
-                    modifier = Modifier.testTag("map_recenter_button")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("map_recenter_button")
                 ) {
                     Icon(Icons.Default.MyLocation, contentDescription = "Center on GPS", tint = PhosphorCyan)
                 }
-                IconButton(onClick = onRefresh, modifier = Modifier.testTag("map_refresh_button")) {
+                IconButton(
+                    onClick = onRefresh,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("map_refresh_button")
+                ) {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh Telemetry", tint = PhosphorPrimary)
                 }
             }
@@ -261,62 +278,79 @@ fun TacticalMapScreen(
                 FilterChip(
                     selected = mapStyleMode == mode,
                     onClick = { onSelectMapStyle(mode) },
-                    label = { Text(mode.label, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                    label = { Text(mode.label, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = PhosphorCyan.copy(alpha = 0.22f),
                         selectedLabelColor = PhosphorCyan
-                    )
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("map_style_${mode.name.lowercase()}")
                 )
             }
             FilterChip(
                 selected = mapLayers.showCellularLayer,
                 onClick = { onToggleLayer { it.copy(showCellularLayer = !it.showCellularLayer) } },
-                label = { Text("CELL", fontSize = 10.sp) }
+                label = { Text("CELL", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                modifier = Modifier.minimumInteractiveComponentSize()
             )
             FilterChip(
                 selected = mapLayers.showVerifiedTowersLayer,
                 onClick = { onToggleLayer { it.copy(showVerifiedTowersLayer = !it.showVerifiedTowersLayer) } },
-                label = { Text("TOWERS (${verifiedTowers.size})", fontSize = 10.sp) }
+                label = { Text("TOWERS (${verifiedTowers.size})", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                modifier = Modifier.minimumInteractiveComponentSize()
             )
             FilterChip(
                 selected = mapLayers.showGnssLayer,
                 onClick = { onToggleLayer { it.copy(showGnssLayer = !it.showGnssLayer) } },
-                label = { Text("GNSS", fontSize = 10.sp) }
+                label = { Text("GNSS", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                modifier = Modifier.minimumInteractiveComponentSize()
             )
             FilterChip(
                 selected = mapLayers.showBleLayer,
                 onClick = { onToggleLayer { it.copy(showBleLayer = !it.showBleLayer) } },
-                label = { Text("BLE", fontSize = 10.sp) }
+                label = { Text("BLE", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                modifier = Modifier.minimumInteractiveComponentSize()
             )
             FilterChip(
                 selected = mapLayers.showWifiLayer,
                 onClick = { onToggleLayer { it.copy(showWifiLayer = !it.showWifiLayer) } },
-                label = { Text("WI-FI", fontSize = 10.sp) }
+                label = { Text("WI-FI", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                modifier = Modifier.minimumInteractiveComponentSize()
             )
         }
 
         if (showLayerSheet) {
             TacticalCard(title = "Cellular Tech & Overlay Filters", icon = Icons.Default.Tune) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     FilterChip(
                         selected = mapLayers.showNr5g,
                         onClick = { onToggleLayer { it.copy(showNr5g = !it.showNr5g) } },
-                        label = { Text("5G NR", fontSize = 10.sp) }
+                        label = { Text("5G NR", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     )
                     FilterChip(
                         selected = mapLayers.showLte4g,
                         onClick = { onToggleLayer { it.copy(showLte4g = !it.showLte4g) } },
-                        label = { Text("LTE", fontSize = 10.sp) }
+                        label = { Text("LTE", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     )
                     FilterChip(
                         selected = mapLayers.showLegacy2g3g,
                         onClick = { onToggleLayer { it.copy(showLegacy2g3g = !it.showLegacy2g3g) } },
-                        label = { Text("2G/3G", fontSize = 10.sp) }
+                        label = { Text("2G/3G", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     )
                     FilterChip(
                         selected = mapLayers.showGpsAccuracyRing,
                         onClick = { onToggleLayer { it.copy(showGpsAccuracyRing = !it.showGpsAccuracyRing) } },
-                        label = { Text("GPS RING", fontSize = 10.sp) }
+                        label = { Text("GPS RING", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     )
                 }
             }
@@ -373,7 +407,11 @@ fun TacticalMapScreen(
                     onClick = { mapLibreRef?.animateCamera(CameraUpdateFactory.zoomIn()) },
                     containerColor = PhosphorSurface.copy(alpha = 0.9f),
                     contentColor = PhosphorPrimary,
-                    shape = CircleShape
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("map_zoom_in_button")
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "Zoom In")
                 }
@@ -381,7 +419,11 @@ fun TacticalMapScreen(
                     onClick = { mapLibreRef?.animateCamera(CameraUpdateFactory.zoomOut()) },
                     containerColor = PhosphorSurface.copy(alpha = 0.9f),
                     contentColor = PhosphorPrimary,
-                    shape = CircleShape
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("map_zoom_out_button")
                 ) {
                     Icon(Icons.Default.Remove, contentDescription = "Zoom Out")
                 }
@@ -444,14 +486,21 @@ fun TacticalMapScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
                             onClick = onNavigateToRadar,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                            modifier = Modifier.testTag("map_focus_radar_button")
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("map_focus_radar_button")
                         ) {
                             Text("RADAR", color = PhosphorCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                         TextButton(
                             onClick = { onSelectCellEntity(null) },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("map_close_detail_button")
                         ) {
                             Text("CLOSE", color = PhosphorAmber, fontSize = 10.sp)
                         }
@@ -479,11 +528,12 @@ fun TacticalMapScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(PhosphorSurface)
                     .border(0.6.dp, PhosphorBorder, RoundedCornerShape(6.dp))
                     .clickable { onSelectCellEntity(unlocatedCells.first().id) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -491,7 +541,12 @@ fun TacticalMapScreen(
                     text = "${unlocatedCells.size} live RF cells observed (tap to inspect unlocated telemetry)",
                     fontSize = 10.sp,
                     fontFamily = JetBrainsMonoFontFamily,
-                    color = PhosphorTextSecondary
+                    color = PhosphorTextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 )
                 StatusBadge(status = EvidenceStatus.ACTIVE_UNVERIFIED)
             }

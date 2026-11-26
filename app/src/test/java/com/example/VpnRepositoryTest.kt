@@ -101,7 +101,7 @@ class VpnRepositoryTest {
         assertTrue(context.getSharedPreferences("sentinel_wg_fallback", Context.MODE_PRIVATE).all.isEmpty())
 
         // Audit entry must not expose raw PrivateKey
-        val logs = waitForLogsAtLeast(1)
+        val logs = waitForAuditStatus("CONFIG_SAVED")
         assertTrue(logs.any { it.verificationStatus == "CONFIG_SAVED" })
         assertTrue(logs.none { it.details.contains(samplePrivateKey) })
     }
@@ -187,7 +187,7 @@ class VpnRepositoryTest {
         assertEquals("203.0.113.77:51820", repoWriteFail.vpnState.value.configSummary.endpoint)
         assertTrue(repoWriteFail.vpnState.value.errorMessage.orEmpty().contains("key invalidated", ignoreCase = true))
 
-        val logs = waitForLogsAtLeast(1)
+        val logs = waitForAuditStatus("VAULT_KEY_INVALIDATED")
         assertTrue(logs.any { it.verificationStatus == "VAULT_KEY_INVALIDATED" })
     }
 
@@ -299,7 +299,7 @@ class VpnRepositoryTest {
         assertTrue(
             repo.vpnState.value.errorMessage.orEmpty().contains("WireGuard start failed: tun0 interface allocation denied")
         )
-        val logs = waitForLogsAtLeast(2)
+        val logs = waitForAuditStatus("TUNNEL_ERROR")
         val tunnelErr = logs.firstOrNull { it.verificationStatus == "TUNNEL_ERROR" }
         assertNotNull(tunnelErr)
         assertTrue(tunnelErr!!.details.contains("tun0 interface allocation denied"))
@@ -333,14 +333,14 @@ class VpnRepositoryTest {
         return repo.vpnState.value.connectionStatus == expected
     }
 
-    private suspend fun waitForLogsAtLeast(
-        minCount: Int,
+    private suspend fun waitForAuditStatus(
+        expectedStatus: String,
         timeoutMs: Long = 3_000L
     ): List<com.example.data.local.EvidenceLogEntity> {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val logs = database.evidenceLogDao().observeRecentLogs(50).first()
-            if (logs.size >= minCount) return logs
+            if (logs.any { it.verificationStatus == expectedStatus }) return logs
             kotlinx.coroutines.delay(30L)
         }
         return database.evidenceLogDao().observeRecentLogs(50).first()

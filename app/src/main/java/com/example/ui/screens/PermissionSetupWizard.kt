@@ -248,21 +248,27 @@ fun PermissionSetupWizard(
     val vpnAuthorized = permissionState.items
         .firstOrNull { it.key == "vpn_auth" }?.isGrantedOrEnabled ?: false
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(PhosphorBgPrimary)
-            .let { if (isWizardModal) it.statusBarsPadding().navigationBarsPadding() else it }
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .let { if (isWizardModal) it.statusBarsPadding().navigationBarsPadding() else it },
+        contentAlignment = Alignment.TopCenter
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
                     text = "PERMISSION SETUP WIZARD",
                     style = MaterialTheme.typography.titleLarge,
@@ -277,7 +283,9 @@ fun PermissionSetupWizard(
             }
             IconButton(
                 onClick = openAppSettings,
-                modifier = Modifier.testTag("wizard_app_settings_button")
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("wizard_app_settings_button")
             ) {
                 Icon(Icons.Default.Settings, contentDescription = "Open App Settings", tint = PhosphorCyan)
             }
@@ -360,7 +368,10 @@ fun PermissionSetupWizard(
                             containerColor = PhosphorPrimary,
                             contentColor = PhosphorBgPrimary
                         ),
-                        modifier = Modifier.testTag("wizard_grant_staged_button")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("wizard_grant_staged_button")
                     ) {
                         Text("ALLOW CORE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
@@ -479,6 +490,7 @@ fun PermissionSetupWizard(
                 onClick = onContinue,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
                     .height(48.dp)
                     .testTag("wizard_continue_button"),
                 colors = ButtonDefaults.buttonColors(
@@ -496,6 +508,7 @@ fun PermissionSetupWizard(
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
         }
     }
 }
@@ -589,12 +602,15 @@ private fun AccompanistPermissionCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onRequestPermission,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = PhosphorPrimary,
                             contentColor = PhosphorBgPrimary
                         ),
-                        modifier = Modifier.testTag(requestTestTag)
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag(requestTestTag)
                     ) {
                         Text(
                             text = if (feedbackState == PermissionFeedbackState.RATIONALE_NEEDED) "TRY AGAIN" else "GRANT ACCESS",
@@ -604,8 +620,11 @@ private fun AccompanistPermissionCard(
                     }
                     OutlinedButton(
                         onClick = onOpenSettings,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorCyan)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorCyan),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
                     ) {
                         Text("APP SETTINGS", fontSize = 10.sp)
                     }
@@ -614,12 +633,15 @@ private fun AccompanistPermissionCard(
             PermissionFeedbackState.PERMANENTLY_DENIED -> {
                 Button(
                     onClick = onOpenSettings,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = PhosphorRed.copy(alpha = 0.22f),
                         contentColor = PhosphorRed
                     ),
-                    modifier = Modifier.testTag("${requestTestTag}_settings")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("${requestTestTag}_settings")
                 ) {
                     Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -672,12 +694,15 @@ private fun SystemToggleCard(
         if (!isEnabled) {
             Button(
                 onClick = onAction,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = PhosphorPrimary,
                     contentColor = PhosphorBgPrimary
                 ),
-                modifier = Modifier.testTag(testTag)
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .testTag(testTag)
             ) {
                 Text(actionLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }

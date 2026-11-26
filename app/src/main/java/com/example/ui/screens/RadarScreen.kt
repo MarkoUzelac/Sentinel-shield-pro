@@ -7,9 +7,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,7 +29,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -169,104 +174,128 @@ fun RadarScreen(
         label = "SelectedPulse"
     )
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        // Header + Compass Telemetry
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "PHOSPHOR SCANNER",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = PhosphorTextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-                val compassText = if (state.compass.azimuthDegrees != null) {
-                    "HDG ${state.compass.azimuthDegrees.roundToInt()}° (${state.compass.source})"
-                } else {
-                    "COMPASS: HARDWARE UNAVAILABLE"
-                }
-                Text(
-                    text = "${filteredObservations.size} OBSERVATIONS · $compassText",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PhosphorPrimary,
-                    maxLines = 1
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                IconButton(
-                    onClick = { headingUpMode = !headingUpMode },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(if (headingUpMode) PhosphorPrimary.copy(alpha = 0.2f) else PhosphorSurfaceElevated, CircleShape)
-                        .testTag("radar_heading_mode_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Explore,
-                        contentDescription = "Toggle Heading-Up Compass",
-                        tint = if (headingUpMode) PhosphorPrimary else PhosphorCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        radarZoom = 1.0f
-                        manualRotationDeg = 0f
-                    },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(PhosphorSurfaceElevated, CircleShape)
-                        .testTag("radar_recenter_button")
-                ) {
-                    Icon(Icons.Default.MyLocation, contentDescription = "Return to Center", tint = PhosphorCyan, modifier = Modifier.size(18.dp))
-                }
-                IconButton(
-                    onClick = onRefresh,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(PhosphorSurfaceElevated, CircleShape)
-                        .testTag("radar_refresh_button")
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = PhosphorPrimary, modifier = Modifier.size(18.dp))
-                }
-            }
-        }
-
-        // Filter Chips
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf("ALL", "CELLULAR", "WIFI", "BLE").forEach { filterKey ->
-                FilterChip(
-                    selected = activeFilter == filterKey,
-                    onClick = { onSetFilter(filterKey) },
-                    label = { Text(filterKey, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PhosphorPrimary.copy(alpha = 0.2f),
-                        selectedLabelColor = PhosphorPrimary
-                    )
-                )
-            }
-        }
-
-        // Interactive Circular Radar Scope (Pinch-to-Zoom + Rotation + Tap-to-Select)
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(290.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(PhosphorBgSecondary)
-                .border(1.dp, PhosphorBorder, RoundedCornerShape(10.dp))
-                .onSizeChanged { canvasSize = it }
+                .widthIn(max = 760.dp)
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Header + Compass Telemetry
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
+                    Text(
+                        text = "PHOSPHOR SCANNER",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = PhosphorTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val compassText = if (state.compass.azimuthDegrees != null) {
+                        "HDG ${state.compass.azimuthDegrees.roundToInt()}° (${state.compass.source})"
+                    } else {
+                        "COMPASS: HARDWARE UNAVAILABLE"
+                    }
+                    Text(
+                        text = "${filteredObservations.size} OBSERVATIONS · $compassText",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PhosphorPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(
+                        onClick = { headingUpMode = !headingUpMode },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .background(if (headingUpMode) PhosphorPrimary.copy(alpha = 0.2f) else PhosphorSurfaceElevated, CircleShape)
+                            .testTag("radar_heading_mode_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Explore,
+                            contentDescription = "Toggle Heading-Up Compass",
+                            tint = if (headingUpMode) PhosphorPrimary else PhosphorCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            radarZoom = 1.0f
+                            manualRotationDeg = 0f
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .background(PhosphorSurfaceElevated, CircleShape)
+                            .testTag("radar_recenter_button")
+                    ) {
+                        Icon(Icons.Default.MyLocation, contentDescription = "Return to Center", tint = PhosphorCyan, modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(
+                        onClick = onRefresh,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .background(PhosphorSurfaceElevated, CircleShape)
+                            .testTag("radar_refresh_button")
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh RF Observations", tint = PhosphorPrimary, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+
+            // Filter Chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("ALL", "CELLULAR", "WIFI", "BLE").forEach { filterKey ->
+                    FilterChip(
+                        selected = activeFilter == filterKey,
+                        onClick = { onSetFilter(filterKey) },
+                        label = { Text(filterKey, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PhosphorPrimary.copy(alpha = 0.2f),
+                            selectedLabelColor = PhosphorPrimary
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("radar_filter_${filterKey.lowercase()}")
+                    )
+                }
+            }
+
+            // Interactive Circular Radar Scope (Pinch-to-Zoom + Rotation + Tap-to-Select)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 220.dp, max = 290.dp)
+                    .height(270.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(PhosphorBgSecondary)
+                    .border(1.dp, PhosphorBorder, RoundedCornerShape(10.dp))
+                    .semantics {
+                        contentDescription = "RF Radar Scope displaying ${filteredObservations.size} observations for filter $activeFilter"
+                    }
+                    .onSizeChanged { canvasSize = it }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, _, zoom, rotation ->
                         radarZoom = (radarZoom * zoom).coerceIn(0.6f, 2.5f)
@@ -441,15 +470,24 @@ fun RadarScreen(
             Text("S 180°", modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
             Text("W 270°", modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp), style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
 
-            // Legend badge
+            // Legend & zoom corner badges (clear of cardinal markers)
             Text(
-                text = "ZOOM ${"%.1f".format(radarZoom)}x · HOLLOW = UNLOCATED RF",
+                text = "ZOOM ${"%.1f".format(radarZoom)}x",
                 fontSize = 8.sp,
                 fontFamily = JetBrainsMonoFontFamily,
                 color = TextMuted,
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(6.dp)
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+            )
+            Text(
+                text = "HOLLOW = UNLOCATED RF",
+                fontSize = 8.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                color = TextMuted,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
             )
         }
 
@@ -468,19 +506,25 @@ fun RadarScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
                             onClick = onNavigateToMap,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                            modifier = Modifier.testTag("radar_focus_map_button")
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("radar_focus_map_button")
                         ) {
-                            Text("MAP", color = PhosphorPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("MAP", color = PhosphorPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         TextButton(
                             onClick = {
                                 onSelectCellEntity(null)
                                 onSelectObservation(null)
                             },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
                         ) {
-                            Text("CLOSE", color = PhosphorCyan, fontSize = 10.sp)
+                            Text("CLOSE", color = PhosphorCyan, fontSize = 11.sp)
                         }
                     }
                 }
@@ -512,8 +556,13 @@ fun RadarScreen(
                 title = "Target Inspector: ${selectedObservation.label}",
                 icon = Icons.Default.Adjust,
                 action = {
-                    TextButton(onClick = { onSelectObservation(null) }) {
-                        Text("CLOSE", color = PhosphorCyan, fontSize = 10.sp)
+                    TextButton(
+                        onClick = { onSelectObservation(null) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("CLOSE", color = PhosphorCyan, fontSize = 11.sp)
                     }
                 }
             ) {
@@ -524,69 +573,97 @@ fun RadarScreen(
             }
         }
 
-        // Live Observation Feed
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            items(filteredObservations, key = { it.id }) { obs ->
-                val isSelected = selectedObservation?.id == obs.id ||
-                    (obs.cellEntityId != null && obs.cellEntityId == selectedCellEntity?.id)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(PhosphorSurface)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 0.5.dp,
-                            color = if (isSelected) PhosphorPrimary else PhosphorBorder,
-                            shape = RoundedCornerShape(6.dp)
-                        )
-                        .clickable {
-                            if (isSelected) {
-                                onSelectObservation(null)
-                                onSelectCellEntity(null)
-                            } else {
-                                onSelectObservation(obs)
-                                if (obs.cellEntityId != null) {
-                                    onSelectCellEntity(obs.cellEntityId)
+        // Live Observation Feed with Loading & Empty states
+        if (state.isRefreshing && filteredObservations.isEmpty()) {
+            TacticalLoadingBanner(
+                message = "Scanning RF spectrum for cellular, Wi-Fi & BLE targets...",
+                modifier = Modifier.testTag("radar_loading_state")
+            )
+        } else if (filteredObservations.isEmpty()) {
+            Box(modifier = Modifier.weight(1f)) {
+                TacticalEmptyState(
+                    title = if (activeFilter == "ALL") "No RF Targets Observed" else "No $activeFilter Targets Observed",
+                    description = "Ensure Location and Nearby Device permissions are enabled, or trigger a live hardware scan to populate radar blips.",
+                    icon = Icons.Default.Radar,
+                    accentColor = PhosphorCyan,
+                    actionLabel = "SCAN RF",
+                    actionTestTag = "radar_empty_scan_button",
+                    onAction = onRefresh,
+                    modifier = Modifier.testTag("radar_empty_state")
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(filteredObservations, key = { it.id }) { obs ->
+                    val isSelected = selectedObservation?.id == obs.id ||
+                        (obs.cellEntityId != null && obs.cellEntityId == selectedCellEntity?.id)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(PhosphorSurface)
+                            .border(
+                                width = if (isSelected) 1.5.dp else 0.5.dp,
+                                color = if (isSelected) PhosphorPrimary else PhosphorBorder,
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .clickable {
+                                if (isSelected) {
+                                    onSelectObservation(null)
+                                    onSelectCellEntity(null)
+                                } else {
+                                    onSelectObservation(obs)
+                                    if (obs.cellEntityId != null) {
+                                        onSelectCellEntity(obs.cellEntityId)
+                                    }
                                 }
                             }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        ) {
+                            Text(
+                                text = obs.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = PhosphorTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = buildString {
+                                    append(obs.details)
+                                    if (obs.distanceMeters != null) {
+                                        append(" · ${GeospatialEngine.formatDistanceMeters(obs.distanceMeters)}")
+                                    } else if (obs.category == "CELLULAR") {
+                                        append(" · UNLOCATED")
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PhosphorTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = obs.label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = PhosphorTextPrimary,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = buildString {
-                                append(obs.details)
-                                if (obs.distanceMeters != null) {
-                                    append(" · ${GeospatialEngine.formatDistanceMeters(obs.distanceMeters)}")
-                                } else if (obs.category == "CELLULAR") {
-                                    append(" · UNLOCATED")
-                                }
-                            },
+                            text = "${obs.signalDbm} dBm",
                             style = MaterialTheme.typography.bodySmall,
-                            color = PhosphorTextSecondary,
-                            maxLines = 1
+                            color = if (obs.category == "CELLULAR") PhosphorPrimary else PhosphorCyan,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                    Text(
-                        text = "${obs.signalDbm} dBm",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (obs.category == "CELLULAR") PhosphorPrimary else PhosphorCyan,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
+        }
         }
     }
 }

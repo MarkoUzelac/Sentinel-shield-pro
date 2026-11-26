@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -237,7 +238,9 @@ fun SentinelMainApp(
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 color = PhosphorTextPrimary,
-                                letterSpacing = 0.4.sp
+                                letterSpacing = 0.4.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = buildString {
@@ -250,7 +253,9 @@ fun SentinelMainApp(
                                 },
                                 fontSize = 10.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
-                                color = PhosphorPrimary
+                                color = PhosphorPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -284,7 +289,9 @@ fun SentinelMainApp(
                     IconButton(
                         onClick = { viewModel.refreshAllTelemetry() },
                         enabled = !state.isRefreshing,
-                        modifier = Modifier.testTag("appbar_refresh_action")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("appbar_refresh_action")
                     ) {
                         if (state.isRefreshing) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = PhosphorPrimary, strokeWidth = 2.dp)
@@ -298,7 +305,9 @@ fun SentinelMainApp(
                             commandSubTab = CommandSubTab.SETTINGS
                             currentTab = SentinelTab.SETTINGS
                         },
-                        modifier = Modifier.testTag("appbar_settings_shortcut")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("appbar_settings_shortcut")
                     ) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings Shortcut", tint = PhosphorCyan)
                     }
@@ -329,7 +338,8 @@ fun SentinelMainApp(
                                 text = tab.title,
                                 fontSize = 10.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(
@@ -416,7 +426,9 @@ fun SentinelMainApp(
                                         fontWeight = FontWeight.Bold
                                     )
                                 },
-                                modifier = Modifier.testTag("intel_subtab_${sub.name.lowercase()}")
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("intel_subtab_${sub.name.lowercase()}")
                             )
                         }
                     }
@@ -432,6 +444,7 @@ fun SentinelMainApp(
                             IntelligenceSubTab.GNSS -> GnssMonitorScreen(
                                 gps = state.gps,
                                 gnss = gnssEvidence,
+                                isRefreshing = state.isRefreshing,
                                 onRefresh = {
                                     viewModel.startLocationAndGnss()
                                     viewModel.refreshAllTelemetry()
@@ -439,12 +452,14 @@ fun SentinelMainApp(
                             )
                             IntelligenceSubTab.BLE -> BleDiscoveryScreen(
                                 ble = state.ble,
+                                isRefreshing = state.isRefreshing,
                                 onStartOrRefreshScan = { viewModel.bluetoothRepository.startOrRefreshScan() },
                                 onStopScan = { viewModel.bluetoothRepository.stopScan() },
                                 onClearDiscovered = { viewModel.bluetoothRepository.clearHistory() }
                             )
                             IntelligenceSubTab.WIFI -> WifiAnalysisScreen(
                                 wifi = state.wifi,
+                                isRefreshing = state.isRefreshing,
                                 onRefresh = { viewModel.refreshAllTelemetry() }
                             )
                             IntelligenceSubTab.SIGNAL -> SignalIntelScreen(
@@ -466,6 +481,7 @@ fun SentinelMainApp(
                                     viewModel.refreshDeviceSecurity()
                                     viewModel.refreshAllTelemetry()
                                 },
+                                isRefreshing = state.isRefreshing,
                                 geminiAnalysisState = geminiAnalysisState,
                                 onAnalyzeWithGemini = { viewModel.analyzeSecurityWithGemini() }
                             )
@@ -485,12 +501,14 @@ fun SentinelMainApp(
                             FilterChip(
                                 selected = commandSubTab == sub,
                                 onClick = { commandSubTab = sub },
-                                label = { Text(sub.label, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                                label = { Text(sub.label, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = PhosphorPrimary.copy(alpha = 0.22f),
                                     selectedLabelColor = PhosphorPrimary
                                 ),
-                                modifier = Modifier.testTag("cmd_subtab_${sub.name.lowercase()}")
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("cmd_subtab_${sub.name.lowercase()}")
                             )
                         }
                     }

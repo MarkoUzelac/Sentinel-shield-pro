@@ -55,15 +55,21 @@ fun InitializationScreen(
     val completedCount = steps.count { it.status != InitStepStatus.INITIALIZING }
     val progress = (completedCount.toFloat() / steps.size.coerceAtLeast(1)).coerceIn(0f, 1f)
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(PhosphorBgPrimary)
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
         Spacer(modifier = Modifier.height(8.dp))
 
         // Animated Phosphor Matrix Startup Radar Emblem
@@ -189,6 +195,7 @@ fun InitializationScreen(
                     onClick = onOpenPermissionWizard,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
                         .height(48.dp)
                         .testTag("init_open_wizard_button"),
                     colors = ButtonDefaults.buttonColors(
@@ -207,6 +214,7 @@ fun InitializationScreen(
                     onClick = onContinueToDashboard,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
                         .height(48.dp)
                         .testTag("init_limited_mode_button"),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorCyan)
@@ -222,6 +230,7 @@ fun InitializationScreen(
                     onClick = onContinueToDashboard,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
                         .height(48.dp)
                         .testTag("init_enter_command_button"),
                     colors = ButtonDefaults.buttonColors(
@@ -238,6 +247,7 @@ fun InitializationScreen(
                     )
                 }
             }
+        }
         }
     }
 }
