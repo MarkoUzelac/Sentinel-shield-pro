@@ -80,6 +80,23 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "value=${TAG#v}" >> "$GITHUB_OUTPUT"
 
+      - name: Create ephemeral CI debug keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s debug.keystore ]]; then
+            keytool -genkeypair -noprompt \
+              -keystore debug.keystore \
+              -storepass android \
+              -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          test -s debug.keystore
+
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
