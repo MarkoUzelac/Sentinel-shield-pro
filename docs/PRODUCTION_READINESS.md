@@ -44,10 +44,11 @@ This document is a source-level implementation inventory, not proof of productio
 
 | Blocker / Item | Status | Action Required |
 |---|---|---|
-| **Android build, unit tests and lint** | **PENDING BRANCH CI** | Run the corrected Android SDK 36.1 workflow; all three steps must pass and the APK artifact must be present. |
+| **Android build, unit tests and lint** | **PENDING BRANCH CI** | Run Android SDK 36.1 with a JDK 21 test runner (Robolectric API 36 requires Java 21); app source/target bytecode remains Java 17. All build/test/lint steps and APK artifact upload must pass. |
 | **Upload Keystore (`my-upload-key.jks`)** | **NOT PROVIDED — REQUIRED FOR PRODUCTION AAB** | Owner must configure a private upload keystore and CI secrets. Never commit the keystore or passwords. |
 | **Physical Device Validation** | **NOT VERIFIED — REQUIRED** | Validate cellular telemetry, permissions, Start Scan, monitoring lifecycle, audio cooldown, VPN and offline/unavailable states on a supported physical Android device. |
 | **External data processing disclosure** | **IMPLEMENTED — VERIFY IN RELEASE BUILD** | Confirm OpenCellID remains disabled by default and Gemini displays the per-request consent dialog. Confirm privacy policy describes external providers. |
+| **Firebase project / App Check production configuration** | **NOT PROVIDED IN REPOSITORY OR CI** | Owner must supply the Firebase project configuration and production App Check site key through protected build secrets/files. `google-services.json` and the `recaptcha_site_key` resource are intentionally not committed; until configured, Firebase AI analysis is not production-verified. |
 
 ---
 
