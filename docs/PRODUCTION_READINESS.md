@@ -1,7 +1,7 @@
 # Sentinel Shield PRO — Production Readiness & Architecture Audit
 
 ## 1. Executive Summary
-Sentinel Shield PRO is a production-grade, evidence-first native Android security and cellular intelligence platform. It collects authentic device telemetry from authoritative Android subsystems (`TelephonyManager`, `SubscriptionManager`, `LocationManager`, `WifiManager`, `BluetoothLeScanner`, and `ConnectivityManager`) without synthetic mock data or fabricated metrics.
+This document is a source-level implementation inventory, not proof of production readiness. Sentinel Shield PRO is designed as an evidence-first native Android security and cellular intelligence application using Android system APIs. The current release candidate is **NOT VERIFIED** until its branch CI build, unit tests, lint, signed release configuration, privacy review and physical-device checks have all passed.
 
 ---
 
@@ -9,15 +9,15 @@ Sentinel Shield PRO is a production-grade, evidence-first native Android securit
 
 | Module | Component / File | Status | Verification Source |
 |---|---|---|---|
-| **Cellular Telemetry** | `CellularRepository.kt`, `CellularCollector.kt` | **COMPLETE** | Real Android `CellInfo` APIs (LTE, 5G NR, WCDMA, GSM, CDMA) |
-| **Evidence & Provenance** | `Evidence.kt`, `CellularEvidenceRules.kt` | **COMPLETE** | 5-minute TTL freshness engine, monotonic timebase conversion |
-| **Tactical Map** | `TacticalMapScreen.kt`, `CellTowerResolver.kt` | **COMPLETE** | Canvas map, device location, serving tower bearing vector, OpenCellID provenance |
-| **GPS / GNSS** | `LocationCollector.kt` | **COMPLETE** | `LocationManager` providers, latitude, longitude, accuracy radius |
-| **Wi-Fi Intelligence** | `WifiCollector.kt` | **COMPLETE** | `WifiManager` connected SSID, BSSID, RSSI, frequency, scan results |
-| **Bluetooth / BLE** | `BleCollector.kt` | **COMPLETE** | `BluetoothLeScanner` discovery and bonded device extraction |
-| **Network & Speed Test** | `NetworkCollector.kt`, `SpeedTestEngine.kt` | **COMPLETE** | Active transports, DNS servers, real HTTP socket transfer benchmark |
-| **Sentinel Radar** | `RadarScreen.kt`, `ThreatEngine.kt` | **COMPLETE** | 360-degree phosphor sweep radar, evidence-linked anomaly engine |
-| **UI/UX Design System** | `MainActivity.kt`, `CommonComponents.kt` | **COMPLETE** | Phosphor grid dark graphite interface across 8 primary tactical tabs |
+| **Cellular Telemetry** | `CellularRepository.kt`, `CellularCollector.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | Real Android `CellInfo` APIs (LTE, 5G NR, WCDMA, GSM, CDMA) |
+| **Evidence & Provenance** | `Evidence.kt`, `CellularEvidenceRules.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | 5-minute TTL freshness engine, monotonic timebase conversion |
+| **Tactical Map** | `TacticalMapScreen.kt`, `CellTowerResolver.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | Canvas map, device location, serving tower bearing vector, OpenCellID provenance |
+| **GPS / GNSS** | `LocationCollector.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | `LocationManager` providers, latitude, longitude, accuracy radius |
+| **Wi-Fi Intelligence** | `WifiCollector.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | `WifiManager` connected SSID, BSSID, RSSI, frequency, scan results |
+| **Bluetooth / BLE** | `BleCollector.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | `BluetoothLeScanner` discovery and bonded device extraction |
+| **Network & Speed Test** | `NetworkCollector.kt`, `SpeedTestEngine.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | Active transports, DNS servers, real HTTP socket transfer benchmark |
+| **Sentinel Radar** | `RadarScreen.kt`, `ThreatEngine.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | 360-degree phosphor sweep radar, evidence-linked anomaly engine |
+| **UI/UX Design System** | `MainActivity.kt`, `CommonComponents.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | Phosphor grid dark graphite interface across 8 primary tactical tabs |
 
 ---
 
@@ -44,10 +44,12 @@ Sentinel Shield PRO is a production-grade, evidence-first native Android securit
 
 | Blocker / Item | Status | Action Required |
 |---|---|---|
-| **Upload Keystore (`my-upload-key.jks`)** | Optional for Debug / Required for Play Store | Provide valid release keystore and signing passwords in CI/CD environment secrets for final release AAB publishing. |
-| **Physical Device Validation** | Recommended | Validate live cellular tower telemetry on a physical Android device with an active SIM card (emulators lack baseband radio hardware). |
+| **Android build, unit tests and lint** | **PENDING BRANCH CI** | Run the corrected Android SDK 36.1 workflow; all three steps must pass and the APK artifact must be present. |
+| **Upload Keystore (`my-upload-key.jks`)** | **NOT PROVIDED — REQUIRED FOR PRODUCTION AAB** | Owner must configure a private upload keystore and CI secrets. Never commit the keystore or passwords. |
+| **Physical Device Validation** | **NOT VERIFIED — REQUIRED** | Validate cellular telemetry, permissions, Start Scan, monitoring lifecycle, audio cooldown, VPN and offline/unavailable states on a supported physical Android device. |
+| **External data processing disclosure** | **IMPLEMENTED — VERIFY IN RELEASE BUILD** | Confirm OpenCellID remains disabled by default and Gemini displays the per-request consent dialog. Confirm privacy policy describes external providers. |
 
 ---
 
 ## 5. Final Readiness Decision
-**READY FOR PRODUCTION DEPLOYMENT & CLOSED TESTING**
+**NOT VERIFIED — NOT READY FOR PRODUCTION RELEASE.** No production-signed APK/AAB is approved until branch CI, device validation, owner signing configuration and release checks pass.

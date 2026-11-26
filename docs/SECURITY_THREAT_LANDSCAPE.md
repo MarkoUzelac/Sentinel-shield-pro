@@ -177,7 +177,7 @@ This table maps the topics above to the repository files inspected for this adde
 
 ### 6.1 Important wording and severity safeguard
 
-The inspected `CellAnomalyDetector.kt` currently assigns the highest `CRITICAL_ANOMALY` level to some reserved/test MCC and same-cell area-code mutation patterns, and its evidence-log path labels critical findings `VERIFIED_HIGH`. The descriptions also use strong language such as “High probability of IMSI catcher”. These are **heuristic rules over Android-reported cell history**, not independent confirmation of a rogue base station.
+The current release-hardening branch reclassifies reserved/test MCC and same-network TAC/LAC changes as elevated heuristic indicators, excludes MCC 901 from the test-only set, and records anomaly evidence as `HEURISTIC` / `UNVERIFIED`. Abrupt 2G fallback with a signal drop is a high-severity heuristic, not a confirmed attack. These rules remain subject to unit-test and physical-device validation; none of them independently confirms an IMSI catcher or rogue base station.
 
 Before presenting such results to end users, severity labels and wording should be aligned with the evidence model in the main README. In particular:
 

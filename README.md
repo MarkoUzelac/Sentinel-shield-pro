@@ -293,9 +293,11 @@ Features a 5-channel real-time notification engine categorized by severity (`CRI
 
 ## N. Information Sources and External Providers
 
+Local Android telemetry is collected on-device. External lookups and cloud AI are opt-in and use the disclosures shown in the app. Map tiles, connectivity tests, speed tests and VPN services make network requests to their respective providers; those providers can receive standard connection metadata.
+
 1. **Android Framework Telephony APIs (`TelephonyManager`, `CellInfo`):** Primary source for live cellular telemetry.
 2. **Android Location & Sensor APIs (`LocationManager`, `SensorManager`):** GPS positioning and compass heading.
-3. **OpenCellID API & Local Cache:** Crowd-sourced cell tower coordinate enrichment.
+3. **OpenCellID API & Local Cache:** Optional, user-enabled external cell-coordinate enrichment. Tower identifiers are sent only after the user saves a personal key and confirms external lookups.
 4. **MapLibre & EOX Sentinel-2 / OpenStreetMap:** Vector map rendering and raster map tiles.
 5. **Cloudflare WARP & VPN Gate:** Encrypted tunnel registration and public volunteer OpenVPN directory.
 
@@ -328,7 +330,7 @@ Features a 5-channel real-time notification engine categorized by severity (`CRI
 ## R. Frequently Asked Questions
 - **Does Sentinel Shield PRO require root?** No. It operates entirely within standard non-root Android APIs.
 - **Does it work offline?** Yes, local cellular intelligence, radar, and local map caches function offline. Map tile streaming and AI analysis require internet access.
-- **Does it send personal data to external servers?** No personal user data is transmitted. Telemetry data remains stored locally on-device in the Room database.
+- **Does it send information to external services?** Most device telemetry is collected and stored locally by default. If you explicitly enable OpenCellID lookups, the app sends MCC, MNC, TAC/LAC, Cell ID and radio technology to OpenCellID to resolve tower coordinates. If you confirm an AI analysis, a redacted summary containing Android security posture, radio technology/signal level, and event categories/severity/classification is sent to Firebase AI Logic. Raw cell identifiers, SIM identifiers, SSID/BSSID, precise coordinates and raw technical evidence are excluded from the AI prompt. Map tiles, network probes, speed tests and VPN provisioning/directory features also contact their configured external providers and those providers receive normal connection metadata such as IP address and request time. Review each feature's disclosure before enabling or using it.
 
 ---
 

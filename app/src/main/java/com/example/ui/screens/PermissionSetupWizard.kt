@@ -391,7 +391,7 @@ fun PermissionSetupWizard(
                     title = "Precise & Coarse Location",
                     icon = Icons.Default.MyLocation,
                     feedbackState = locationFeedback,
-                    explanation = "Used by Android to read live GNSS satellite fixes, nearby cell tower IDs, and Wi-Fi BSSID scans. Data stays local on-device unless you manually configure an OpenCellID lookup.",
+                    explanation = "Used by Android to read live GNSS satellite fixes, nearby cell tower IDs, and Wi-Fi scan data. Observations are stored locally by default. OpenCellID identifiers are sent externally only after you configure a personal key and explicitly enable the lookup; AI analysis has a separate confirmation before a redacted summary is sent to Firebase AI Logic.",
                     rationaleText = "Without Location access, Android blocks TelephonyManager cell identities and GPS fixes. Please allow Location to enable Radar, Map, and GNSS Sky-Plot.",
                     permanentlyDeniedText = "Location permission was denied permanently. Open Android App Settings -> Permissions -> Location and select 'Allow only while using the app'.",
                     impactText = "Affects: GPS/GNSS Sky-Plot, Cell Tower IDs, Wi-Fi Scan, Distance Calculation",
