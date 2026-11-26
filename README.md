@@ -46,7 +46,8 @@ Every subsystem follows an **Evidence-First Engineering Doctrine**:
 - Dedicated GeoJSON overlays for **GPS accuracy radius**, **live RF cells**, **OpenCellID verified towers** (`BuildConfig.OPENCELLID_API_KEY` + Room cache + CC BY-SA 4.0 provenance), **BLE RSSI devices**, and **Wi-Fi APs**.
 
 ### 3. Encrypted VPN Center (WireGuard + VPN Gate OpenVPN Directory)
-- **Zero-Import WireGuard Profile Provisioning:** On launch (when the encrypted vault is empty) or tap of **CONNECT**, `VpnRepository` generates an authentic Curve25519 keypair via `com.wireguard.crypto.KeyPair`, registers with Cloudflare WARP (`api.cloudflareclient.com/v0a2158/reg`), validates via `com.wireguard.config.Config.parse(...)`, and stores the `.conf` encrypted at rest with `1.1.1.1 / 1.0.0.1` DNS.
+- **Bundled Asset Template Fallback (`assets/sentinel_wg_default.conf`):** On startup (`VpnRepository.init`) or connect when the encrypted vault is empty, `loadBundledWireGuardTemplate()` loads `app/src/main/assets/sentinel_wg_default.conf`, substitutes `{{GENERATED_PRIVATE_KEY}}` with a freshly generated on-device Curve25519 key via `com.wireguard.crypto.KeyPair`, validates via `com.wireguard.config.Config.parse(...)`, and stores the `.conf` encrypted at rest with `1.1.1.1 / 1.0.0.1` DNS — allowing immediate tunnel initialization offline or online with zero manual input.
+- **Zero-Import Cloudflare WARP Auto-Provisioning:** When network connectivity is available, `VpnRepository` automatically registers the device key with Cloudflare WARP (`api.cloudflareclient.com/v0a2158/reg`) and upgrades the active profile to authenticated WARP credentials.
 - **Real Userspace Kernel Tunnel:** Executes via `com.wireguard.android.backend.GoBackend` + Android `VpnService`, reporting authentic **Rx/Tx byte counters**, **Noise handshake timestamps**, **active VPN DNS servers**, and user-initiated **Public IP leak diagnostics**.
 - **Live VPN Gate OpenVPN Directory:** Fetches live volunteer OpenVPN relays from `https://www.vpngate.net/api/iphone/`, decodes Base64 `.ovpn` configs (remote endpoint, protocol, `dhcp-option DNS`), and exports ready-to-import `.ovpn` files via `FileProvider`. *(In-app OpenVPN packet tunneling is transparently marked unavailable without native C++/SWIG GPLv2 binaries; WireGuard handles in-app encrypted tunneling.)*
 
@@ -59,37 +60,55 @@ Every subsystem follows an **Evidence-First Engineering Doctrine**:
 
 ---
 
-## Screenshots
+## Screenshots & Media Placeholders
 
 | System & Command Settings | OpenVPN (VPN Gate Directory) | WireGuard Tunnel & Encrypted Vault |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/screenshot_1_settings.png" width="240" alt="System Settings Screen" /> | <img src="docs/screenshots/screenshot_2_vpn_openvpn.png" width="240" alt="VPN OpenVPN Directory Screen" /> | <img src="docs/screenshots/screenshot_3_vpn_wireguard.png" width="240" alt="WireGuard Tunnel Control Screen" /> |
 
-*(Note: Screenshots above capture the Android emulator preview prior to removing legacy settings text inputs and enabling automatic WARP WireGuard `.conf` pre-provisioning.)*
+*(Note: Screenshots above capture the initial emulator preview; legacy settings text inputs have since been removed and `assets/sentinel_wg_default.conf` + WARP auto-provisioning are active by default.)*
+
+### Additional Showcase Placeholders (Optional Device Captures)
+Replace or uncomment the slots below as you capture additional physical-device screenshots or promotional banners:
+
+```markdown
+<!-- Banner Placeholder (16:9 recommended):
+![Sentinel Shield PRO Release Banner](docs/assets/sentinel_hero_banner.jpg)
+-->
+
+<!-- Additional Screenshot Slots:
+| Tactical Dashboard | MapLibre EOX Satellite View | RF Radar & GNSS Monitor |
+| :---: | :---: | :---: |
+| ![Dashboard](docs/screenshots/placeholder_dashboard.png) | ![Tactical Map](docs/screenshots/placeholder_tactical_map.png) | ![RF Radar](docs/screenshots/placeholder_rf_radar.png) |
+-->
+```
 
 ---
 
 ## Architecture
 
 ```text
-app/src/main/java/com/example/
-├── MainActivity.kt                  # Edge-to-edge host, AppCheck bootstrap, 5-tab SOC navigation
-├── ai/
-│   ├── AppCheckInitializer.kt       # Debug/Play Recaptcha App Check initialization
-│   └── GeminiApiService.kt          # Firebase.ai streaming & unary security analyst
-├── data/
-│   ├── CellRepository.kt            # Reactive Room CRUD repository for CellEntity
-│   └── local/                       # SentinelDatabase, CachedCellTowerDao, EvidenceLogDao, NotificationDao
-├── model/                           # Immutable Evidence, CellularSnapshot, VPN, and Security models
-├── persistence/                     # AppDatabase (sentinel_persistence.db), CellDao, CellEntity
-├── repositories/                    # Cellular, Location/GNSS, Map, Network, Security, Vpn, CellTower, Permission
-├── telemetry/                       # CellTelemetryService (FGS), Collectors, ThreatEngine, GeospatialEngine
-├── ui/
-│   ├── PermissionManager.kt         # Reusable runtime permission panel & launcher controller
-│   ├── CellViewModel.kt             # Reactive StateFlow & technology filter ViewModel
-│   ├── components/                  # Phosphor TacticalCard, StatusBadge, Sparklines
-│   └── screens/                     # Dashboard, Radar, TacticalMap, Towers, Stream, GNSS, BLE, Wi-Fi, VPN, Settings
-└── viewmodel/SentinelViewModel.kt   # Unified reactive state coordinator
+app/src/main/
+├── assets/
+│   └── sentinel_wg_default.conf     # Bundled WireGuard .conf template fallback (on-device keygen)
+└── java/com/example/
+    ├── MainActivity.kt              # Edge-to-edge host, AppCheck bootstrap, 5-tab SOC navigation
+    ├── ai/
+    │   ├── AppCheckInitializer.kt   # Debug/Play Recaptcha App Check initialization
+    │   └── GeminiApiService.kt      # Firebase.ai streaming & unary security analyst
+    ├── data/
+    │   ├── CellRepository.kt        # Reactive Room CRUD repository for CellEntity
+    │   └── local/                   # SentinelDatabase, CachedCellTowerDao, EvidenceLogDao, NotificationDao
+    ├── model/                       # Immutable Evidence, CellularSnapshot, VPN, and Security models
+    ├── persistence/                 # AppDatabase (sentinel_persistence.db), CellDao, CellEntity
+    ├── repositories/                # Cellular, Location/GNSS, Map, Network, Security, Vpn, CellTower, Permission
+    ├── telemetry/                   # CellTelemetryService (FGS), Collectors, ThreatEngine, GeospatialEngine
+    ├── ui/
+    │   ├── PermissionManager.kt     # Reusable runtime permission panel & launcher controller
+    │   ├── CellViewModel.kt         # Reactive StateFlow & technology filter ViewModel
+    │   ├── components/              # Phosphor TacticalCard, StatusBadge, Sparklines
+    │   └── screens/                 # Dashboard, Radar, TacticalMap, Towers, Stream, GNSS, BLE, Wi-Fi, VPN, Settings
+    └── viewmodel/SentinelViewModel.kt # Unified reactive state coordinator
 ```
 
 ---

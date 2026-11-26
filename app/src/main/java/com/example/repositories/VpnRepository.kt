@@ -59,9 +59,12 @@ class VpnRepository(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefKeyConfig = "wg_raw_config"
+    private val prefKeyOrigin = "wg_profile_origin"
 
     @Volatile
     private var ephemeralConfigInMemory: String? = null
+    @Volatile
+    private var ephemeralOriginInMemory: String? = null
     @Volatile
     private var vaultStorageEncrypted: Boolean = true
 
@@ -111,6 +114,9 @@ class VpnRepository(
         loadSavedConfigSummary()
         refreshSystemPermissionAndDns()
         if (readStoredConfig().isNullOrBlank()) {
+            loadBundledWireGuardTemplate()
+        }
+        if (readStoredConfig().isNullOrBlank() || readProfileOrigin() == ORIGIN_ASSET_TEMPLATE) {
             provisionFreeWireGuardProfile(autoConnectAfter = false)
         }
     }
@@ -140,21 +146,54 @@ class VpnRepository(
     }
 
     /**
+     * Loads and materializes the bundled WireGuard .conf template from `assets/sentinel_wg_default.conf`,
+     * generating an on-device Curve25519 private key when the template placeholder is present.
+     */
+    fun loadBundledWireGuardTemplate(): Result<WireGuardConfigSummary> {
+        return try {
+            val templateText = context.assets.open(DEFAULT_WG_ASSET_PATH)
+                .bufferedReader(StandardCharsets.UTF_8)
+                .use { it.readText() }
+            val materialized = materializeWireGuardTemplate(templateText)
+            val res = saveAndValidateWireGuardConfig(materialized, origin = ORIGIN_ASSET_TEMPLATE)
+            if (res.isSuccess) {
+                recordVpnAudit(
+                    "ASSET_TEMPLATE_LOADED",
+                    "Initialized WireGuard profile from bundled asset template ($DEFAULT_WG_ASSET_PATH)."
+                )
+            }
+            res
+        } catch (e: Exception) {
+            val msg = "Failed to load bundled WireGuard template: ${e.message ?: e.javaClass.simpleName}"
+            _vpnState.update { it.copy(errorMessage = msg) }
+            Result.failure(IllegalStateException(msg, e))
+        }
+    }
+
+    /**
      * Parses and validates a WireGuard .conf payload, stores it encrypted locally,
      * and exposes ONLY a sanitized summary (PrivateKey is stripped immediately).
      */
-    fun saveAndValidateWireGuardConfig(rawConfig: String): Result<WireGuardConfigSummary> {
+    fun saveAndValidateWireGuardConfig(
+        rawConfig: String,
+        origin: String = ORIGIN_USER_IMPORTED
+    ): Result<WireGuardConfigSummary> {
         return try {
             val parsed = Config.parse(BufferedReader(StringReader(rawConfig)))
             val summary = summarizeConfig(parsed)
             val prefs = encryptedPrefs
             val warning = if (prefs != null) {
-                prefs.edit().putString(prefKeyConfig, rawConfig).apply()
+                prefs.edit()
+                    .putString(prefKeyConfig, rawConfig)
+                    .putString(prefKeyOrigin, origin)
+                    .apply()
                 ephemeralConfigInMemory = null
+                ephemeralOriginInMemory = origin
                 null
             } else {
                 // Never persist WireGuard private key material unencrypted to disk
                 ephemeralConfigInMemory = rawConfig
+                ephemeralOriginInMemory = origin
                 "Android Keystore encrypted vault unavailable; config held in memory only for this session."
             }
             _vpnState.update {
@@ -175,7 +214,8 @@ class VpnRepository(
     fun clearSavedConfig() {
         disconnect()
         ephemeralConfigInMemory = null
-        encryptedPrefs?.edit()?.remove(prefKeyConfig)?.commit()
+        ephemeralOriginInMemory = null
+        encryptedPrefs?.edit()?.remove(prefKeyConfig)?.remove(prefKeyOrigin)?.commit()
         try {
             context.deleteSharedPreferences("sentinel_wg_fallback")
         } catch (_: Exception) {
@@ -214,9 +254,12 @@ class VpnRepository(
             return
         }
 
-        val rawConfig = readStoredConfig()
+        var rawConfig = readStoredConfig()
         if (rawConfig.isNullOrBlank()) {
-            // Zero-import automatic Cloudflare WARP WireGuard provisioning
+            loadBundledWireGuardTemplate()
+            rawConfig = readStoredConfig()
+        }
+        if (rawConfig.isNullOrBlank()) {
             provisionFreeWireGuardProfile(autoConnectAfter = true)
             return
         }
@@ -224,7 +267,24 @@ class VpnRepository(
         _vpnState.update { it.copy(connectionStatus = VpnConnectionStatus.CONNECTING, errorMessage = null) }
         scope.launch {
             try {
-                val parsed = Config.parse(BufferedReader(StringReader(rawConfig)))
+                // Upgrade bundled asset template with live Cloudflare WARP credentials when online;
+                // seamlessly fall back to the loaded asset template if offline.
+                var effectiveConfig = rawConfig
+                if (readProfileOrigin() == ORIGIN_ASSET_TEMPLATE) {
+                    val registered = withContext(Dispatchers.IO) {
+                        registerWarpProfileBlocking(timeoutMs = 4_000)
+                    }
+                    registered.getOrNull()?.let { warpConf ->
+                        if (saveAndValidateWireGuardConfig(warpConf, origin = ORIGIN_WARP_REGISTERED).isSuccess) {
+                            effectiveConfig = warpConf
+                            recordVpnAudit(
+                                "WARP_PROVISIONED",
+                                "Upgraded bundled WireGuard template with registered Cloudflare WARP credentials."
+                            )
+                        }
+                    }
+                }
+                val parsed = Config.parse(BufferedReader(StringReader(effectiveConfig)))
                 val backend = goBackend ?: GoBackend(context.applicationContext).also { goBackend = it }
                 val resultState = backend.setState(sentinelTunnel, Tunnel.State.UP, parsed)
                 val connected = resultState == Tunnel.State.UP
@@ -358,59 +418,20 @@ class VpnRepository(
 
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                try {
-                    val keyPair = KeyPair()
-                    val installId = UUID.randomUUID().toString().replace("-", "").take(22)
-                    val tosTimestamp = utcNowMillisIso(System.currentTimeMillis())
-                    val payload = JSONObject().apply {
-                        put("key", keyPair.publicKey.toBase64())
-                        put("install_id", installId)
-                        put("fcm_token", "")
-                        put("tos", tosTimestamp)
-                        put("model", Build.MODEL ?: "Android")
-                        put("type", "Android")
-                        put("locale", "en_US")
-                    }.toString()
-
-                    val conn = (URL(WARP_REGISTRATION_URL).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        connectTimeout = 10_000
-                        readTimeout = 10_000
-                        doOutput = true
-                        setRequestProperty("User-Agent", "okhttp/3.12.1")
-                        setRequestProperty("CF-Client-Version", "a-6.10-2158")
-                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                    }
-                    conn.outputStream.use { os ->
-                        os.write(payload.toByteArray(StandardCharsets.UTF_8))
-                    }
-                    val code = conn.responseCode
-                    val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                        ?.bufferedReader()
-                        ?.use { it.readText() }
-                        .orEmpty()
-                    conn.disconnect()
-
-                    if (code !in 200..299) {
-                        Result.failure(IllegalStateException("Cloudflare WARP registration HTTP $code"))
-                    } else {
-                        val conf = parseWarpRegistrationResponse(body, keyPair.privateKey.toBase64())
-                        Result.success(conf)
-                    }
-                } catch (e: Exception) {
-                    Result.failure(e)
-                }
+                registerWarpProfileBlocking(timeoutMs = 10_000)
             }
 
             result.fold(
                 onSuccess = { conf ->
-                    // Do not overwrite if user or test saved a profile while auto-provisioning ran
+                    // Never overwrite a user-imported/test profile while async provisioning ran;
+                    // upgrade empty or asset-template profiles to WARP_REGISTERED.
                     val existing = readStoredConfig()
-                    if (!autoConnectAfter && !existing.isNullOrBlank()) {
+                    val origin = readProfileOrigin()
+                    if (!autoConnectAfter && !existing.isNullOrBlank() && origin != ORIGIN_ASSET_TEMPLATE) {
                         _vpnState.update { it.copy(isProvisioningWireGuard = false) }
                         return@fold
                     }
-                    val saved = saveAndValidateWireGuardConfig(conf)
+                    val saved = saveAndValidateWireGuardConfig(conf, origin = ORIGIN_WARP_REGISTERED)
                     _vpnState.update { it.copy(isProvisioningWireGuard = false) }
                     if (saved.isSuccess) {
                         recordVpnAudit(
@@ -529,8 +550,56 @@ class VpnRepository(
         }
     }
 
+    private fun registerWarpProfileBlocking(timeoutMs: Int): Result<String> {
+        return try {
+            val keyPair = KeyPair()
+            val installId = UUID.randomUUID().toString().replace("-", "").take(22)
+            val tosTimestamp = utcNowMillisIso(System.currentTimeMillis())
+            val payload = JSONObject().apply {
+                put("key", keyPair.publicKey.toBase64())
+                put("install_id", installId)
+                put("fcm_token", "")
+                put("tos", tosTimestamp)
+                put("model", Build.MODEL ?: "Android")
+                put("type", "Android")
+                put("locale", "en_US")
+            }.toString()
+
+            val conn = (URL(WARP_REGISTRATION_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                doOutput = true
+                setRequestProperty("User-Agent", "okhttp/3.12.1")
+                setRequestProperty("CF-Client-Version", "a-6.10-2158")
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            }
+            conn.outputStream.use { os ->
+                os.write(payload.toByteArray(StandardCharsets.UTF_8))
+            }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()
+                ?.use { it.readText() }
+                .orEmpty()
+            conn.disconnect()
+
+            if (code !in 200..299) {
+                Result.failure(IllegalStateException("Cloudflare WARP registration HTTP $code"))
+            } else {
+                val conf = parseWarpRegistrationResponse(body, keyPair.privateKey.toBase64())
+                Result.success(conf)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     private fun readStoredConfig(): String? =
         ephemeralConfigInMemory ?: encryptedPrefs?.getString(prefKeyConfig, null)
+
+    private fun readProfileOrigin(): String? =
+        ephemeralOriginInMemory ?: encryptedPrefs?.getString(prefKeyOrigin, null)
 
     private fun loadSavedConfigSummary() {
         val raw = readStoredConfig() ?: return
@@ -608,10 +677,26 @@ class VpnRepository(
     }
 
     companion object {
+        const val DEFAULT_WG_ASSET_PATH = "sentinel_wg_default.conf"
+        const val PRIVATE_KEY_PLACEHOLDER = "{{GENERATED_PRIVATE_KEY}}"
+        const val ORIGIN_ASSET_TEMPLATE = "ASSET_TEMPLATE"
+        const val ORIGIN_WARP_REGISTERED = "WARP_REGISTERED"
+        const val ORIGIN_USER_IMPORTED = "USER_IMPORTED"
         const val WARP_REGISTRATION_URL = "https://api.cloudflareclient.com/v0a2158/reg"
         const val VPNGATE_DIRECTORY_URL = "https://www.vpngate.net/api/iphone/"
         const val DEFAULT_WARP_ENDPOINT = "engage.cloudflareclient.com:2408"
         const val DEFAULT_WARP_PUBLIC_KEY = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
+
+        fun materializeWireGuardTemplate(
+            templateText: String,
+            generatedPrivateKeyBase64: String = KeyPair().privateKey.toBase64()
+        ): String {
+            return if (templateText.contains(PRIVATE_KEY_PLACEHOLDER)) {
+                templateText.replace(PRIVATE_KEY_PLACEHOLDER, generatedPrivateKeyBase64)
+            } else {
+                templateText
+            }.trim()
+        }
 
         fun parseWarpRegistrationResponse(jsonBody: String, privateKeyBase64: String): String {
             val root = JSONObject(jsonBody)

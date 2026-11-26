@@ -313,6 +313,12 @@ class ProductionReadinessRobolectricTest {
             .commit()
 
         val vpnRepo = VpnRepository(context, sentinelDatabase.evidenceLogDao())
+        // Zero-input initialization from bundled assets/sentinel_wg_default.conf
+        assertTrue(vpnRepo.vpnState.value.configSummary.isConfigured)
+        assertEquals("engage.cloudflareclient.com:2408", vpnRepo.vpnState.value.configSummary.endpoint)
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), vpnRepo.vpnState.value.configSummary.dnsServers)
+        assertEquals(listOf("172.16.0.2/32"), vpnRepo.vpnState.value.configSummary.interfaceAddresses)
+
         val validTestConfig = """
             [Interface]
             PrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=
@@ -369,6 +375,14 @@ class ProductionReadinessRobolectricTest {
         assertEquals("TCP", parsedServers[0].protocol)
         assertEquals("203.0.113.5 443", parsedServers[0].remoteEndpoint)
         assertEquals(listOf("1.1.1.1"), parsedServers[0].dnsOptions)
+
+        // Verify clearing and reloading from bundled assets/sentinel_wg_default.conf works offline with zero input
+        vpnRepo.clearSavedConfig()
+        assertFalse(vpnRepo.vpnState.value.configSummary.isConfigured)
+        val assetLoadRes = vpnRepo.loadBundledWireGuardTemplate()
+        assertTrue(assetLoadRes.isSuccess)
+        assertTrue(vpnRepo.vpnState.value.configSummary.isConfigured)
+        assertEquals("engage.cloudflareclient.com:2408", vpnRepo.vpnState.value.configSummary.endpoint)
     }
 
     @Test
