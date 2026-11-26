@@ -34,13 +34,11 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Set up Android SDK packages
+      - name: Set up Android SDK command line tools
         uses: android-actions/setup-android@v3
-
-      - name: Install compile SDK and build tools
-        run: |
-          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-          yes | sdkmanager --licenses
+        with:
+          packages: 'platform-tools,platforms;android-36,build-tools;36.0.0'
+          cmdline-tools-version: 'latest'
 
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@v4
