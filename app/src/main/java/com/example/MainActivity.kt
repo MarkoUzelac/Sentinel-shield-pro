@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ai.configureAppCheck
 import com.example.model.EvidenceStatus
 import com.example.repositories.NotificationRepository
 import com.example.ui.screens.*
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         deepLinkTarget.value = intent?.getStringExtra(NotificationRepository.EXTRA_TARGET_SCREEN)
         setContent {
@@ -116,6 +118,7 @@ fun SentinelMainApp(
     val securityEvents by viewModel.securityEvents.collectAsStateWithLifecycle()
     val deviceSecurity by viewModel.deviceSecurity.collectAsStateWithLifecycle()
     val lastLinkInspection by viewModel.lastLinkInspection.collectAsStateWithLifecycle()
+    val geminiAnalysisState by viewModel.geminiAnalysisState.collectAsStateWithLifecycle()
     val notificationPrefs by viewModel.notificationPrefs.collectAsStateWithLifecycle()
     val notificationHistory by viewModel.notificationHistory.collectAsStateWithLifecycle()
     val vpnState by viewModel.vpnState.collectAsStateWithLifecycle()
@@ -462,7 +465,9 @@ fun SentinelMainApp(
                                 onRefresh = {
                                     viewModel.refreshDeviceSecurity()
                                     viewModel.refreshAllTelemetry()
-                                }
+                                },
+                                geminiAnalysisState = geminiAnalysisState,
+                                onAnalyzeWithGemini = { viewModel.analyzeSecurityWithGemini() }
                             )
                         }
                     }
@@ -516,11 +521,15 @@ fun SentinelMainApp(
                                 getConsentIntent = { viewModel.getVpnConsentIntent() },
                                 onSelectProtocol = { viewModel.selectVpnProtocol(it) },
                                 onSaveWireGuardConfig = { viewModel.saveWireGuardConfig(it) },
+                                onProvisionFreeWireGuard = { viewModel.provisionFreeWireGuard(autoConnect = false) },
                                 onClearConfig = { viewModel.clearWireGuardConfig() },
                                 onConnect = { viewModel.connectVpn() },
                                 onDisconnect = { viewModel.disconnectVpn() },
                                 onRefreshPermissionAndDns = { viewModel.refreshVpnPermissionAndDns() },
-                                onRunIpLeakCheck = { viewModel.runIpLeakCheck() }
+                                onRunIpLeakCheck = { viewModel.runIpLeakCheck() },
+                                onFetchFreeOpenVpnServers = { viewModel.fetchFreeOpenVpnDirectory() },
+                                onSelectOpenVpnServer = { viewModel.selectOpenVpnServer(it) },
+                                onExportSelectedOvpn = { cb -> viewModel.exportSelectedOpenVpnProfile(cb) }
                             )
                             CommandSubTab.EVIDENCE -> EvidenceReportsScreen(
                                 logs = evidenceLogs,

@@ -178,7 +178,7 @@ data class NotificationPreferences(
  */
 enum class VpnProtocol(val displayName: String) {
     WIREGUARD("WireGuard (Official Tunnel)"),
-    OPENVPN("OpenVPN 3 Core (Unavailable)")
+    OPENVPN("OpenVPN (VPN Gate Directory)")
 }
 
 enum class VpnConnectionStatus {
@@ -200,16 +200,35 @@ data class WireGuardConfigSummary(
     val isConfigured: Boolean = false
 )
 
+data class FreeOpenVpnServer(
+    val hostName: String,
+    val ip: String,
+    val countryLong: String,
+    val countryShort: String,
+    val pingMs: Int?,
+    val speedMbps: Double,
+    val sessions: Int,
+    val remoteEndpoint: String?,
+    val protocol: String?,
+    val dnsOptions: List<String>,
+    val ovpnConfig: String
+)
+
 data class VpnTunnelState(
     val protocol: VpnProtocol = VpnProtocol.WIREGUARD,
     val connectionStatus: VpnConnectionStatus = VpnConnectionStatus.DISCONNECTED,
     val isSystemPermissionGranted: Boolean = false,
     val configSummary: WireGuardConfigSummary = WireGuardConfigSummary(),
+    val isProvisioningWireGuard: Boolean = false,
+    val freeOpenVpnServers: List<FreeOpenVpnServer> = emptyList(),
+    val selectedOpenVpnServerIp: String? = null,
+    val isLoadingOpenVpnDirectory: Boolean = false,
+    val openVpnDirectoryError: String? = null,
     val rxBytes: Long = 0L,
     val txBytes: Long = 0L,
     val lastHandshakeEpochMs: Long? = null,
     val activeDnsServers: List<String> = emptyList(),
     val ipLeakCheckResult: String? = null,
     val errorMessage: String? = null,
-    val openVpnAvailabilityNote: String = "OpenVPN 3 Core requires a native C++/SWIG GPLv2 build not bundled as a Maven Central AAR; WireGuard is active as the primary verified open-source tunnel."
+    val openVpnAvailabilityNote: String = "VPN Gate public OpenVPN profiles can be fetched, parsed, and exported to an external OpenVPN client below. In-app OpenVPN packet tunneling requires native C++/SWIG GPLv2 binaries (unavailable without NDK); use WireGuard for native zero-import in-app handshake & DNS."
 )

@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ai.GeminiAnalysisState
 import com.example.model.*
 import com.example.ui.components.TacticalCard
 import com.example.ui.components.TelemetryRow
@@ -36,6 +37,8 @@ fun ThreatCenterScreen(
     lastLinkInspection: LinkInspectionResult?,
     onInspectUrl: (String) -> Unit,
     onRefresh: () -> Unit,
+    geminiAnalysisState: GeminiAnalysisState = GeminiAnalysisState.Idle,
+    onAnalyzeWithGemini: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -68,6 +71,73 @@ fun ThreatCenterScreen(
                 }
                 IconButton(onClick = onRefresh, modifier = Modifier.testTag("threat_center_refresh_button")) {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh Security Audit", tint = PhosphorPrimary)
+                }
+            }
+        }
+
+        // On-Demand Gemini Security Intelligence Brief (Firebase AI Logic)
+        item {
+            TacticalCard(
+                title = "AI Security Intelligence Brief",
+                icon = Icons.Default.Security
+            ) {
+                Text(
+                    text = "Generate an evidence-grounded threat assessment of currently observed radio and device posture events via Firebase AI Logic.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = onAnalyzeWithGemini,
+                    enabled = geminiAnalysisState !is GeminiAnalysisState.Loading &&
+                        geminiAnalysisState !is GeminiAnalysisState.Streaming,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PhosphorPrimary,
+                        contentColor = PhosphorBgPrimary
+                    ),
+                    modifier = Modifier.testTag("gemini_analyze_button")
+                ) {
+                    Text("ANALYZE OBSERVED EVIDENCE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+
+                when (geminiAnalysisState) {
+                    is GeminiAnalysisState.Idle -> Unit
+                    is GeminiAnalysisState.Loading -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = PhosphorPrimary, strokeWidth = 2.dp)
+                            Text("Requesting Firebase AI Logic brief...", style = MaterialTheme.typography.bodySmall, color = PhosphorCyan)
+                        }
+                    }
+                    is GeminiAnalysisState.Streaming -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = geminiAnalysisState.brief,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PhosphorTextPrimary
+                        )
+                    }
+                    is GeminiAnalysisState.Success -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = geminiAnalysisState.brief,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PhosphorTextPrimary,
+                            modifier = Modifier.testTag("gemini_brief_success")
+                        )
+                    }
+                    is GeminiAnalysisState.Error -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Analysis unavailable: ${geminiAnalysisState.message}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PhosphorRed,
+                            modifier = Modifier.testTag("gemini_brief_error")
+                        )
+                    }
                 }
             }
         }

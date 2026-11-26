@@ -5,11 +5,16 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.VpnService
+import android.os.Build
+import android.util.Base64
+import androidx.core.content.FileProvider
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.example.data.local.EvidenceLogDao
 import com.example.data.local.EvidenceLogEntity
+import com.example.model.FreeOpenVpnServer
 import com.example.model.VpnConnectionStatus
 import com.example.model.VpnProtocol
 import com.example.model.VpnTunnelState
@@ -17,6 +22,7 @@ import com.example.model.WireGuardConfigSummary
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
+import com.wireguard.crypto.KeyPair
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,15 +34,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.File
 import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.UUID
 
 /**
  * Modular VPN Engine supporting real WireGuard (com.wireguard.android:tunnel GoBackend)
@@ -50,7 +60,17 @@ class VpnRepository(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefKeyConfig = "wg_raw_config"
 
-    private val encryptedPrefs: SharedPreferences by lazy {
+    @Volatile
+    private var ephemeralConfigInMemory: String? = null
+    @Volatile
+    private var vaultStorageEncrypted: Boolean = true
+
+    private val encryptedPrefs: SharedPreferences? by lazy {
+        // Proactively delete any legacy plaintext fallback file if it ever existed
+        try {
+            context.deleteSharedPreferences("sentinel_wg_fallback")
+        } catch (_: Exception) {
+        }
         try {
             val masterKey = MasterKey.Builder(context)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
@@ -63,7 +83,8 @@ class VpnRepository(
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
         } catch (_: Exception) {
-            context.getSharedPreferences("sentinel_wg_fallback", Context.MODE_PRIVATE)
+            vaultStorageEncrypted = false
+            null
         }
     }
 
@@ -120,11 +141,20 @@ class VpnRepository(
         return try {
             val parsed = Config.parse(BufferedReader(StringReader(rawConfig)))
             val summary = summarizeConfig(parsed)
-            encryptedPrefs.edit().putString(prefKeyConfig, rawConfig).apply()
+            val prefs = encryptedPrefs
+            val warning = if (prefs != null) {
+                prefs.edit().putString(prefKeyConfig, rawConfig).apply()
+                ephemeralConfigInMemory = null
+                null
+            } else {
+                // Never persist WireGuard private key material unencrypted to disk
+                ephemeralConfigInMemory = rawConfig
+                "Android Keystore encrypted vault unavailable; config held in memory only for this session."
+            }
             _vpnState.update {
                 it.copy(
                     configSummary = summary,
-                    errorMessage = null
+                    errorMessage = warning
                 )
             }
             recordVpnAudit("CONFIG_SAVED", "WireGuard endpoint=${summary.endpoint ?: "none"} allowed=${summary.allowedIps.joinToString(",")}")
@@ -138,7 +168,12 @@ class VpnRepository(
 
     fun clearSavedConfig() {
         disconnect()
-        encryptedPrefs.edit().remove(prefKeyConfig).apply()
+        ephemeralConfigInMemory = null
+        encryptedPrefs?.edit()?.remove(prefKeyConfig)?.commit()
+        try {
+            context.deleteSharedPreferences("sentinel_wg_fallback")
+        } catch (_: Exception) {
+        }
         _vpnState.update {
             it.copy(
                 configSummary = WireGuardConfigSummary(),
@@ -173,14 +208,10 @@ class VpnRepository(
             return
         }
 
-        val rawConfig = encryptedPrefs.getString(prefKeyConfig, null)
+        val rawConfig = readStoredConfig()
         if (rawConfig.isNullOrBlank()) {
-            _vpnState.update {
-                it.copy(
-                    connectionStatus = VpnConnectionStatus.ERROR,
-                    errorMessage = "No WireGuard configuration saved. Import or paste a .conf file first."
-                )
-            }
+            // Zero-import automatic Cloudflare WARP WireGuard provisioning
+            provisionFreeWireGuardProfile(autoConnectAfter = true)
             return
         }
 
@@ -304,8 +335,189 @@ class VpnRepository(
         statsJob = null
     }
 
+    /**
+     * Generates a fresh Curve25519 WireGuard keypair on-device and registers with
+     * Cloudflare WARP's public registration endpoint (`api.cloudflareclient.com`)
+     * so users can establish a working WireGuard tunnel + 1.1.1.1 DNS with zero manual import.
+     */
+    fun provisionFreeWireGuardProfile(autoConnectAfter: Boolean = false) {
+        if (_vpnState.value.isProvisioningWireGuard) return
+        _vpnState.update {
+            it.copy(
+                isProvisioningWireGuard = true,
+                connectionStatus = if (autoConnectAfter) VpnConnectionStatus.CONNECTING else it.connectionStatus,
+                errorMessage = null
+            )
+        }
+
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val keyPair = KeyPair()
+                    val installId = UUID.randomUUID().toString().replace("-", "").take(22)
+                    val tosTimestamp = utcNowMillisIso(System.currentTimeMillis())
+                    val payload = JSONObject().apply {
+                        put("key", keyPair.publicKey.toBase64())
+                        put("install_id", installId)
+                        put("fcm_token", "")
+                        put("tos", tosTimestamp)
+                        put("model", Build.MODEL ?: "Android")
+                        put("type", "Android")
+                        put("locale", "en_US")
+                    }.toString()
+
+                    val conn = (URL(WARP_REGISTRATION_URL).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 10_000
+                        readTimeout = 10_000
+                        doOutput = true
+                        setRequestProperty("User-Agent", "okhttp/3.12.1")
+                        setRequestProperty("CF-Client-Version", "a-6.10-2158")
+                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    }
+                    conn.outputStream.use { os ->
+                        os.write(payload.toByteArray(StandardCharsets.UTF_8))
+                    }
+                    val code = conn.responseCode
+                    val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                        .orEmpty()
+                    conn.disconnect()
+
+                    if (code !in 200..299) {
+                        Result.failure(IllegalStateException("Cloudflare WARP registration HTTP $code"))
+                    } else {
+                        val conf = parseWarpRegistrationResponse(body, keyPair.privateKey.toBase64())
+                        Result.success(conf)
+                    }
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+
+            result.fold(
+                onSuccess = { conf ->
+                    val saved = saveAndValidateWireGuardConfig(conf)
+                    _vpnState.update { it.copy(isProvisioningWireGuard = false) }
+                    if (saved.isSuccess) {
+                        recordVpnAudit(
+                            "WARP_PROVISIONED",
+                            "Zero-import WireGuard profile generated via Cloudflare WARP registration."
+                        )
+                        if (autoConnectAfter) {
+                            connect()
+                        }
+                    } else if (autoConnectAfter) {
+                        _vpnState.update { it.copy(connectionStatus = VpnConnectionStatus.ERROR) }
+                    }
+                },
+                onFailure = { err ->
+                    _vpnState.update {
+                        it.copy(
+                            isProvisioningWireGuard = false,
+                            connectionStatus = if (autoConnectAfter) VpnConnectionStatus.ERROR else it.connectionStatus,
+                            errorMessage = "Auto-provisioning WireGuard failed: ${err.message ?: err.javaClass.simpleName}. Check internet connectivity or import a .conf manually."
+                        )
+                    }
+                    recordVpnAudit("WARP_PROVISION_ERROR", err.message ?: "Registration failed")
+                }
+            )
+        }
+    }
+
+    /**
+     * Fetches authentic public OpenVPN relay configurations from VPN Gate (`vpngate.net/api/iphone/`)
+     * over HTTPS, decoding embedded Base64 .ovpn configs and extracting remote/proto/DNS options.
+     */
+    fun fetchFreeOpenVpnDirectory() {
+        if (_vpnState.value.isLoadingOpenVpnDirectory) return
+        _vpnState.update { it.copy(isLoadingOpenVpnDirectory = true, openVpnDirectoryError = null) }
+
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val conn = (URL(VPNGATE_DIRECTORY_URL).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 12_000
+                        readTimeout = 15_000
+                        setRequestProperty("User-Agent", "SentinelShieldPRO/1.0")
+                    }
+                    val code = conn.responseCode
+                    val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                        .orEmpty()
+                    conn.disconnect()
+
+                    if (code !in 200..299) {
+                        Result.failure(IllegalStateException("VPN Gate directory HTTP $code"))
+                    } else {
+                        val parsed = parseVpnGateCsv(body)
+                        if (parsed.isEmpty()) {
+                            Result.failure(IllegalStateException("VPN Gate returned 0 valid OpenVPN profiles."))
+                        } else {
+                            Result.success(parsed)
+                        }
+                    }
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+
+            result.fold(
+                onSuccess = { servers ->
+                    _vpnState.update {
+                        it.copy(
+                            isLoadingOpenVpnDirectory = false,
+                            freeOpenVpnServers = servers,
+                            selectedOpenVpnServerIp = it.selectedOpenVpnServerIp
+                                ?.takeIf { sel -> servers.any { s -> s.ip == sel } }
+                                ?: servers.firstOrNull()?.ip,
+                            openVpnDirectoryError = null
+                        )
+                    }
+                    recordVpnAudit("OPENVPN_DIRECTORY_FETCHED", "Loaded ${servers.size} live VPN Gate relays.")
+                },
+                onFailure = { err ->
+                    _vpnState.update {
+                        it.copy(
+                            isLoadingOpenVpnDirectory = false,
+                            openVpnDirectoryError = "Failed to fetch VPN Gate directory: ${err.message ?: err.javaClass.simpleName}"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun selectOpenVpnServer(ip: String) {
+        _vpnState.update { it.copy(selectedOpenVpnServerIp = ip) }
+    }
+
+    suspend fun exportSelectedOpenVpnProfile(): Result<Uri> = withContext(Dispatchers.IO) {
+        try {
+            val state = _vpnState.value
+            val selected = state.freeOpenVpnServers.firstOrNull { it.ip == state.selectedOpenVpnServerIp }
+                ?: state.freeOpenVpnServers.firstOrNull()
+                ?: return@withContext Result.failure(IllegalStateException("Fetch and select a VPN Gate OpenVPN server first."))
+
+            val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val safeName = "vpngate_${selected.countryShort.lowercase(Locale.US)}_${selected.ip.replace('.', '_')}.ovpn"
+            val outFile = File(exportDir, safeName)
+            outFile.writeText(selected.ovpnConfig, StandardCharsets.UTF_8)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+            Result.success(uri)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun readStoredConfig(): String? =
+        ephemeralConfigInMemory ?: encryptedPrefs?.getString(prefKeyConfig, null)
+
     private fun loadSavedConfigSummary() {
-        val raw = encryptedPrefs.getString(prefKeyConfig, null) ?: return
+        val raw = readStoredConfig() ?: return
         try {
             val parsed = Config.parse(BufferedReader(StringReader(raw)))
             _vpnState.update { it.copy(configSummary = summarizeConfig(parsed)) }
@@ -337,8 +549,11 @@ class VpnRepository(
 
     private fun readActiveDnsServers(): List<String> {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return emptyList()
-        val active = cm.activeNetwork ?: return emptyList()
-        val linkProps = cm.getLinkProperties(active) ?: return emptyList()
+        val vpnNetwork = cm.allNetworks.firstOrNull { network ->
+            cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        }
+        val targetNetwork = vpnNetwork ?: cm.activeNetwork ?: return emptyList()
+        val linkProps = cm.getLinkProperties(targetNetwork) ?: return emptyList()
         return linkProps.dnsServers.mapNotNull { it.hostAddress }
     }
 
@@ -368,5 +583,113 @@ class VpnRepository(
         val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
         sdf.timeZone = TimeZone.getTimeZone("UTC")
         return sdf.format(Date(ms))
+    }
+
+    private fun utcNowMillisIso(ms: Long): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        sdf.timeZone = TimeZone.getTimeZone("UTC")
+        return sdf.format(Date(ms))
+    }
+
+    companion object {
+        const val WARP_REGISTRATION_URL = "https://api.cloudflareclient.com/v0a2158/reg"
+        const val VPNGATE_DIRECTORY_URL = "https://www.vpngate.net/api/iphone/"
+        const val DEFAULT_WARP_ENDPOINT = "engage.cloudflareclient.com:2408"
+        const val DEFAULT_WARP_PUBLIC_KEY = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
+
+        fun parseWarpRegistrationResponse(jsonBody: String, privateKeyBase64: String): String {
+            val root = JSONObject(jsonBody)
+            val configObj = root.getJSONObject("config")
+            val addressesObj = configObj.getJSONObject("interface").getJSONObject("addresses")
+            val ipv4 = addressesObj.optString("v4").trim().takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("WARP registration response missing interface IPv4 address")
+
+            val peers: JSONArray = configObj.getJSONArray("peers")
+            if (peers.length() == 0) {
+                throw IllegalStateException("WARP registration response missing peer list")
+            }
+            val peerObj = peers.getJSONObject(0)
+            val peerPublicKey = peerObj.optString("public_key").trim().ifBlank { DEFAULT_WARP_PUBLIC_KEY }
+            val endpointObj = peerObj.optJSONObject("endpoint")
+            val rawHost = endpointObj?.optString("host").orEmpty().trim()
+            val rawV4 = endpointObj?.optString("v4").orEmpty().trim()
+            val endpoint = when {
+                rawHost.isNotBlank() && !rawHost.endsWith(":0") -> rawHost
+                rawV4.isNotBlank() && !rawV4.endsWith(":0") -> rawV4
+                rawV4.endsWith(":0") -> rawV4.removeSuffix(":0") + ":2408"
+                else -> DEFAULT_WARP_ENDPOINT
+            }
+
+            return buildString {
+                appendLine("[Interface]")
+                appendLine("PrivateKey = $privateKeyBase64")
+                appendLine("Address = $ipv4/32")
+                appendLine("DNS = 1.1.1.1, 1.0.0.1")
+                appendLine("MTU = 1280")
+                appendLine()
+                appendLine("[Peer]")
+                appendLine("PublicKey = $peerPublicKey")
+                appendLine("Endpoint = $endpoint")
+                appendLine("AllowedIPs = 0.0.0.0/0")
+                appendLine("PersistentKeepalive = 25")
+            }.trim()
+        }
+
+        fun parseVpnGateCsv(csvText: String, maxEntries: Int = 20): List<FreeOpenVpnServer> {
+            val results = mutableListOf<FreeOpenVpnServer>()
+            for (rawLine in csvText.lineSequence()) {
+                val line = rawLine.trim()
+                if (line.isEmpty() || line.startsWith("*") || line.startsWith("#")) continue
+                val cols = line.split(',')
+                if (cols.size < 15) continue
+                val hostName = cols[0].trim()
+                val ip = cols[1].trim()
+                val pingMs = cols[3].trim().toIntOrNull()
+                val speedBps = cols[4].trim().toDoubleOrNull() ?: 0.0
+                val countryLong = cols[5].trim()
+                val countryShort = cols[6].trim()
+                val sessions = cols[7].trim().toIntOrNull() ?: 0
+                val b64 = cols[14].trim()
+                if (ip.isBlank() || b64.isBlank()) continue
+
+                val ovpnText = try {
+                    String(Base64.decode(b64, Base64.DEFAULT), StandardCharsets.UTF_8)
+                } catch (_: Exception) {
+                    continue
+                }
+                if (!ovpnText.contains("remote ") && !ovpnText.contains("<ca>")) continue
+
+                var remoteEndpoint: String? = null
+                var proto: String? = null
+                val dnsList = mutableListOf<String>()
+                for (cfgLine in ovpnText.lineSequence()) {
+                    val trimmed = cfgLine.trim()
+                    if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith(";")) continue
+                    if (remoteEndpoint == null && trimmed.startsWith("remote ")) {
+                        remoteEndpoint = trimmed.removePrefix("remote ").trim()
+                    } else if (proto == null && trimmed.startsWith("proto ")) {
+                        proto = trimmed.removePrefix("proto ").trim().uppercase(Locale.US)
+                    } else if (trimmed.startsWith("dhcp-option DNS ")) {
+                        dnsList += trimmed.removePrefix("dhcp-option DNS ").trim()
+                    }
+                }
+
+                results += FreeOpenVpnServer(
+                    hostName = hostName,
+                    ip = ip,
+                    countryLong = countryLong.ifBlank { "Unknown" },
+                    countryShort = countryShort.ifBlank { "??" },
+                    pingMs = pingMs,
+                    speedMbps = (speedBps / 1_000_000.0),
+                    sessions = sessions,
+                    remoteEndpoint = remoteEndpoint,
+                    protocol = proto,
+                    dnsOptions = dnsList,
+                    ovpnConfig = ovpnText
+                )
+                if (results.size >= maxEntries) break
+            }
+            return results.sortedWith(compareBy<FreeOpenVpnServer> { it.pingMs ?: Int.MAX_VALUE }.thenByDescending { it.speedMbps })
+        }
     }
 }

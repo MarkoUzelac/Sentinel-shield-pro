@@ -65,7 +65,18 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        val preCachedRobolectric = file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented")
+        val homeRobolectric = file("${System.getProperty("user.home")}/.m2/repository/org/robolectric/android-all-instrumented")
+        if (preCachedRobolectric.exists() && !homeRobolectric.exists()) {
+          it.systemProperty("user.home", "/home/appuser")
+        }
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
@@ -87,6 +98,9 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
+  implementation(libs.firebase.ai)
+  implementation(libs.firebase.appcheck.recaptcha)
+  implementation(libs.firebase.appcheck.debug)
   implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)

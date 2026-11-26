@@ -38,11 +38,15 @@ fun VpnCenterScreen(
     getConsentIntent: () -> Intent?,
     onSelectProtocol: (VpnProtocol) -> Unit,
     onSaveWireGuardConfig: (String) -> Result<*>,
+    onProvisionFreeWireGuard: () -> Unit = {},
     onClearConfig: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onRefreshPermissionAndDns: () -> Unit,
     onRunIpLeakCheck: () -> Unit,
+    onFetchFreeOpenVpnServers: () -> Unit = {},
+    onSelectOpenVpnServer: (String) -> Unit = {},
+    onExportSelectedOvpn: ((Result<android.net.Uri>) -> Unit) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -109,12 +113,119 @@ fun VpnCenterScreen(
         }
 
         if (vpnState.protocol == VpnProtocol.OPENVPN) {
-            TacticalCard(title = "OpenVPN 3 Core Status", icon = Icons.Default.Info) {
+            TacticalCard(title = "VPN Gate Free OpenVPN Directory", icon = Icons.Default.Public) {
                 Text(
                     text = vpnState.openVpnAvailabilityNote,
                     style = MaterialTheme.typography.bodySmall,
                     color = PhosphorAmber
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onFetchFreeOpenVpnServers,
+                        enabled = !vpnState.isLoadingOpenVpnDirectory,
+                        colors = ButtonDefaults.buttonColors(containerColor = PhosphorPrimary, contentColor = PhosphorBgPrimary),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("vpn_fetch_vpngate_button")
+                    ) {
+                        if (vpnState.isLoadingOpenVpnDirectory) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = PhosphorBgPrimary
+                            )
+                        } else {
+                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("FETCH VPNGATE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onExportSelectedOvpn { res ->
+                                res.onSuccess { uri ->
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/x-openvpn-profile"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Open / Share .ovpn Profile"))
+                                }.onFailure { err ->
+                                    importFeedback = err.message
+                                }
+                            }
+                        },
+                        enabled = vpnState.freeOpenVpnServers.isNotEmpty(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("vpn_export_ovpn_button")
+                    ) {
+                        Text("EXPORT .OVPN", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                if (!vpnState.openVpnDirectoryError.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(text = vpnState.openVpnDirectoryError, fontSize = 11.sp, color = PhosphorRed)
+                }
+
+                if (vpnState.freeOpenVpnServers.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "LIVE PUBLIC RELAYS (${vpnState.freeOpenVpnServers.size})",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 10.sp,
+                        color = PhosphorCyan,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    vpnState.freeOpenVpnServers.take(6).forEach { server ->
+                        val isSelected = server.ip == vpnState.selectedOpenVpnServerIp
+                        Surface(
+                            onClick = { onSelectOpenVpnServer(server.ip) },
+                            color = if (isSelected) PhosphorPrimary.copy(alpha = 0.14f) else PhosphorBgPrimary,
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) PhosphorPrimary else PhosphorBorder,
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "${server.countryShort} · ${server.ip}",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) PhosphorPrimary else PhosphorTextPrimary
+                                    )
+                                    Text(
+                                        text = "${server.pingMs ?: "--"}ms · ${"%.1f".format(server.speedMbps)} Mbps",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 10.sp,
+                                        color = PhosphorCyan
+                                    )
+                                }
+                                Text(
+                                    text = "${server.countryLong} · ${server.protocol ?: "OVPN"} · ${server.remoteEndpoint ?: server.hostName}" +
+                                        if (server.dnsOptions.isNotEmpty()) " · DNS ${server.dnsOptions.joinToString(",")}" else "",
+                                    fontSize = 10.sp,
+                                    color = PhosphorTextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -218,7 +329,7 @@ fun VpnCenterScreen(
                 TelemetryRow("Private Key", "ENCRYPTED AT REST (REDACTED)", accentColor = PhosphorSecondaryGreen)
             } else {
                 Text(
-                    text = "No WireGuard configuration loaded. Import a .conf file or paste a valid [Interface]/[Peer] profile.",
+                    text = "Vault empty. Tap AUTO-PROVISION FREE WARP (or CONNECT) for an instant WireGuard profile with 1.1.1.1 DNS, or import/paste your own .conf.",
                     style = MaterialTheme.typography.bodySmall,
                     color = PhosphorTextSecondary
                 )
@@ -230,6 +341,33 @@ fun VpnCenterScreen(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = onProvisionFreeWireGuard,
+                enabled = !vpnState.isProvisioningWireGuard,
+                colors = ButtonDefaults.buttonColors(containerColor = PhosphorPrimary, contentColor = PhosphorBgPrimary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("vpn_provision_warp_button")
+            ) {
+                if (vpnState.isProvisioningWireGuard) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = PhosphorBgPrimary
+                    )
+                } else {
+                    Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (vpnState.isProvisioningWireGuard) "PROVISIONING CLOUDFLARE WARP..." else "AUTO-PROVISION FREE WIREGUARD (WARP)",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { filePickerLauncher.launch(arrayOf("*/*")) },

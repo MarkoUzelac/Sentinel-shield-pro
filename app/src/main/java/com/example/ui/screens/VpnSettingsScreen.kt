@@ -166,21 +166,43 @@ fun VpnSettingsScreen(
             Text(text = openCellIdConfig.attribution, fontSize = 9.sp, color = TextMuted)
         }
 
-        // Configurable Licensed Satellite Map Tile Endpoint
+        // Configurable Satellite Map Tile Endpoint (MapLibre EOX Sentinel-2 active by default)
         TacticalCard(
             title = "MapLibre Satellite Tile Provider",
             icon = Icons.Default.Map
         ) {
             Text(
-                text = "Default Dark Matrix and Street maps use OpenStreetMap raster tiles. Optionally provide a licensed HTTPS XYZ satellite template ({z}/{x}/{y}).",
+                text = "Satellite mode defaults to MapLibre's public EOX Sentinel-2 Cloudless raster layer (no API key required). You may override it below with Esri World Imagery or a custom HTTPS XYZ URL.",
                 style = MaterialTheme.typography.bodySmall,
                 color = PhosphorTextSecondary
             )
             Spacer(modifier = Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        satUrlInput = ""
+                        onSaveSatelliteUrl("")
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("EOX SENTINEL-2 (DEFAULT)", fontSize = 9.sp)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val esri = com.example.repositories.OpenStreetMapProvider.ESRI_WORLD_IMAGERY_TILE_URL
+                        satUrlInput = esri
+                        onSaveSatelliteUrl(esri)
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("ESRI IMAGERY", fontSize = 9.sp)
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
                 value = satUrlInput,
                 onValueChange = { satUrlInput = it },
-                label = { Text("Licensed Satellite Tile URL (https://.../{z}/{x}/{y}.png)") },
+                label = { Text("Custom Satellite Tile URL (https://.../{z}/{x}/{y})") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )

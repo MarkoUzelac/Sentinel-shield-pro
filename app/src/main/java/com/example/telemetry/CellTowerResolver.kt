@@ -176,7 +176,4 @@ class CellTowerResolver {
             )
         }
     }
-
-    // Legacy no-key signature kept for compatibility; strictly declines unauthenticated lookup
-    suspend fun resolveCoordinates(cell: CellEvidence): CellCoordinates? = null
 }

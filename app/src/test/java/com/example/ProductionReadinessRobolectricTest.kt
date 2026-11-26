@@ -10,6 +10,8 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -153,35 +155,44 @@ class ProductionReadinessRobolectricTest {
     }
 
     @Test
-    fun cellTelemetryScreen_observesCellViewModelAndHighlightsConnectionAndFilters() = runBlocking {
+    fun cellTelemetryScreen_observesCellViewModelAndHighlightsConnectionAndFilters() {
         val repo = CellRepository.fromDatabase(appDatabase)
-        repo.insertAll(
-            listOf(
-                CellEntity(
-                    cellId = 550011L,
-                    mcc = "310",
-                    mnc = "260",
-                    technology = "NR",
-                    signalStrength = -79,
-                    timestamp = 1764102002000L,
-                    areaCode = 8010,
-                    pci = 22,
-                    registered = true,
-                    capturedAt = "2026-11-25T21:20:00Z"
-                ),
-                CellEntity(
-                    cellId = 550099L,
-                    mcc = "310",
-                    mnc = "260",
-                    technology = "LTE",
-                    signalStrength = -98,
-                    timestamp = 1764102001000L,
-                    areaCode = 8010,
-                    pci = 91,
-                    registered = false,
-                    capturedAt = "2026-11-25T21:19:00Z"
+        runBlocking {
+            repo.insertAll(
+                listOf(
+                    CellEntity(
+                        cellId = 550011L,
+                        mcc = "310",
+                        mnc = "260",
+                        technology = "NR",
+                        signalStrength = -79,
+                        timestamp = 1764102002000L,
+                        areaCode = 8010,
+                        pci = 22,
+                        registered = true,
+                        capturedAt = "2026-11-25T21:20:00Z"
+                    ),
+                    CellEntity(
+                        cellId = 550099L,
+                        mcc = "310",
+                        mnc = "260",
+                        technology = "LTE",
+                        signalStrength = -98,
+                        timestamp = 1764102001000L,
+                        areaCode = 8010,
+                        pci = 91,
+                        registered = false,
+                        capturedAt = "2026-11-25T21:19:00Z"
+                    )
                 )
             )
+        }
+
+        val shadowApp = shadowOf(context as Application)
+        shadowApp.grantPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_PHONE_NUMBERS
         )
 
         val viewModel = CellViewModel(repo)
@@ -190,17 +201,28 @@ class ProductionReadinessRobolectricTest {
                 CellTelemetryScreen(cellViewModel = viewModel)
             }
         }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            val state = viewModel.uiState.value as? CellTelemetryUiState.Success
+            state != null && state.cells.size == 2
+        }
         composeRule.waitForIdle()
 
         assertTrue(viewModel.uiState.value is CellTelemetryUiState.Success)
         composeRule.onNodeWithTag("current_connection_status_card").assertIsDisplayed()
         composeRule.onNodeWithText("CONNECTED · SERVING CELL").assertIsDisplayed()
-        composeRule.onNodeWithText("CI 550011", substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText("CI 550011", substring = true).onFirst().assertIsDisplayed()
 
         // Filter down to LTE
         composeRule.onNodeWithTag("cell_filter_lte").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("CI 550099", substring = true).assertIsDisplayed()
+        assertEquals("LTE", viewModel.selectedTechnology.value)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            val state = viewModel.uiState.value as? CellTelemetryUiState.Success
+            state != null && state.selectedTechnology == "LTE" && state.cells.singleOrNull()?.cellId == 550099L
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("MONITORING · UNREGISTERED").assertIsDisplayed()
+        composeRule.onAllNodesWithText("CI 550099", substring = true).onFirst().assertIsDisplayed()
     }
 
     @Test
@@ -245,24 +267,106 @@ class ProductionReadinessRobolectricTest {
     @Test
     fun coreRepositoriesAndForegroundService_initializeWithoutMockFallbacks() {
         val mapRepo = MapRepository(context)
-        assertTrue(mapRepo.provider.buildStyleJson(com.example.model.MapStyleMode.PHOSPHOR_DARK, null).contains("openstreetmap.org"))
+        assertTrue(mapRepo.getCurrentStyleJson().contains("openstreetmap.org"))
 
         val vpnRepo = VpnRepository(context, sentinelDatabase.evidenceLogDao())
         assertEquals(com.example.model.VpnProtocol.WIREGUARD, vpnRepo.vpnState.value.protocol)
 
         val securityRepo = SecurityRepository(context, sentinelDatabase.evidenceLogDao())
-        securityRepo.refreshDevicePosture()
-        assertEquals(Build.VERSION.RELEASE, securityRepo.deviceSecurity.value.androidVersion)
+        val deviceSnap = securityRepo.refreshDeviceSecurity()
+        assertEquals(Build.VERSION.RELEASE ?: "Unknown", deviceSnap.androidVersion)
+        val linkResult = securityRepo.inspectUrl("http://192.168.1.1/login")
+        assertEquals(com.example.model.SecurityClassification.SUSPICIOUS, linkResult.classification)
 
         val notifRepo = NotificationRepository(context, sentinelDatabase.notificationLogDao())
         assertNotNull(notifRepo.preferences.value)
+
+        val geminiService = com.example.ai.GeminiApiService()
+        val prompt = geminiService.buildDiagnosticPrompt(
+            events = emptyList(),
+            deviceSecurity = deviceSnap,
+            servingSummary = "LTE CI=101 -88 dBm"
+        )
+        assertTrue(prompt.contains("LTE CI=101"))
 
         // Instantiate CellTelemetryService via Robolectric ServiceController
         val controller = Robolectric.buildService(
             CellTelemetryService::class.java,
             Intent(context, CellTelemetryService::class.java)
         ).create()
-        assertNotNull(controller.get())
+        val service = controller.get()
+        assertNotNull(service)
+        // Verify Android 15+ FGS timeout handler executes cleanly without throwing
+        if (Build.VERSION.SDK_INT >= 34) {
+            service.onTimeout(1)
+        }
         controller.destroy()
+    }
+
+    @Test
+    fun vpnRepository_neverWritesPlaintextFallbackAndReportsOpenVpnUnavailable() {
+        // Seed a legacy plaintext fallback file and ensure VpnRepository deletes it on access
+        context.getSharedPreferences("sentinel_wg_fallback", Context.MODE_PRIVATE)
+            .edit()
+            .putString("wg_raw_config", "legacy_plaintext")
+            .commit()
+
+        val vpnRepo = VpnRepository(context, sentinelDatabase.evidenceLogDao())
+        val validTestConfig = """
+            [Interface]
+            PrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=
+            Address = 10.0.0.2/32
+            [Peer]
+            PublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=
+            Endpoint = 198.51.100.10:51820
+            AllowedIPs = 0.0.0.0/0
+        """.trimIndent()
+
+        val saveResult = vpnRepo.saveAndValidateWireGuardConfig(validTestConfig)
+        assertTrue(saveResult.isSuccess)
+        assertEquals("198.51.100.10:51820", vpnRepo.vpnState.value.configSummary.endpoint)
+
+        // Ensure legacy plaintext prefs have zero entries (deleted)
+        val legacyPrefs = context.getSharedPreferences("sentinel_wg_fallback", Context.MODE_PRIVATE)
+        assertTrue(legacyPrefs.all.isEmpty())
+
+        // OpenVPN must explicitly report missing native C++/GPLv2 binary / error without faking a connection
+        vpnRepo.selectProtocol(com.example.model.VpnProtocol.OPENVPN)
+        vpnRepo.connect()
+        assertEquals(com.example.model.VpnConnectionStatus.ERROR, vpnRepo.vpnState.value.connectionStatus)
+        val note = vpnRepo.vpnState.value.errorMessage.orEmpty()
+        assertTrue(note.contains("OpenVPN", ignoreCase = true) && note.contains("unavailable", ignoreCase = true))
+
+        // Verify Cloudflare WARP JSON parser builds valid WireGuard Config with 1.1.1.1 DNS
+        val sampleWarpJson = """
+            {
+              "config": {
+                "peers": [
+                  {
+                    "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+                    "endpoint": { "host": "engage.cloudflareclient.com:2408", "v4": "162.159.192.6:0" }
+                  }
+                ],
+                "interface": { "addresses": { "v4": "172.16.0.2" } }
+              }
+            }
+        """.trimIndent()
+        val keyPair = com.wireguard.crypto.KeyPair()
+        val builtConf = VpnRepository.parseWarpRegistrationResponse(sampleWarpJson, keyPair.privateKey.toBase64())
+        val saveWarpRes = vpnRepo.saveAndValidateWireGuardConfig(builtConf)
+        assertTrue(saveWarpRes.isSuccess)
+        assertEquals("engage.cloudflareclient.com:2408", vpnRepo.vpnState.value.configSummary.endpoint)
+        assertTrue(vpnRepo.vpnState.value.configSummary.dnsServers.contains("1.1.1.1"))
+
+        // Verify VPN Gate CSV + Base64 .ovpn parser
+        val sampleOvpn = "client\nproto tcp\nremote 203.0.113.5 443\ndhcp-option DNS 1.1.1.1\n<ca>\nCERT\n</ca>"
+        val encodedOvpn = android.util.Base64.encodeToString(sampleOvpn.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+        val csv = "*vpn_servers\n#HostName,IP,Score,Ping,Speed,CountryLong,CountryShort,NumVpnSessions,Uptime,TotalUsers,TotalTraffic,LogType,Operator,Message,OpenVPN_ConfigData_Base64\nvpn-jp,203.0.113.5,1000,18,52000000,Japan,JP,12,1000,50,1000,2weeks,op,,$encodedOvpn"
+        val parsedServers = VpnRepository.parseVpnGateCsv(csv)
+        assertEquals(1, parsedServers.size)
+        assertEquals("JP", parsedServers[0].countryShort)
+        assertEquals("TCP", parsedServers[0].protocol)
+        assertEquals("203.0.113.5 443", parsedServers[0].remoteEndpoint)
+        assertEquals(listOf("1.1.1.1"), parsedServers[0].dnsOptions)
     }
 }

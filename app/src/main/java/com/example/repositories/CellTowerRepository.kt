@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.BuildConfig
 import com.example.data.local.CachedCellTowerDao
 import com.example.data.local.CachedCellTowerEntity
 import com.example.data.local.EvidenceLogDao
@@ -32,8 +33,9 @@ import java.util.TimeZone
 private val Context.openCellIdDataStore by preferencesDataStore(name = "sentinel_opencellid_prefs")
 
 /**
- * Coordinates OpenCellID API key storage, Room caching, rate-limited tower lookup,
- * and CC BY-SA 4.0 attribution. Never invents fallback tower coordinates.
+ * Coordinates OpenCellID API key storage (DataStore override or BuildConfig secret),
+ * Room caching, rate-limited tower lookup, and CC BY-SA 4.0 attribution.
+ * Never invents fallback tower coordinates.
  */
 class CellTowerRepository(
     private val context: Context,
@@ -52,11 +54,11 @@ class CellTowerRepository(
 
     init {
         scope.launch {
-            val savedKey = context.openCellIdDataStore.data.map { it[keyPref].orEmpty() }.first()
+            val effectiveKey = getSavedApiKey()
             _config.update {
                 it.copy(
-                    apiKeyConfigured = savedKey.isNotBlank(),
-                    lastSyncStatus = if (savedKey.isNotBlank()) "READY" else "API_KEY_REQUIRED"
+                    apiKeyConfigured = effectiveKey.isNotBlank(),
+                    lastSyncStatus = if (effectiveKey.isNotBlank()) "READY" else "API_KEY_REQUIRED"
                 )
             }
             cachedTowerDao.observeLocatedTowerCount().collect { count ->
@@ -70,16 +72,41 @@ class CellTowerRepository(
         context.openCellIdDataStore.edit { prefs ->
             if (clean.isEmpty()) prefs.remove(keyPref) else prefs[keyPref] = clean
         }
+        val effectiveKey = if (clean.isNotEmpty()) clean else readBuildConfigApiKey()
         _config.update {
             it.copy(
-                apiKeyConfigured = clean.isNotEmpty(),
-                lastSyncStatus = if (clean.isNotEmpty()) "API_KEY_SAVED" else "API_KEY_CLEARED"
+                apiKeyConfigured = effectiveKey.isNotEmpty(),
+                lastSyncStatus = when {
+                    clean.isNotEmpty() -> "API_KEY_SAVED"
+                    effectiveKey.isNotEmpty() -> "READY"
+                    else -> "API_KEY_CLEARED"
+                }
             )
         }
     }
 
-    suspend fun getSavedApiKey(): String =
-        context.openCellIdDataStore.data.map { it[keyPref].orEmpty() }.first()
+    suspend fun getSavedApiKey(): String {
+        val localKey = context.openCellIdDataStore.data.map { it[keyPref].orEmpty() }.first().trim()
+        return localKey.ifBlank { readBuildConfigApiKey() }
+    }
+
+    private fun readBuildConfigApiKey(): String {
+        val candidate = runCatching { BuildConfig.OPENCELLID_API_KEY }.getOrDefault("").trim()
+        return sanitizeApiKey(candidate)
+    }
+
+    companion object {
+        private const val PLACEHOLDER_VALUE = "OPENCELLID_API_KEY_DEFAULT_VALUE"
+
+        fun sanitizeApiKey(raw: String?): String {
+            val trimmed = raw?.trim().orEmpty()
+            return if (trimmed.isBlank() || trimmed == PLACEHOLDER_VALUE || trimmed.equals("null", ignoreCase = true)) {
+                ""
+            } else {
+                trimmed
+            }
+        }
+    }
 
     suspend fun resolveAndCache(cellKey: String, cell: CellEvidence): CellCoordinates? {
         val cached = cachedTowerDao.findByCellKey(cellKey)

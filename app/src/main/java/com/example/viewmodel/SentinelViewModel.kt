@@ -11,6 +11,8 @@ import android.os.PowerManager
 import android.telephony.TelephonyManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.GeminiAnalysisState
+import com.example.ai.GeminiApiService
 import com.example.data.local.CachedCellTowerEntity
 import com.example.data.local.EvidenceExportManager
 import com.example.data.local.EvidenceLogEntity
@@ -90,6 +92,11 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     val notificationRepository = NotificationRepository(application, database.notificationLogDao())
     val vpnRepository = VpnRepository(application, database.evidenceLogDao())
     val cellRepository = com.example.data.CellRepository(database.persistenceCellDao())
+    private val geminiApiService = GeminiApiService()
+
+    private val _geminiAnalysisState = MutableStateFlow<GeminiAnalysisState>(GeminiAnalysisState.Idle)
+    val geminiAnalysisState: StateFlow<GeminiAnalysisState> = _geminiAnalysisState.asStateFlow()
+    private var geminiJob: Job? = null
 
     private val _systemState = MutableStateFlow(createInitialState())
     val systemState: StateFlow<SentinelSystemState> = _systemState.asStateFlow()
@@ -461,12 +468,20 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
 
     fun selectVpnProtocol(protocol: VpnProtocol) = vpnRepository.selectProtocol(protocol)
     fun saveWireGuardConfig(raw: String) = vpnRepository.saveAndValidateWireGuardConfig(raw)
+    fun provisionFreeWireGuard(autoConnect: Boolean = false) = vpnRepository.provisionFreeWireGuardProfile(autoConnect)
     fun clearWireGuardConfig() = vpnRepository.clearSavedConfig()
     fun connectVpn() = vpnRepository.connect()
     fun disconnectVpn() = vpnRepository.disconnect()
     fun getVpnConsentIntent(): Intent? = vpnRepository.getVpnConsentIntent()
     fun refreshVpnPermissionAndDns() = vpnRepository.refreshSystemPermissionAndDns()
     fun runIpLeakCheck() = vpnRepository.runIpCheck()
+    fun fetchFreeOpenVpnDirectory() = vpnRepository.fetchFreeOpenVpnDirectory()
+    fun selectOpenVpnServer(ip: String) = vpnRepository.selectOpenVpnServer(ip)
+    fun exportSelectedOpenVpnProfile(onReady: (Result<android.net.Uri>) -> Unit) {
+        viewModelScope.launch {
+            onReady(vpnRepository.exportSelectedOpenVpnProfile())
+        }
+    }
 
     fun setEvidenceFilter(domain: String, query: String) {
         _evidenceDomainFilter.value = domain
@@ -637,9 +652,29 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    fun analyzeSecurityWithGemini() {
+        geminiJob?.cancel()
+        val serving = _systemState.value.cellular.servingCell
+        val servingSummary = if (serving != null) {
+            "${serving.technology} CI=${serving.cellId ?: "N/A"} MCC=${serving.mcc ?: "--"} MNC=${serving.mnc ?: "--"} ${serving.signalDbm ?: "--"} dBm"
+        } else {
+            "UNAVAILABLE"
+        }
+        geminiJob = viewModelScope.launch {
+            geminiApiService.analyzeSecurityEventsStream(
+                events = securityEvents.value,
+                deviceSecurity = deviceSecurity.value,
+                servingSummary = servingSummary
+            ).collect { analysisState ->
+                _geminiAnalysisState.value = analysisState
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         autoRefreshJob?.cancel()
+        geminiJob?.cancel()
         compassCollector.stop()
         locationCollector.stopListening()
         bleCollector.stopScan()

@@ -47,11 +47,22 @@ class MasterUpgradeUnitTests {
         assertTrue(darkJson.contains("tile.openstreetmap.org"))
         assertTrue(darkJson.contains("#050806"))
 
-        val satJson = provider.buildStyleJson(
+        val defaultSatJson = provider.buildStyleJson(MapStyleMode.SATELLITE, null)
+        assertTrue(defaultSatJson.contains("tiles.maps.eox.at"))
+        assertTrue(defaultSatJson.contains("\"maxzoom\": 14"))
+
+        val customSatJson = provider.buildStyleJson(
             MapStyleMode.SATELLITE,
             "https://tiles.example.org/sat/{z}/{x}/{y}.png"
         )
-        assertTrue(satJson.contains("https://tiles.example.org/sat/{z}/{x}/{y}.png"))
+        assertTrue(customSatJson.contains("https://tiles.example.org/sat/{z}/{x}/{y}.png"))
+    }
+
+    @Test
+    fun openCellIdKeySanitizer_rejectsPlaceholders() {
+        assertEquals("", com.example.repositories.CellTowerRepository.sanitizeApiKey("OPENCELLID_API_KEY_DEFAULT_VALUE"))
+        assertEquals("", com.example.repositories.CellTowerRepository.sanitizeApiKey("   "))
+        assertEquals("pk.valid_token_123", com.example.repositories.CellTowerRepository.sanitizeApiKey(" pk.valid_token_123 "))
     }
 
     @Test

@@ -27,16 +27,17 @@ interface MapProvider {
 }
 
 class OpenStreetMapProvider : MapProvider {
-    override val providerName: String = "OpenStreetMap / MapLibre Raster"
-    override val attributionText: String = "© OpenStreetMap contributors · Cell data © OpenCelliD (CC BY-SA 4.0)"
+    override val providerName: String = "MapLibre Raster (OpenStreetMap & EOX Sentinel-2)"
+    override val attributionText: String = "© OpenStreetMap · Sentinel-2 cloudless by EOX · Cell data © OpenCelliD (CC BY-SA 4.0)"
 
     override fun buildStyleJson(mode: MapStyleMode, customSatelliteTileUrl: String?): String {
         val satelliteUrl = customSatelliteTileUrl?.trim()?.takeIf { it.startsWith("https://") && it.contains("{z}") }
         return when (mode) {
             MapStyleMode.OPEN_STREET -> buildRasterStyleJson(
-                tileUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                tileUrl = OSM_STANDARD_TILE_URL,
                 attribution = "© OpenStreetMap contributors",
                 bgHex = "#0A100D",
+                maxZoom = 19,
                 saturation = 0.0,
                 brightnessMax = 1.0,
                 contrast = 0.0,
@@ -45,29 +46,38 @@ class OpenStreetMapProvider : MapProvider {
             MapStyleMode.SATELLITE -> if (satelliteUrl != null) {
                 buildRasterStyleJson(
                     tileUrl = satelliteUrl,
-                    attribution = "Licensed Satellite Imagery",
+                    attribution = if (satelliteUrl.contains("arcgisonline.com", ignoreCase = true)) {
+                        "Tiles © Esri — Maxar, Earthstar Geographics, GIS User Community"
+                    } else if (satelliteUrl.contains("eox.at", ignoreCase = true)) {
+                        "Sentinel-2 cloudless by EOX (s2maps.eu) · MapLibre"
+                    } else {
+                        "Configured Satellite Imagery · MapLibre"
+                    },
                     bgHex = "#050806",
+                    maxZoom = if (satelliteUrl.contains("eox.at", ignoreCase = true)) 14 else 19,
                     saturation = 0.0,
                     brightnessMax = 1.0,
                     contrast = 0.05,
                     hueRotate = 0.0
                 )
             } else {
-                // Honest fallback: uses dark OSM grid if user has not configured a licensed satellite endpoint
+                // Built-in MapLibre official EOX Sentinel-2 Cloudless satellite raster imagery
                 buildRasterStyleJson(
-                    tileUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-                    attribution = "© OpenStreetMap (Configure licensed satellite URL in Settings)",
+                    tileUrl = MAPLIBRE_EOX_SATELLITE_TILE_URL,
+                    attribution = "Sentinel-2 cloudless by EOX (s2maps.eu) · MapLibre",
                     bgHex = "#050806",
-                    saturation = -0.9,
-                    brightnessMax = 0.36,
-                    contrast = 0.25,
-                    hueRotate = 115.0
+                    maxZoom = 14,
+                    saturation = 0.0,
+                    brightnessMax = 1.0,
+                    contrast = 0.06,
+                    hueRotate = 0.0
                 )
             }
             MapStyleMode.PHOSPHOR_DARK -> buildRasterStyleJson(
-                tileUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                tileUrl = OSM_STANDARD_TILE_URL,
                 attribution = "© OpenStreetMap contributors",
                 bgHex = "#050806",
+                maxZoom = 19,
                 saturation = -0.88,
                 brightnessMax = 0.42,
                 contrast = 0.28,
@@ -80,6 +90,7 @@ class OpenStreetMapProvider : MapProvider {
         tileUrl: String,
         attribution: String,
         bgHex: String,
+        maxZoom: Int,
         saturation: Double,
         brightnessMax: Double,
         contrast: Double,
@@ -93,6 +104,7 @@ class OpenStreetMapProvider : MapProvider {
               "type": "raster",
               "tiles": ["$tileUrl"],
               "tileSize": 256,
+              "maxzoom": $maxZoom,
               "attribution": "$attribution"
             }
           },
@@ -109,7 +121,7 @@ class OpenStreetMapProvider : MapProvider {
               "type": "raster",
               "source": "base-tiles",
               "paint": {
-                "raster-opacity": 0.92,
+                "raster-opacity": 0.94,
                 "raster-saturation": $saturation,
                 "raster-brightness-max": $brightnessMax,
                 "raster-contrast": $contrast,
@@ -119,6 +131,14 @@ class OpenStreetMapProvider : MapProvider {
           ]
         }
     """.trimIndent()
+
+    companion object {
+        const val OSM_STANDARD_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        const val MAPLIBRE_EOX_SATELLITE_TILE_URL =
+            "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
+        const val ESRI_WORLD_IMAGERY_TILE_URL =
+            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+    }
 }
 
 class MapRepository(
@@ -166,8 +186,7 @@ class MapRepository(
     fun getCurrentStyleJson(): String =
         provider.buildStyleJson(_styleMode.value, _customSatelliteUrl.value)
 
-    fun isLicensedSatelliteConfigured(): Boolean =
-        _customSatelliteUrl.value.startsWith("https://") && _customSatelliteUrl.value.contains("{z}")
+    fun isLicensedSatelliteConfigured(): Boolean = true
 
     fun getAttribution(): String = provider.attributionText
 }

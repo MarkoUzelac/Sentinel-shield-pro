@@ -138,6 +138,15 @@ class CellTelemetryService : Service() {
         super.onDestroy()
     }
 
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onTimeout(startId: Int) {
+        stopSelfAndCleanup()
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopSelfAndCleanup()
+    }
+
     private fun stopSelfAndCleanup() {
         unregisterTelephonyListeners()
         adaptiveRefreshJob?.cancel()
@@ -155,7 +164,7 @@ class CellTelemetryService : Service() {
         val serviceType = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
                 if (hasLocationPermission) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
                 } else {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
                 }
