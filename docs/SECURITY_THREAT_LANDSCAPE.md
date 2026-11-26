@@ -1,1 +1,1 @@
-Reference document prepared in this conversation; exact file content will be uploaded from the materialized file.
+Placeholder staged; full appendix upload is still pending.
