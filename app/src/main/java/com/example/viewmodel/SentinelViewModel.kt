@@ -104,16 +104,16 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             when (finding.riskLevel) {
                 CellAnomalyRiskLevel.CRITICAL_ANOMALY -> {
                     if (finding.type == CellAnomalyType.TAC_MUTATION_SAME_CELL) {
-                        audioManager.playAnomaly(SentinelSoundEffect.IMSI_WARNING, finding.type.name + finding.id)
+                        audioManager.playAnomaly(SentinelSoundEffect.IMSI_WARNING, finding.type.name)
                     } else {
-                        audioManager.playAnomaly(SentinelSoundEffect.DETECTION_CRITICAL, finding.type.name + finding.id)
+                        audioManager.playAnomaly(SentinelSoundEffect.DETECTION_CRITICAL, finding.type.name)
                     }
                 }
                 CellAnomalyRiskLevel.HIGH_ANOMALY -> {
-                    audioManager.playAnomaly(SentinelSoundEffect.CELLULAR_ANOMALY, finding.type.name + finding.id)
+                    audioManager.playAnomaly(SentinelSoundEffect.CELLULAR_ANOMALY, finding.type.name)
                 }
                 else -> {
-                    audioManager.playAnomaly(SentinelSoundEffect.DETECTION_LOW, finding.type.name + finding.id, cooldownMs = 120_000L)
+                    audioManager.playAnomaly(SentinelSoundEffect.DETECTION_LOW, finding.type.name, cooldownMs = 120_000L)
                 }
             }
         }

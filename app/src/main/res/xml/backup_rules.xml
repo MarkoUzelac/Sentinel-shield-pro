@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <!-- Exclude all shared preferences, including dynamic Firebase App Check debug-token stores. -->
+    <exclude domain="sharedpref" path="." />
     <exclude domain="sharedpref" path="sentinel_wg_vault.xml" />
     <exclude domain="sharedpref" path="sentinel_wg_fallback.xml" />
     <exclude domain="sharedpref" path="com.google.firebase.appcheck.debug.store" />

@@ -268,7 +268,7 @@ class CellAnomalyDetector(
                             title = "Unexpected Rapid Signal Plunge",
                             description = "Radio signal dropped by $drop dBm within ${timeDiffMs / 1000} seconds into weak coverage (${currSignal} dBm).",
                             technicalEvidence = "Prior: $prevSignal dBm, Current: $currSignal dBm, Technology: ${curr.technology}, Delta: -$drop dBm",
-                            recommendedAction = "Check for RF shielding, physical obstruction, or active jammer presence.",
+                            recommendedAction = "Check coverage, indoor attenuation, movement and recent network changes; repeat measurements before escalating.",
                             timestampMs = curr.timestamp
                         )
                     }
@@ -314,9 +314,9 @@ class CellAnomalyDetector(
                     type = CellAnomalyType.UNVERIFIED_AREA_CODE,
                     riskLevel = CellAnomalyRiskLevel.LOW_RISK,
                     title = "Unverified Area Code (TAC/LAC)",
-                    description = "Registered tower reported null or placeholder area code (${cell.areaCode ?: "NULL"}).",
-                    technicalEvidence = "Cell ID: ${cell.cellId}, Tech: ${cell.technology}, Area Code: ${cell.areaCode}",
-                    recommendedAction = "Low operational risk, but indicates non-standard network broadcast configuration.",
+                    description = "Android or the modem did not expose a usable area code (${cell.areaCode ?: "UNAVAILABLE"}). This is a data-availability limitation, not evidence of abnormal network behavior.",
+                    technicalEvidence = "Cell ID: ${cell.cellId}, Tech: ${cell.technology}, Area Code: ${cell.areaCode ?: "UNAVAILABLE"}",
+                    recommendedAction = "Treat the area code as unavailable and do not infer a security threat from the missing value.",
                     timestampMs = cell.timestamp
                 )
             }
