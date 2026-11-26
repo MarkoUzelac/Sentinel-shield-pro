@@ -304,7 +304,7 @@ fun SentinelMainApp(
                     }
 
                     IconButton(
-                        onClick = { viewModel.refreshAllTelemetry() },
+                        onClick = { viewModel.startManualScan() },
                         enabled = !state.isRefreshing,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -413,7 +413,7 @@ fun SentinelMainApp(
             when (currentTab) {
                 SentinelTab.DASHBOARD -> DashboardScreen(
                     state = state,
-                    onRefresh = { viewModel.refreshAllTelemetry() },
+                    onRefresh = { viewModel.startManualScan() },
                     onStartService = { viewModel.startTelemetryService() },
                     onStopService = { viewModel.stopTelemetryService() },
                     onNavigateToTowers = {
@@ -440,7 +440,7 @@ fun SentinelMainApp(
                     onSelectObservation = { viewModel.selectRadarObservation(it) },
                     onSetFilter = { viewModel.setRadarFilter(it) },
                     onNavigateToMap = { currentTab = SentinelTab.MAP },
-                    onRefresh = { viewModel.refreshAllTelemetry() }
+                    onRefresh = { viewModel.startManualScan() }
                 )
                 SentinelTab.MAP -> TacticalMapScreen(
                     state = state,
@@ -455,7 +455,7 @@ fun SentinelMainApp(
                     onToggleLayer = { viewModel.toggleMapLayer(it) },
                     onSelectMapStyle = { viewModel.setMapStyleMode(it) },
                     onNavigateToRadar = { currentTab = SentinelTab.RADAR },
-                    onRefresh = { viewModel.refreshAllTelemetry() }
+                    onRefresh = { viewModel.startManualScan() }
                 )
                 SentinelTab.INTELLIGENCE -> Column(modifier = Modifier.fillMaxSize()) {
                     ScrollableTabRow(
@@ -488,7 +488,7 @@ fun SentinelMainApp(
                                 state = state,
                                 selectedCell = selectedCell,
                                 onSelectCell = { viewModel.selectCell(it) },
-                                onRefresh = { viewModel.refreshAllTelemetry() }
+                                onRefresh = { viewModel.startManualScan() }
                             )
                             IntelligenceSubTab.STREAM -> CellTelemetryScreen()
                             IntelligenceSubTab.GNSS -> GnssMonitorScreen(
@@ -497,7 +497,7 @@ fun SentinelMainApp(
                                 isRefreshing = state.isRefreshing,
                                 onRefresh = {
                                     viewModel.startLocationAndGnss()
-                                    viewModel.refreshAllTelemetry()
+                                    viewModel.startManualScan()
                                 }
                             )
                             IntelligenceSubTab.BLE -> BleDiscoveryScreen(
@@ -510,17 +510,17 @@ fun SentinelMainApp(
                             IntelligenceSubTab.WIFI -> WifiAnalysisScreen(
                                 wifi = state.wifi,
                                 isRefreshing = state.isRefreshing,
-                                onRefresh = { viewModel.refreshAllTelemetry() }
+                                onRefresh = { viewModel.startManualScan() }
                             )
                             IntelligenceSubTab.SIGNAL -> SignalIntelScreen(
                                 state = state,
-                                onRefresh = { viewModel.refreshAllTelemetry() }
+                                onRefresh = { viewModel.startManualScan() }
                             )
                             IntelligenceSubTab.NETWORK -> NetworkAuditScreen(
                                 state = state,
                                 onRunProbe = { viewModel.runConnectivityProbe() },
                                 onRunSpeedTest = { viewModel.runSpeedTest() },
-                                onRefresh = { viewModel.refreshAllTelemetry() }
+                                onRefresh = { viewModel.startManualScan() }
                             )
                             IntelligenceSubTab.THREATS -> ThreatCenterScreen(
                                 securityEvents = securityEvents,
@@ -529,7 +529,7 @@ fun SentinelMainApp(
                                 onInspectUrl = { viewModel.inspectUrl(it) },
                                 onRefresh = {
                                     viewModel.refreshDeviceSecurity()
-                                    viewModel.refreshAllTelemetry()
+                                    viewModel.startManualScan()
                                 },
                                 isRefreshing = state.isRefreshing,
                                 geminiAnalysisState = geminiAnalysisState,
@@ -589,7 +589,7 @@ fun SentinelMainApp(
                                 onOpenNotifications = { commandSubTab = CommandSubTab.ALERTS },
                                 onOpenEvidenceArchive = { commandSubTab = CommandSubTab.EVIDENCE },
                                 onOpenVpnCenter = { commandSubTab = CommandSubTab.VPN },
-                                onRefresh = { viewModel.refreshAllTelemetry() }
+                                onRefresh = { viewModel.startManualScan() }
                             )
                             CommandSubTab.VPN -> VpnCenterScreen(
                                 vpnState = vpnState,

@@ -156,7 +156,7 @@ class BleCollector(private val context: Context) {
     fun collect(): BleEvidence {
         val capturedAt = formatUtcTimestamp(System.currentTimeMillis())
         val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val adapter = bm?.adapter
+        val adapter = try { bm?.adapter } catch (_: SecurityException) { null }
 
         if (adapter == null) {
             val ev = BleEvidence(
@@ -253,26 +253,54 @@ class BleCollector(private val context: Context) {
 
     private fun triggerBleScan(adapter: BluetoothAdapter) {
         if (isCurrentlyScanning) return
-        val scanner = adapter.bluetoothLeScanner ?: return
+        val scanner = try { adapter.bluetoothLeScanner } catch (_: SecurityException) { null } ?: return
         if (!hasScanPermission()) return
 
         val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
             .build()
         try {
             scanner.startScan(null, settings, scanCallback)
             isCurrentlyScanning = true
         } catch (_: SecurityException) {
             isCurrentlyScanning = false
-        } catch (_: Exception) {
+            _bleEvidence.value = _bleEvidence.value.copy(
+                status = EvidenceStatus.UNAVAILABLE,
+                isScanning = false,
+                provenance = "ble_permission_revoked",
+                capturedAt = formatUtcTimestamp(System.currentTimeMillis())
+            )
+        } catch (_: IllegalStateException) {
             isCurrentlyScanning = false
+            _bleEvidence.value = _bleEvidence.value.copy(
+                status = EvidenceStatus.ERROR,
+                isScanning = false,
+                provenance = "ble_scanner_illegal_state",
+                capturedAt = formatUtcTimestamp(System.currentTimeMillis())
+            )
+        } catch (failure: Exception) {
+            isCurrentlyScanning = false
+            _bleEvidence.value = _bleEvidence.value.copy(
+                status = EvidenceStatus.ERROR,
+                isScanning = false,
+                provenance = "ble_scanner_error_" + failure.javaClass.simpleName,
+                capturedAt = formatUtcTimestamp(System.currentTimeMillis())
+            )
         }
     }
 
     fun stopScan() {
         if (!isCurrentlyScanning) return
         val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val scanner = bm?.adapter?.bluetoothLeScanner ?: return
+        val scanner = try {
+            bm?.adapter?.bluetoothLeScanner
+        } catch (_: SecurityException) {
+            null
+        } ?: run {
+            isCurrentlyScanning = false
+            emitSnapshot()
+            return
+        }
         try {
             if (hasScanPermission()) {
                 scanner.stopScan(scanCallback)

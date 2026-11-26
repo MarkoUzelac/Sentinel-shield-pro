@@ -45,6 +45,7 @@ class SentinelAudioManager(
     private val soundIdMap = ConcurrentHashMap<SentinelSoundEffect, Int>()
     private val loadedSounds = ConcurrentHashMap.newKeySet<Int>()
     private val cooldownMap = ConcurrentHashMap<SentinelSoundEffect, Long>()
+    private val lastAnomalyPlayback = ConcurrentHashMap<String, Long>()
 
     private val vibrator: Vibrator? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -113,6 +114,24 @@ class SentinelAudioManager(
      * category toggles, cooldown deduplication, and volume configuration.
      */
     fun play(effect: SentinelSoundEffect) {
+        playInternal(effect)
+    }
+
+    /**
+     * Deduplicates the same anomaly signature so a persistent detector result
+     * cannot repeatedly alarm on every telemetry poll.
+     */
+    fun playAnomaly(effect: SentinelSoundEffect, signature: String, cooldownMs: Long = 60_000L) {
+        val now = System.currentTimeMillis()
+        val previous = lastAnomalyPlayback.putIfAbsent(signature, now)
+        if (previous != null) {
+            if (now - previous < cooldownMs) return
+            lastAnomalyPlayback[signature] = now
+        }
+        playInternal(effect)
+    }
+
+    private fun playInternal(effect: SentinelSoundEffect) {
         val prefs = preferencesRepository.preferences.value
 
         // Check master audio or critical alarm override
