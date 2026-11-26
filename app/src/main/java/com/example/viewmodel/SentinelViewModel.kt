@@ -200,6 +200,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private var autoRefreshJob: Job? = null
+    private var manualScanJob: Job? = null
 
     init {
         observeReactiveCollectors()
@@ -441,55 +442,87 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         refreshAllTelemetry()
     }
 
-    fun refreshAllTelemetry() {
-        viewModelScope.launch {
+    /**
+     * Executes a single guarded telemetry refresh. Automatic refreshes are silent;
+     * only an explicit user initiated scan plays the scan lifecycle cues.
+     */
+    fun refreshAllTelemetry(manual: Boolean = false) {
+        if (_systemState.value.isRefreshing) return
+        manualScanJob?.cancel()
+        manualScanJob = viewModelScope.launch {
             _systemState.update { it.copy(isRefreshing = true) }
-            audioManager.play(SentinelSoundEffect.SCAN_START)
-            permissionRepository.refresh()
-            vpnRepository.refreshSystemPermissionAndDns()
+            try {
+                if (manual) audioManager.play(SentinelSoundEffect.SCAN_START)
+                permissionRepository.refresh()
+                vpnRepository.refreshSystemPermissionAndDns()
 
-            val cellularSnapshot = withContext(Dispatchers.IO) { cellularCollector.collect() }
-            sharedRepo.ingestCellSnapshot(cellularSnapshot, fromServiceCallback = false)
+                val cellularSnapshot = withContext(Dispatchers.IO) { cellularCollector.collect() }
+                sharedRepo.ingestCellSnapshot(cellularSnapshot, fromServiceCallback = false)
 
-            val gpsEvidence = locationRepository.refreshSnapshot()
-            val wifiEvidence = withContext(Dispatchers.IO) { wifiRepository.refresh() }
-            val bleEvidence = bluetoothRepository.startOrRefreshScan()
-            val netAudit = withContext(Dispatchers.IO) { networkCollector.collect() }
-            val battery = readBatteryEvidence()
+                val gpsEvidence = locationRepository.refreshSnapshot()
+                val wifiEvidence = withContext(Dispatchers.IO) { wifiRepository.refresh() }
+                val bleEvidence = bluetoothRepository.startOrRefreshScan()
+                val netAudit = withContext(Dispatchers.IO) { networkCollector.collect() }
+                val battery = readBatteryEvidence()
 
-            val latestCellular = sharedRepo.cellularSnapshot.value
-            val threats = threatEngine.analyze(latestCellular, wifiEvidence, netAudit.network, netAudit.vpn)
-            val secEvents = securityRepository.evaluateTelemetry(
-                cellular = latestCellular,
-                wifi = wifiEvidence,
-                ble = bleEvidence,
-                network = netAudit.network,
-                vpn = netAudit.vpn,
-                signalThresholdDbm = notificationRepository.preferences.value.signalThresholdDbm
-            )
-            notificationRepository.dispatchEvents(secEvents)
-
-            val nowTimestamp = formatUtcTimestamp(System.currentTimeMillis())
-            _systemState.update { current ->
-                current.copy(
+                val latestCellular = sharedRepo.cellularSnapshot.value
+                val threats = threatEngine.analyze(latestCellular, wifiEvidence, netAudit.network, netAudit.vpn)
+                val secEvents = securityRepository.evaluateTelemetry(
                     cellular = latestCellular,
-                    cellEntities = sharedRepo.cellEntities.value,
-                    gps = gpsEvidence,
                     wifi = wifiEvidence,
                     ble = bleEvidence,
                     network = netAudit.network,
                     vpn = netAudit.vpn,
-                    battery = battery,
-                    compass = sharedRepo.compassEvidence.value,
-                    serviceState = sharedRepo.serviceState.value,
-                    threats = threats,
-                    isRefreshing = false,
-                    lastTelemetryUpdate = nowTimestamp
+                    signalThresholdDbm = notificationRepository.preferences.value.signalThresholdDbm
+                )
+                notificationRepository.dispatchEvents(secEvents)
+
+                val nowTimestamp = formatUtcTimestamp(System.currentTimeMillis())
+                _systemState.update { current ->
+                    current.copy(
+                        cellular = latestCellular,
+                        cellEntities = sharedRepo.cellEntities.value,
+                        gps = gpsEvidence,
+                        wifi = wifiEvidence,
+                        ble = bleEvidence,
+                        network = netAudit.network,
+                        vpn = netAudit.vpn,
+                        battery = battery,
+                        compass = sharedRepo.compassEvidence.value,
+                        serviceState = sharedRepo.serviceState.value,
+                        threats = threats,
+                        isRefreshing = false,
+                        lastTelemetryUpdate = nowTimestamp
+                    )
+                }
+                if (manual) audioManager.play(SentinelSoundEffect.SCAN_COMPLETE)
+            } catch (security: SecurityException) {
+                _systemState.update { it.copy(isRefreshing = false) }
+                database.evidenceLogDao().insert(
+                    EvidenceLogEntity(
+                        timestamp = System.currentTimeMillis(),
+                        domain = "SYSTEM",
+                        severity = "WARNING",
+                        title = "Permission changed during scan",
+                        description = "A required Android permission was revoked while telemetry was being collected."
+                    )
+                )
+            } catch (failure: Exception) {
+                _systemState.update { it.copy(isRefreshing = false) }
+                database.evidenceLogDao().insert(
+                    EvidenceLogEntity(
+                        timestamp = System.currentTimeMillis(),
+                        domain = "SYSTEM",
+                        severity = "ERROR",
+                        title = "Telemetry scan failed",
+                        description = failure.javaClass.simpleName + ": " + (failure.message ?: "No details available")
+                    )
                 )
             }
-            audioManager.play(SentinelSoundEffect.SCAN_COMPLETE)
         }
     }
+
+    fun startManualScan() = refreshAllTelemetry(manual = true)
 
     fun playSound(effect: SentinelSoundEffect) = audioManager.play(effect)
     fun updateAudioPrefs(prefs: AudioPreferences) = audioPreferencesRepository.updatePreferences(prefs)
@@ -660,7 +693,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         autoRefreshJob = viewModelScope.launch {
             while (true) {
                 delay(intervalSec * 1000L)
-                refreshAllTelemetry()
+                refreshAllTelemetry(manual = false)
             }
         }
     }
