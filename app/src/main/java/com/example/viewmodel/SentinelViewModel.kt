@@ -508,7 +508,6 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                     )
                 )
             } catch (failure: Exception) {
-                _systemState.update { it.copy(isRefreshing = false) }
                 database.evidenceLogDao().insert(
                     EvidenceLogEntity(
                         timestamp = System.currentTimeMillis(),
@@ -518,6 +517,8 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                         description = failure.javaClass.simpleName + ": " + (failure.message ?: "No details available")
                     )
                 )
+            } finally {
+                _systemState.update { it.copy(isRefreshing = false) }
             }
         }
     }
