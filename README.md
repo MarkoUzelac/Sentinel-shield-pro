@@ -311,7 +311,7 @@ Features a 5-channel real-time notification engine categorized by severity (`CRI
 ---
 
 ## P. Installation and First Launch
-1. Download `SentinelShieldPRO-v1.0.0-debug.apk` from GitHub Releases.
+1. When a verified build is published, download the APK from the official [GitHub Releases](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases) page. No APK is currently available.
 2. Sideload the APK on an Android device (API 24–36).
 3. Complete the **Permission Setup Wizard** on first launch.
 4. Tap **Start Monitoring** on the Dashboard.
