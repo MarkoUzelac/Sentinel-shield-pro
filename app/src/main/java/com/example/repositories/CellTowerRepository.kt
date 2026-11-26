@@ -1,10 +1,13 @@
 package com.example.repositories
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.example.BuildConfig
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import com.example.data.local.CachedCellTowerDao
 import com.example.data.local.CachedCellTowerEntity
 import com.example.data.local.EvidenceLogDao
@@ -33,8 +36,8 @@ import java.util.TimeZone
 private val Context.openCellIdDataStore by preferencesDataStore(name = "sentinel_opencellid_prefs")
 
 /**
- * Coordinates OpenCellID API key storage (DataStore override or BuildConfig secret),
- * Room caching, rate-limited tower lookup, and CC BY-SA 4.0 attribution.
+ * Stores a user-supplied OpenCellID key with Android Keystore-backed encryption,
+ * keeps external lookups disabled until explicit opt-in, and caches registry results locally.
  * Never invents fallback tower coordinates.
  */
 class CellTowerRepository(
@@ -44,7 +47,25 @@ class CellTowerRepository(
     private val resolver: CellTowerResolver = CellTowerResolver()
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val keyPref = stringPreferencesKey("opencellid_api_key")
+    private val legacyKeyPref = stringPreferencesKey("opencellid_api_key")
+    private val externalLookupPref = booleanPreferencesKey("external_lookups_enabled")
+    private val encryptedKeyPref = "opencellid_api_key"
+    private val encryptedPrefs: SharedPreferences? by lazy {
+        try {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                context,
+                "sentinel_opencellid_vault",
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
     private val cacheTtlMs = 7L * 24L * 60L * 60L * 1000L // 7 days
 
     private val _config = MutableStateFlow(OpenCellIdConfig())
@@ -54,11 +75,29 @@ class CellTowerRepository(
 
     init {
         scope.launch {
-            val effectiveKey = getSavedApiKey()
+            val storedPreferences = context.openCellIdDataStore.data.first()
+            val legacyKey = storedPreferences[legacyKeyPref].orEmpty()
+            if (legacyKey.isNotBlank()) {
+                val secureStore = encryptedPrefs
+                if (secureStore != null) {
+                    secureStore.edit().putString(encryptedKeyPref, sanitizeApiKey(legacyKey)).commit()
+                }
+                // Never retain the former plaintext DataStore value, even if secure storage fails.
+                context.openCellIdDataStore.edit { it.remove(legacyKeyPref) }
+            }
+            val keyReady = getSavedApiKey().isNotBlank()
+            val externalEnabled = context.openCellIdDataStore.data
+                .map { it[externalLookupPref] ?: false }
+                .first()
             _config.update {
                 it.copy(
-                    apiKeyConfigured = effectiveKey.isNotBlank(),
-                    lastSyncStatus = if (effectiveKey.isNotBlank()) "READY" else "API_KEY_REQUIRED"
+                    apiKeyConfigured = keyReady,
+                    externalLookupsEnabled = externalEnabled && keyReady,
+                    lastSyncStatus = when {
+                        encryptedPrefs == null -> "SECURE_STORAGE_UNAVAILABLE"
+                        keyReady -> "READY"
+                        else -> "API_KEY_REQUIRED"
+                    }
                 )
             }
             cachedTowerDao.observeLocatedTowerCount().collect { count ->
@@ -68,31 +107,72 @@ class CellTowerRepository(
     }
 
     suspend fun saveApiKey(apiKey: String) {
-        val clean = apiKey.trim()
-        context.openCellIdDataStore.edit { prefs ->
-            if (clean.isEmpty()) prefs.remove(keyPref) else prefs[keyPref] = clean
+        val clean = sanitizeApiKey(apiKey)
+        val secureStore = encryptedPrefs
+        if (secureStore == null) {
+            context.openCellIdDataStore.edit { prefs ->
+                prefs.remove(legacyKeyPref)
+                prefs[externalLookupPref] = false
+            }
+            _config.update {
+                it.copy(
+                    apiKeyConfigured = false,
+                    externalLookupsEnabled = false,
+                    lastSyncStatus = "SECURE_STORAGE_UNAVAILABLE"
+                )
+            }
+            return
         }
-        val effectiveKey = if (clean.isNotEmpty()) clean else readBuildConfigApiKey()
-        _config.update {
-            it.copy(
-                apiKeyConfigured = effectiveKey.isNotEmpty(),
-                lastSyncStatus = when {
-                    clean.isNotEmpty() -> "API_KEY_SAVED"
-                    effectiveKey.isNotEmpty() -> "READY"
-                    else -> "API_KEY_CLEARED"
-                }
-            )
+
+        if (clean.isBlank()) {
+            secureStore.edit().remove(encryptedKeyPref).commit()
+            context.openCellIdDataStore.edit { prefs ->
+                prefs.remove(legacyKeyPref)
+                prefs[externalLookupPref] = false
+            }
+            _config.update {
+                it.copy(
+                    apiKeyConfigured = false,
+                    externalLookupsEnabled = false,
+                    lastSyncStatus = "API_KEY_CLEARED"
+                )
+            }
+        } else {
+            val saved = secureStore.edit().putString(encryptedKeyPref, clean).commit()
+            context.openCellIdDataStore.edit { it.remove(legacyKeyPref) }
+            _config.update {
+                it.copy(
+                    apiKeyConfigured = saved,
+                    externalLookupsEnabled = it.externalLookupsEnabled && saved,
+                    lastSyncStatus = if (saved) "API_KEY_SAVED_SECURELY" else "SECURE_STORAGE_WRITE_FAILED"
+                )
+            }
         }
     }
 
     suspend fun getSavedApiKey(): String {
-        val localKey = context.openCellIdDataStore.data.map { it[keyPref].orEmpty() }.first().trim()
-        return localKey.ifBlank { readBuildConfigApiKey() }
+        val secureStore = encryptedPrefs ?: return ""
+        return sanitizeApiKey(secureStore.getString(encryptedKeyPref, null))
     }
 
-    private fun readBuildConfigApiKey(): String {
-        val candidate = runCatching { BuildConfig.OPENCELLID_API_KEY }.getOrDefault("").trim()
-        return sanitizeApiKey(candidate)
+    suspend fun setExternalLookupsEnabled(enabled: Boolean) {
+        val keyReady = getSavedApiKey().isNotBlank()
+        val approved = enabled && keyReady
+        context.openCellIdDataStore.edit { prefs ->
+            prefs[externalLookupPref] = approved
+            prefs.remove(legacyKeyPref)
+        }
+        _config.update {
+            it.copy(
+                apiKeyConfigured = keyReady,
+                externalLookupsEnabled = approved,
+                lastSyncStatus = when {
+                    !keyReady -> "API_KEY_REQUIRED"
+                    approved -> "EXTERNAL_LOOKUPS_ENABLED"
+                    else -> "EXTERNAL_LOOKUPS_DISABLED"
+                }
+            )
+        }
     }
 
     companion object {
@@ -125,6 +205,11 @@ class CellTowerRepository(
             if ((nowMs - cached.fetchedAtMs) < 6 * 3600_000L) {
                 return null
             }
+        }
+
+        if (!_config.value.externalLookupsEnabled) {
+            _config.update { it.copy(lastSyncStatus = "EXTERNAL_LOOKUPS_DISABLED") }
+            return null
         }
 
         val apiKey = getSavedApiKey()

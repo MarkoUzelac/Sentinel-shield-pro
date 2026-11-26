@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
+        <!-- Secrets and device-specific credentials must never be backed up. -->
+        <exclude domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="sentinel_wg_vault.xml" />
         <exclude domain="sharedpref" path="sentinel_wg_fallback.xml" />
         <exclude domain="database" path="sentinel_telemetry.db" />
@@ -8,6 +10,8 @@
         <exclude domain="file" path="datastore/" />
     </cloud-backup>
     <device-transfer>
+        <!-- Secrets and device-specific credentials must never be transferred. -->
+        <exclude domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="sentinel_wg_vault.xml" />
         <exclude domain="sharedpref" path="sentinel_wg_fallback.xml" />
         <exclude domain="database" path="sentinel_telemetry.db" />

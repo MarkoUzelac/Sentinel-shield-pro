@@ -111,16 +111,24 @@ class CellTowerResolver {
                 connectTimeout = 5000
                 readTimeout = 5000
                 requestMethod = "GET"
+                instanceFollowRedirects = false
                 setRequestProperty("User-Agent", "SentinelShield-PRO/1.0")
             }
 
-            val code = conn.responseCode
-            val body = if (code in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
-            } else {
-                conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+            val code = try {
+                conn.responseCode
+            } finally {
+                // Connection is disconnected below after the bounded response body is read.
             }
-            conn.disconnect()
+            val body = try {
+                if (code in 200..299) {
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } else {
+                    conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                }
+            } finally {
+                conn.disconnect()
+            }
 
             if (code != 200 || body.isBlank()) {
                 return@withContext TowerLookupOutcome(
@@ -144,8 +152,18 @@ class CellTowerResolver {
             if (json.has("lat") && json.has("lon")) {
                 val lat = json.getDouble("lat")
                 val lon = json.getDouble("lon")
-                val range = json.optDouble("range", 1500.0).toFloat()
-                val samples = if (json.has("samples")) json.optInt("samples") else null
+                if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
+                    return@withContext TowerLookupOutcome(
+                        coordinates = null,
+                        confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                        samplesCount = null,
+                        statusDetail = "INVALID_COORDINATES"
+                    )
+                }
+                val range = if (json.has("range") && !json.isNull("range")) {
+                    json.optDouble("range").takeIf { it.isFinite() && it > 0.0 }?.toFloat()
+                } else null
+                val samples = if (json.has("samples")) json.optInt("samples").takeIf { it >= 0 } else null
                 val confidence = classifyConfidence(samples, range)
                 return@withContext TowerLookupOutcome(
                     coordinates = CellCoordinates(

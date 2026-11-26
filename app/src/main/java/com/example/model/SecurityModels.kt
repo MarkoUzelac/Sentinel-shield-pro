@@ -90,7 +90,8 @@ data class OpenCellIdConfig(
     val apiKeyConfigured: Boolean = false,
     val lastSyncStatus: String = "NOT_CONFIGURED",
     val cachedTowerCount: Int = 0,
-    val attribution: String = "Cell data © OpenCelliD (CC BY-SA 4.0) · Base map © OpenStreetMap contributors"
+    val attribution: String = "Cell data © OpenCelliD (CC BY-SA 4.0) · Base map © OpenStreetMap contributors",
+    val externalLookupsEnabled: Boolean = false
 )
 
 /**
