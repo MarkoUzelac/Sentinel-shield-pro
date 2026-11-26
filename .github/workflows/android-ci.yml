@@ -32,12 +32,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      - name: Set up Android SDK command line tools
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
-          packages: ''
+          gradle-version: '9.3.1'
 
       - name: Install Android SDK packages
         shell: bash
@@ -47,24 +49,6 @@ jobs:
           sdkmanager --install "platform-tools"
           sdkmanager --install "platforms;android-36"
           sdkmanager --install "build-tools;36.0.0"
-
-      - name: Verify Gradle distribution configuration
-        shell: bash
-        run: |
-          grep -q '^distributionUrl=https\\://services.gradle.org/distributions/gradle-9.3.1-bin.zip
-
-      - name: Upload reports and debug APK
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sentinel-shield-ci-${{ github.run_number }}
-          if-no-files-found: warn
-          retention-days: 14
-          path: |
-            app/build/outputs/apk/debug/
-            app/build/reports/
-            app/build/test-results/
- gradle/wrapper/gradle-wrapper.properties
 
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
