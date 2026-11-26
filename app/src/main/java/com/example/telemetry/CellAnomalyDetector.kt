@@ -13,6 +13,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Risk classification for cellular anomaly detection based on heuristic rules.
@@ -67,8 +68,8 @@ data class CellAnomalyFinding(
  *
  * Audits persisted cell telemetry history from Room to detect:
  * 1. Rapid handover thrashing (ping-pong switching between towers).
- * 2. TAC/LAC mutation on identical Cell IDs (spoofed tower / IMSI catcher signature).
- * 3. Reserved or test MCC/MNC codes (001, 999, 000, 901) broadcast on serving cells.
+ * 2. TAC/LAC changes for the same reported network and cell identity.
+ * 3. Unusual test/reserved MCC values on serving cells (heuristic only).
  * 4. Unexpected country shifts without extended offline transition.
  * 5. Unexpected sudden signal drops (>25 dBm plunge) and forced 4G/5G -> 2G GSM downgrade.
  *
@@ -85,7 +86,7 @@ class CellAnomalyDetector(
     private val _recentFindings = MutableStateFlow<List<CellAnomalyFinding>>(emptyList())
     val recentFindings: StateFlow<List<CellAnomalyFinding>> = _recentFindings.asStateFlow()
 
-    private val loggedAnomalyIds = mutableSetOf<String>()
+    private val loggedAnomalyIds = ConcurrentHashMap.newKeySet<String>()
 
     /**
      * Evaluates a chronologically descending or ascending list of [CellEntity] records
@@ -143,7 +144,7 @@ class CellAnomalyDetector(
 
     private fun detectTestOrReservedMccMnc(cells: List<CellEntity>): List<CellAnomalyFinding> {
         val findings = mutableListOf<CellAnomalyFinding>()
-        val testMccs = setOf("001", "000", "999", "901")
+        val testMccs = setOf("001", "000", "999") // MCC 901 is allocated for international/shared networks.
 
         cells.filter { it.registered }.forEach { cell ->
             val mcc = cell.mcc?.trim()
@@ -151,13 +152,13 @@ class CellAnomalyDetector(
 
             if (!mcc.isNullOrEmpty() && testMccs.contains(mcc)) {
                 findings += CellAnomalyFinding(
-                    id = "TEST_MCC_${cell.cellId}_${cell.timestamp}",
+                    id = "TEST_MCC_${mcc}_${mnc.orEmpty()}_${cell.technology}_${cell.cellId ?: "unknown"}",
                     type = CellAnomalyType.RESERVED_TEST_MCC_MNC,
-                    riskLevel = CellAnomalyRiskLevel.CRITICAL_ANOMALY,
-                    title = "Reserved / Test MCC Detected ($mcc)",
-                    description = "Device registered to cell tower broadcasting test MCC $mcc (MNC: $mnc). Legitimate public operators never broadcast test MCCs.",
+                    riskLevel = CellAnomalyRiskLevel.ELEVATED_RISK,
+                    title = "Unusual Test / Reserved MCC Observed ($mcc)",
+                    description = "The registered-cell record reports MCC $mcc (MNC: ${mnc ?: "unavailable"}). This can occur in test or non-standard network contexts. A single observation does not establish a rogue base station or interception.",
                     technicalEvidence = "Cell ID: ${cell.cellId}, Tech: ${cell.technology}, MCC: $mcc, MNC: $mnc, Signal: ${cell.signalStrength} dBm",
-                    recommendedAction = "Verify location immediately. Switch to Airplane mode if in an unexpected or sensitive area.",
+                    recommendedAction = "Confirm the operator and roaming context, then collect repeated observations before treating this as a security incident.",
                     timestampMs = cell.timestamp
                 )
             }
@@ -167,21 +168,21 @@ class CellAnomalyDetector(
 
     private fun detectTacMutationSameCell(cells: List<CellEntity>): List<CellAnomalyFinding> {
         val findings = mutableListOf<CellAnomalyFinding>()
-        val cellIdGroups = cells.filter { it.cellId != null && it.areaCode != null && it.areaCode > 0 }
-            .groupBy { it.cellId!! }
+        val cellIdGroups = cells.filter { it.registered && it.cellId != null && it.areaCode != null && it.areaCode > 0 && !it.mcc.isNullOrBlank() && !it.mnc.isNullOrBlank() }
+            .groupBy { "${it.mcc!!.trim()}|${it.mnc!!.trim()}|${it.technology}|${it.cellId}" }
 
-        for ((cellId, observations) in cellIdGroups) {
+        for ((networkCellKey, observations) in cellIdGroups) {
             val distinctAreaCodes = observations.mapNotNull { it.areaCode }.distinct()
             if (distinctAreaCodes.size > 1) {
                 val latest = observations.maxByOrNull { it.timestamp } ?: continue
                 findings += CellAnomalyFinding(
-                    id = "TAC_MUTATION_${cellId}_${distinctAreaCodes.joinToString("_")}",
+                    id = "TAC_MUTATION_${networkCellKey}_${distinctAreaCodes.joinToString("_")}",
                     type = CellAnomalyType.TAC_MUTATION_SAME_CELL,
-                    riskLevel = CellAnomalyRiskLevel.CRITICAL_ANOMALY,
-                    title = "Tracking Area Mutation on Same Cell ID",
-                    description = "Cell ID $cellId has been observed broadcasting multiple disparate TAC/LAC codes (${distinctAreaCodes.joinToString(", ")}). Real physical cell towers belong to a static tracking area.",
-                    technicalEvidence = "Cell ID: $cellId, Observed TACs: $distinctAreaCodes, Tech: ${latest.technology}, Timestamp: ${latest.timestamp}",
-                    recommendedAction = "High probability of IMSI catcher or rogue base station clone. Monitor radio stability and avoid transmitting unencrypted sensitive data.",
+                    riskLevel = CellAnomalyRiskLevel.ELEVATED_RISK,
+                    title = "Area Code Changed for Same Reported Cell Identity",
+                    description = "The same network and reported cell identity appeared with multiple TAC/LAC values (${distinctAreaCodes.joinToString(", ")}). Carrier reconfiguration, identifier reuse, stale modem data, or reporting differences can also explain this; the observation alone is not proof of an IMSI catcher.",
+                    technicalEvidence = "Network/cell key: $networkCellKey, observed TAC/LAC values: $distinctAreaCodes, timestamp: ${latest.timestamp}",
+                    recommendedAction = "Collect fresh time-separated observations and compare with carrier information before escalating.",
                     timestampMs = latest.timestamp
                 )
             }
@@ -213,9 +214,9 @@ class CellAnomalyDetector(
                             type = CellAnomalyType.RAPID_HANDOVER_THRASHING,
                             riskLevel = CellAnomalyRiskLevel.HIGH_ANOMALY,
                             title = "Rapid Handover Thrashing Detected",
-                            description = "Device underwent $switches tower handovers between ${distinctIds.size} distinct towers within 90s. May indicate radio interference or active IMSI catcher redirection.",
+                            description = "Device reported $switches serving-cell handovers between ${distinctIds.size} cell IDs within 90 seconds. Movement, overlapping coverage, weak signal, or network tuning can cause this; it is not proof of interception.",
                             technicalEvidence = "Tower IDs: ${distinctIds.joinToString(", ")}, Time Window: 90s, Switches: $switches",
-                            recommendedAction = "Inspect local radio environment and check if device is stationary.",
+                            recommendedAction = "Repeat the observation while stationary and compare it with signal quality and ordinary coverage conditions.",
                             timestampMs = current.timestamp
                         )
                         break
@@ -252,11 +253,11 @@ class CellAnomalyDetector(
                         findings += CellAnomalyFinding(
                             id = "FORCED_2G_DOWNGRADE_${curr.timestamp}",
                             type = CellAnomalyType.FORCED_2G_DOWNGRADE,
-                            riskLevel = CellAnomalyRiskLevel.CRITICAL_ANOMALY,
-                            title = "Forced 2G Downgrade Attack Profile",
-                            description = "Signal plunged ${drop} dBm followed immediately by fallback from ${prev.technology} to insecure ${curr.technology}. Typical cellular interceptor jamming pattern.",
+                            riskLevel = CellAnomalyRiskLevel.HIGH_ANOMALY,
+                            title = "Abrupt Signal Drop with 2G Fallback",
+                            description = "Signal dropped ${drop} dBm before the reported fallback from ${prev.technology} to ${curr.technology}. Weak coverage, roaming, modem/carrier behavior, or interference can cause this; it does not confirm a cellular interceptor.",
                             technicalEvidence = "Prev: ${prev.technology} (${prevSignal} dBm) -> Curr: ${curr.technology} (${currSignal} dBm), Drop: ${drop} dBm in ${timeDiffMs / 1000}s",
-                            recommendedAction = "Disable 2G in Android Settings > Network > SIMs > Allow 2G (disable). Enable VPN.",
+                            recommendedAction = "Check coverage and repeat the scan. Disable 2G in Android SIM settings if the device and carrier support that option.",
                             timestampMs = curr.timestamp
                         )
                     } else {
@@ -292,11 +293,11 @@ class CellAnomalyDetector(
                 findings += CellAnomalyFinding(
                     id = "COUNTRY_SHIFT_${prev.mcc}_${curr.mcc}_${curr.timestamp}",
                     type = CellAnomalyType.UNEXPECTED_COUNTRY_SHIFT,
-                    riskLevel = CellAnomalyRiskLevel.HIGH_ANOMALY,
-                    title = "Unexpected Country Code Shift",
-                    description = "Mobile Country Code changed from ${prev.mcc} to ${curr.mcc} in ${timeDiffMs / 60_000} minutes without extended transit.",
+                    riskLevel = CellAnomalyRiskLevel.ELEVATED_RISK,
+                    title = "Mobile Country Code Changed",
+                    description = "The reported Mobile Country Code changed from ${prev.mcc} to ${curr.mcc}. Roaming, border coverage, SIM/eSIM changes, operator reconfiguration, or stale modem observations can explain this; the change alone does not indicate a rogue transceiver.",
                     technicalEvidence = "Previous MCC: ${prev.mcc}, Current MCC: ${curr.mcc}, Interval: ${timeDiffMs / 1000}s",
-                    recommendedAction = "Verify SIM roaming parameters and check for cross-border or rogue transceivers.",
+                    recommendedAction = "Confirm the current operator and roaming state, then compare a fresh observation before escalating.",
                     timestampMs = curr.timestamp
                 )
             }
@@ -344,8 +345,8 @@ class CellAnomalyDetector(
                         capturedAt = finding.formattedTimestamp,
                         source = "CellAnomalyDetector",
                         measurement = "${finding.type.name} [${finding.riskLevel.displayName.uppercase()}]",
-                        confidence = if (finding.riskLevel == CellAnomalyRiskLevel.CRITICAL_ANOMALY) "VERIFIED_HIGH" else "HEURISTIC",
-                        verificationStatus = if (finding.riskLevel == CellAnomalyRiskLevel.CRITICAL_ANOMALY) "ALERT" else "WARNING",
+                        confidence = "HEURISTIC",
+                        verificationStatus = "UNVERIFIED",
                         details = "${finding.title}: ${finding.description} | Action: ${finding.recommendedAction} | Evidence: ${finding.technicalEvidence}"
                     )
                 )

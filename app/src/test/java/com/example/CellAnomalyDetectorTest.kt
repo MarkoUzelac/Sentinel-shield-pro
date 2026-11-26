@@ -51,7 +51,7 @@ class CellAnomalyDetectorTest {
     }
 
     @Test
-    fun testReservedTestMcc_triggersCriticalAnomaly() {
+    fun testReservedTestMcc_isElevatedNotConfirmed() {
         val now = System.currentTimeMillis()
         val cells = listOf(
             CellEntity(
@@ -70,11 +70,37 @@ class CellAnomalyDetectorTest {
         val findings = detector.evaluateCellHistory(cells)
         val testMccFinding = findings.find { it.type == CellAnomalyType.RESERVED_TEST_MCC_MNC }
         assertTrue("Expected finding for reserved test MCC", testMccFinding != null)
-        assertEquals(CellAnomalyRiskLevel.CRITICAL_ANOMALY, testMccFinding?.riskLevel)
+        assertEquals(CellAnomalyRiskLevel.ELEVATED_RISK, testMccFinding?.riskLevel)
     }
 
     @Test
-    fun testTacMutationOnSameCellId_triggersCriticalAnomaly() {
+    fun testMcc901_sharedNetworkCodeIsNotFlaggedAsTestMcc() {
+        val cell = CellEntity(
+            id = 1L, cellId = 2003L, mcc = "901", mnc = "01",
+            technology = "LTE", signalStrength = -78, timestamp = System.currentTimeMillis(),
+            areaCode = 1234, registered = true
+        )
+        val findings = detector.evaluateCellHistory(listOf(cell))
+        assertTrue(findings.none { it.type == CellAnomalyType.RESERVED_TEST_MCC_MNC })
+    }
+
+    @Test
+    fun testSameCellIdAcrossDifferentNetworks_doesNotTriggerTacMutation() {
+        val now = System.currentTimeMillis()
+        val cells = listOf(
+            CellEntity(id = 1L, cellId = 5555L, mcc = "219", mnc = "01",
+                technology = "LTE", signalStrength = -80, timestamp = now - 120_000,
+                areaCode = 1000, registered = true),
+            CellEntity(id = 2L, cellId = 5555L, mcc = "310", mnc = "260",
+                technology = "LTE", signalStrength = -72, timestamp = now - 10_000,
+                areaCode = 9999, registered = true)
+        )
+        val findings = detector.evaluateCellHistory(cells)
+        assertTrue(findings.none { it.type == CellAnomalyType.TAC_MUTATION_SAME_CELL })
+    }
+
+    @Test
+    fun testTacMutationOnSameNetworkCell_isElevatedNotConfirmed() {
         val now = System.currentTimeMillis()
         val cells = listOf(
             CellEntity(
@@ -104,7 +130,7 @@ class CellAnomalyDetectorTest {
         val findings = detector.evaluateCellHistory(cells)
         val tacFinding = findings.find { it.type == CellAnomalyType.TAC_MUTATION_SAME_CELL }
         assertTrue("Expected TAC mutation finding", tacFinding != null)
-        assertEquals(CellAnomalyRiskLevel.CRITICAL_ANOMALY, tacFinding?.riskLevel)
+        assertEquals(CellAnomalyRiskLevel.ELEVATED_RISK, tacFinding?.riskLevel)
     }
 
     @Test
@@ -138,6 +164,6 @@ class CellAnomalyDetectorTest {
         val findings = detector.evaluateCellHistory(cells)
         val downgradeFinding = findings.find { it.type == CellAnomalyType.FORCED_2G_DOWNGRADE }
         assertTrue("Expected forced 2G downgrade finding", downgradeFinding != null)
-        assertEquals(CellAnomalyRiskLevel.CRITICAL_ANOMALY, downgradeFinding?.riskLevel)
+        assertEquals(CellAnomalyRiskLevel.HIGH_ANOMALY, downgradeFinding?.riskLevel)
     }
 }
