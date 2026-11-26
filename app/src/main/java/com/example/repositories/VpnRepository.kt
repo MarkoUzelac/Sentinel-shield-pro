@@ -55,7 +55,12 @@ import java.util.UUID
  */
 class VpnRepository(
     private val context: Context,
-    private val evidenceLogDao: EvidenceLogDao? = null
+    private val evidenceLogDao: EvidenceLogDao? = null,
+    private val encryptedPrefsProvider: (() -> SharedPreferences?)? = null,
+    private val tunnelConnectExecutor: ((Tunnel, Config) -> Tunnel.State)? = null,
+    private val vpnConsentIntentProvider: (() -> Intent?)? = null,
+    private val assetTemplateReader: ((String) -> String)? = null,
+    private val autoProvisionInInit: Boolean = true
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefKeyConfig = "wg_raw_config"
@@ -66,29 +71,66 @@ class VpnRepository(
     @Volatile
     private var ephemeralOriginInMemory: String? = null
     @Volatile
-    private var vaultStorageEncrypted: Boolean = true
+    var vaultStorageEncrypted: Boolean = true
+        private set
+    @Volatile
+    private var cachedEncryptedPrefs: SharedPreferences? = null
+    @Volatile
+    private var prefsInitialized: Boolean = false
 
-    private val encryptedPrefs: SharedPreferences? by lazy {
-        // Proactively delete any legacy plaintext fallback file if it ever existed
+    private fun obtainEncryptedPrefs(): SharedPreferences? {
+        if (prefsInitialized) return cachedEncryptedPrefs
+        synchronized(this) {
+            if (prefsInitialized) return cachedEncryptedPrefs
+            // Proactively delete any legacy plaintext fallback file if it ever existed
+            try {
+                context.deleteSharedPreferences("sentinel_wg_fallback")
+            } catch (_: Exception) {
+            }
+            cachedEncryptedPrefs = try {
+                val prefs = if (encryptedPrefsProvider != null) {
+                    encryptedPrefsProvider.invoke()
+                } else {
+                    val masterKey = MasterKey.Builder(context)
+                        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                        .build()
+                    EncryptedSharedPreferences.create(
+                        context,
+                        "sentinel_wg_vault",
+                        masterKey,
+                        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                    )
+                }
+                if (prefs == null) {
+                    vaultStorageEncrypted = false
+                }
+                prefs
+            } catch (_: Exception) {
+                vaultStorageEncrypted = false
+                try {
+                    context.deleteSharedPreferences("sentinel_wg_vault")
+                } catch (_: Exception) {
+                }
+                null
+            }
+            prefsInitialized = true
+            return cachedEncryptedPrefs
+        }
+    }
+
+    private fun handleVaultKeyInvalidation(cause: Exception) {
+        vaultStorageEncrypted = false
+        cachedEncryptedPrefs = null
+        prefsInitialized = true
         try {
-            context.deleteSharedPreferences("sentinel_wg_fallback")
+            context.deleteSharedPreferences("sentinel_wg_vault")
         } catch (_: Exception) {
         }
-        try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                context,
-                "sentinel_wg_vault",
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        } catch (_: Exception) {
-            vaultStorageEncrypted = false
-            null
-        }
+        recordVpnAudit(
+            "VAULT_KEY_INVALIDATED",
+            "Encrypted vault key invalidated (${cause.javaClass.simpleName}); quarantined vault and switched to volatile memory."
+        )
     }
 
     private var goBackend: GoBackend? = null
@@ -116,7 +158,7 @@ class VpnRepository(
         if (readStoredConfig().isNullOrBlank()) {
             loadBundledWireGuardTemplate()
         }
-        if (readStoredConfig().isNullOrBlank() || readProfileOrigin() == ORIGIN_ASSET_TEMPLATE) {
+        if (autoProvisionInInit && (readStoredConfig().isNullOrBlank() || readProfileOrigin() == ORIGIN_ASSET_TEMPLATE)) {
             provisionFreeWireGuardProfile(autoConnectAfter = false)
         }
     }
@@ -129,7 +171,7 @@ class VpnRepository(
     }
 
     fun getVpnConsentIntent(): Intent? = try {
-        VpnService.prepare(context)
+        vpnConsentIntentProvider?.invoke() ?: VpnService.prepare(context)
     } catch (_: Exception) {
         null
     }
@@ -146,14 +188,15 @@ class VpnRepository(
     }
 
     /**
-     * Loads and materializes the bundled WireGuard .conf template from `assets/sentinel_wg_default.conf`,
+     * Loads and materializes the bundled WireGuard .conf template from `assets/default_vpn.conf`,
      * generating an on-device Curve25519 private key when the template placeholder is present.
      */
     fun loadBundledWireGuardTemplate(): Result<WireGuardConfigSummary> {
         return try {
-            val templateText = context.assets.open(DEFAULT_WG_ASSET_PATH)
-                .bufferedReader(StandardCharsets.UTF_8)
-                .use { it.readText() }
+            val templateText = assetTemplateReader?.invoke(DEFAULT_WG_ASSET_PATH)
+                ?: context.assets.open(DEFAULT_WG_ASSET_PATH)
+                    .bufferedReader(StandardCharsets.UTF_8)
+                    .use { it.readText() }
             val materialized = materializeWireGuardTemplate(templateText)
             val res = saveAndValidateWireGuardConfig(materialized, origin = ORIGIN_ASSET_TEMPLATE)
             if (res.isSuccess) {
@@ -178,11 +221,18 @@ class VpnRepository(
         rawConfig: String,
         origin: String = ORIGIN_USER_IMPORTED
     ): Result<WireGuardConfigSummary> {
-        return try {
+        val summary = try {
             val parsed = Config.parse(BufferedReader(StringReader(rawConfig)))
-            val summary = summarizeConfig(parsed)
-            val prefs = encryptedPrefs
-            val warning = if (prefs != null) {
+            summarizeConfig(parsed)
+        } catch (e: Exception) {
+            val msg = "Invalid WireGuard config: ${e.message ?: e.javaClass.simpleName}"
+            _vpnState.update { it.copy(errorMessage = msg) }
+            return Result.failure(IllegalArgumentException(msg, e))
+        }
+
+        val prefs = obtainEncryptedPrefs()
+        val warning: String? = if (prefs != null) {
+            try {
                 prefs.edit()
                     .putString(prefKeyConfig, rawConfig)
                     .putString(prefKeyOrigin, origin)
@@ -190,32 +240,39 @@ class VpnRepository(
                 ephemeralConfigInMemory = null
                 ephemeralOriginInMemory = origin
                 null
-            } else {
-                // Never persist WireGuard private key material unencrypted to disk
+            } catch (e: Exception) {
+                // Keystore key invalidated during write: quarantine corrupted vault and fall back to volatile memory
+                handleVaultKeyInvalidation(e)
                 ephemeralConfigInMemory = rawConfig
                 ephemeralOriginInMemory = origin
-                "Android Keystore encrypted vault unavailable; config held in memory only for this session."
+                "Encrypted vault key invalidated; config held in memory only for this session."
             }
-            _vpnState.update {
-                it.copy(
-                    configSummary = summary,
-                    errorMessage = warning
-                )
-            }
-            recordVpnAudit("CONFIG_SAVED", "WireGuard endpoint=${summary.endpoint ?: "none"} allowed=${summary.allowedIps.joinToString(",")}")
-            Result.success(summary)
-        } catch (e: Exception) {
-            val msg = "Invalid WireGuard config: ${e.message ?: e.javaClass.simpleName}"
-            _vpnState.update { it.copy(errorMessage = msg) }
-            Result.failure(IllegalArgumentException(msg))
+        } else {
+            // Never persist WireGuard private key material unencrypted to disk
+            ephemeralConfigInMemory = rawConfig
+            ephemeralOriginInMemory = origin
+            "Android Keystore encrypted vault unavailable; config held in memory only for this session."
         }
+
+        _vpnState.update {
+            it.copy(
+                configSummary = summary,
+                errorMessage = warning
+            )
+        }
+        recordVpnAudit("CONFIG_SAVED", "WireGuard endpoint=${summary.endpoint ?: "none"} allowed=${summary.allowedIps.joinToString(",")}")
+        return Result.success(summary)
     }
 
     fun clearSavedConfig() {
         disconnect()
         ephemeralConfigInMemory = null
         ephemeralOriginInMemory = null
-        encryptedPrefs?.edit()?.remove(prefKeyConfig)?.remove(prefKeyOrigin)?.commit()
+        try {
+            obtainEncryptedPrefs()?.edit()?.remove(prefKeyConfig)?.remove(prefKeyOrigin)?.commit()
+        } catch (e: Exception) {
+            handleVaultKeyInvalidation(e)
+        }
         try {
             context.deleteSharedPreferences("sentinel_wg_fallback")
         } catch (_: Exception) {
@@ -285,8 +342,12 @@ class VpnRepository(
                     }
                 }
                 val parsed = Config.parse(BufferedReader(StringReader(effectiveConfig)))
-                val backend = goBackend ?: GoBackend(context.applicationContext).also { goBackend = it }
-                val resultState = backend.setState(sentinelTunnel, Tunnel.State.UP, parsed)
+                val resultState = if (tunnelConnectExecutor != null) {
+                    tunnelConnectExecutor.invoke(sentinelTunnel, parsed)
+                } else {
+                    val backend = goBackend ?: GoBackend(context.applicationContext).also { goBackend = it }
+                    backend.setState(sentinelTunnel, Tunnel.State.UP, parsed)
+                }
                 val connected = resultState == Tunnel.State.UP
                 _vpnState.update {
                     it.copy(
@@ -595,18 +656,35 @@ class VpnRepository(
         }
     }
 
-    private fun readStoredConfig(): String? =
-        ephemeralConfigInMemory ?: encryptedPrefs?.getString(prefKeyConfig, null)
+    private fun readStoredConfig(): String? {
+        ephemeralConfigInMemory?.let { return it }
+        val prefs = obtainEncryptedPrefs() ?: return null
+        return try {
+            prefs.getString(prefKeyConfig, null)
+        } catch (e: Exception) {
+            handleVaultKeyInvalidation(e)
+            null
+        }
+    }
 
-    private fun readProfileOrigin(): String? =
-        ephemeralOriginInMemory ?: encryptedPrefs?.getString(prefKeyOrigin, null)
+    private fun readProfileOrigin(): String? {
+        ephemeralOriginInMemory?.let { return it }
+        val prefs = obtainEncryptedPrefs() ?: return null
+        return try {
+            prefs.getString(prefKeyOrigin, null)
+        } catch (e: Exception) {
+            handleVaultKeyInvalidation(e)
+            null
+        }
+    }
 
     private fun loadSavedConfigSummary() {
         val raw = readStoredConfig() ?: return
         try {
             val parsed = Config.parse(BufferedReader(StringReader(raw)))
             _vpnState.update { it.copy(configSummary = summarizeConfig(parsed)) }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            _vpnState.update { it.copy(errorMessage = "Stored WireGuard config invalid: ${e.message ?: e.javaClass.simpleName}") }
         }
     }
 
@@ -677,7 +755,7 @@ class VpnRepository(
     }
 
     companion object {
-        const val DEFAULT_WG_ASSET_PATH = "sentinel_wg_default.conf"
+        const val DEFAULT_WG_ASSET_PATH = "default_vpn.conf"
         const val PRIVATE_KEY_PLACEHOLDER = "{{GENERATED_PRIVATE_KEY}}"
         const val ORIGIN_ASSET_TEMPLATE = "ASSET_TEMPLATE"
         const val ORIGIN_WARP_REGISTERED = "WARP_REGISTERED"

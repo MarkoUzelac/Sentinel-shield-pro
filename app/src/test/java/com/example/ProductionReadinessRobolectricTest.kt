@@ -313,7 +313,7 @@ class ProductionReadinessRobolectricTest {
             .commit()
 
         val vpnRepo = VpnRepository(context, sentinelDatabase.evidenceLogDao())
-        // Zero-input initialization from bundled assets/sentinel_wg_default.conf
+        // Zero-input initialization from bundled assets/default_vpn.conf
         assertTrue(vpnRepo.vpnState.value.configSummary.isConfigured)
         assertEquals("engage.cloudflareclient.com:2408", vpnRepo.vpnState.value.configSummary.endpoint)
         assertEquals(listOf("1.1.1.1", "1.0.0.1"), vpnRepo.vpnState.value.configSummary.dnsServers)
@@ -376,7 +376,7 @@ class ProductionReadinessRobolectricTest {
         assertEquals("203.0.113.5 443", parsedServers[0].remoteEndpoint)
         assertEquals(listOf("1.1.1.1"), parsedServers[0].dnsOptions)
 
-        // Verify clearing and reloading from bundled assets/sentinel_wg_default.conf works offline with zero input
+        // Verify clearing and reloading from bundled assets/default_vpn.conf works offline with zero input
         vpnRepo.clearSavedConfig()
         assertFalse(vpnRepo.vpnState.value.configSummary.isConfigured)
         val assetLoadRes = vpnRepo.loadBundledWireGuardTemplate()

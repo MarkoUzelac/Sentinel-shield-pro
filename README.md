@@ -46,7 +46,7 @@ Every subsystem follows an **Evidence-First Engineering Doctrine**:
 - Dedicated GeoJSON overlays for **GPS accuracy radius**, **live RF cells**, **OpenCellID verified towers** (`BuildConfig.OPENCELLID_API_KEY` + Room cache + CC BY-SA 4.0 provenance), **BLE RSSI devices**, and **Wi-Fi APs**.
 
 ### 3. Encrypted VPN Center (WireGuard + VPN Gate OpenVPN Directory)
-- **Bundled Asset Template Fallback (`assets/sentinel_wg_default.conf`):** On startup (`VpnRepository.init`) or connect when the encrypted vault is empty, `loadBundledWireGuardTemplate()` loads `app/src/main/assets/sentinel_wg_default.conf`, substitutes `{{GENERATED_PRIVATE_KEY}}` with a freshly generated on-device Curve25519 key via `com.wireguard.crypto.KeyPair`, validates via `com.wireguard.config.Config.parse(...)`, and stores the `.conf` encrypted at rest with `1.1.1.1 / 1.0.0.1` DNS — allowing immediate tunnel initialization offline or online with zero manual input.
+- **Bundled Asset Template Fallback (`assets/default_vpn.conf`):** On startup (`VpnRepository.init`) or connect when no user-provided `.conf` exists in the encrypted vault, `loadBundledWireGuardTemplate()` loads `app/src/main/assets/default_vpn.conf`, substitutes `{{GENERATED_PRIVATE_KEY}}` with a freshly generated on-device Curve25519 key via `com.wireguard.crypto.KeyPair`, validates via `com.wireguard.config.Config.parse(...)`, and stores the `.conf` encrypted at rest with `1.1.1.1 / 1.0.0.1` DNS — allowing immediate tunnel initialization offline or online with zero manual input.
 - **Zero-Import Cloudflare WARP Auto-Provisioning:** When network connectivity is available, `VpnRepository` automatically registers the device key with Cloudflare WARP (`api.cloudflareclient.com/v0a2158/reg`) and upgrades the active profile to authenticated WARP credentials.
 - **Real Userspace Kernel Tunnel:** Executes via `com.wireguard.android.backend.GoBackend` + Android `VpnService`, reporting authentic **Rx/Tx byte counters**, **Noise handshake timestamps**, **active VPN DNS servers**, and user-initiated **Public IP leak diagnostics**.
 - **Live VPN Gate OpenVPN Directory:** Fetches live volunteer OpenVPN relays from `https://www.vpngate.net/api/iphone/`, decodes Base64 `.ovpn` configs (remote endpoint, protocol, `dhcp-option DNS`), and exports ready-to-import `.ovpn` files via `FileProvider`. *(In-app OpenVPN packet tunneling is transparently marked unavailable without native C++/SWIG GPLv2 binaries; WireGuard handles in-app encrypted tunneling.)*
@@ -62,24 +62,32 @@ Every subsystem follows an **Evidence-First Engineering Doctrine**:
 
 ## Screenshots & Media Placeholders
 
-| System & Command Settings | OpenVPN (VPN Gate Directory) | WireGuard Tunnel & Encrypted Vault |
+### Core Operations & RF Telemetry
+| Phosphor Command Dashboard | Tactical RF Radar | Cell Tower Intelligence |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/screenshot_1_settings.png" width="240" alt="System Settings Screen" /> | <img src="docs/screenshots/screenshot_2_vpn_openvpn.png" width="240" alt="VPN OpenVPN Directory Screen" /> | <img src="docs/screenshots/screenshot_3_vpn_wireguard.png" width="240" alt="WireGuard Tunnel Control Screen" /> |
+| <img src="docs/screenshots/screenshot_4_dashboard.png" width="240" alt="Phosphor Command Dashboard" /> | <img src="docs/screenshots/screenshot_5_radar.png" width="240" alt="Phosphor RF Scanner Radar" /> | <img src="docs/screenshots/screenshot_8_cell_intel.png" width="240" alt="Cell Tower Intelligence" /> |
 
-*(Note: Screenshots above capture the initial emulator preview; legacy settings text inputs have since been removed and `assets/sentinel_wg_default.conf` + WARP auto-provisioning are active by default.)*
+### Geospatial Mapping, System Settings & Encrypted VPN
+| MapLibre Dark Matrix | MapLibre Street OSM | System & Satellite Settings |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/screenshot_6_map_dark.png" width="240" alt="MapLibre Dark Matrix Map" /> | <img src="docs/screenshots/screenshot_7_map_street.png" width="240" alt="MapLibre Street OSM Map" /> | <img src="docs/screenshots/screenshot_9_settings.png" width="240" alt="System Settings with OpenCellID Active" /> |
 
-### Additional Showcase Placeholders (Optional Device Captures)
-Replace or uncomment the slots below as you capture additional physical-device screenshots or promotional banners:
+| OpenVPN (VPN Gate Directory) | WireGuard Tunnel & Encrypted Vault |
+| :---: | :---: |
+| <img src="docs/screenshots/screenshot_2_vpn_openvpn.png" width="240" alt="VPN OpenVPN Directory Screen" /> | <img src="docs/screenshots/screenshot_3_vpn_wireguard.png" width="240" alt="WireGuard Tunnel Control Screen" /> |
+
+### Additional Banner & Screenshot Placeholders (Optional Device Captures)
+Replace or uncomment the slots below as you capture physical-device screenshots (e.g., live WireGuard handshake, EOX Sentinel-2 satellite view, or Threat Center alerts):
 
 ```markdown
 <!-- Banner Placeholder (16:9 recommended):
-![Sentinel Shield PRO Release Banner](docs/assets/sentinel_hero_banner.jpg)
+![Sentinel Shield PRO Release Banner](docs/assets/banner_placeholder.png)
 -->
 
 <!-- Additional Screenshot Slots:
-| Tactical Dashboard | MapLibre EOX Satellite View | RF Radar & GNSS Monitor |
+| EOX Sentinel-2 Satellite View | Threat & AI Security Center | Connected WireGuard Handshake |
 | :---: | :---: | :---: |
-| ![Dashboard](docs/screenshots/placeholder_dashboard.png) | ![Tactical Map](docs/screenshots/placeholder_tactical_map.png) | ![RF Radar](docs/screenshots/placeholder_rf_radar.png) |
+| ![Satellite View](docs/screenshots/placeholder_satellite.png) | ![Threat Center](docs/screenshots/placeholder_threat_center.png) | ![WireGuard Connected](docs/screenshots/placeholder_wg_connected.png) |
 -->
 ```
 
@@ -90,7 +98,7 @@ Replace or uncomment the slots below as you capture additional physical-device s
 ```text
 app/src/main/
 ├── assets/
-│   └── sentinel_wg_default.conf     # Bundled WireGuard .conf template fallback (on-device keygen)
+│   └── default_vpn.conf             # Bundled WireGuard .conf template fallback (on-device keygen)
 └── java/com/example/
     ├── MainActivity.kt              # Edge-to-edge host, AppCheck bootstrap, 5-tab SOC navigation
     ├── ai/
