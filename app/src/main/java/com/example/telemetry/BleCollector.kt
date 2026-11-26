@@ -156,7 +156,7 @@ class BleCollector(private val context: Context) {
     fun collect(): BleEvidence {
         val capturedAt = formatUtcTimestamp(System.currentTimeMillis())
         val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val adapter = bm?.adapter
+        val adapter = try { bm?.adapter } catch (_: SecurityException) { null }
 
         if (adapter == null) {
             val ev = BleEvidence(
@@ -253,7 +253,7 @@ class BleCollector(private val context: Context) {
 
     private fun triggerBleScan(adapter: BluetoothAdapter) {
         if (isCurrentlyScanning) return
-        val scanner = adapter.bluetoothLeScanner ?: return
+        val scanner = try { adapter.bluetoothLeScanner } catch (_: SecurityException) { null } ?: return
         if (!hasScanPermission()) return
 
         val settings = ScanSettings.Builder()
@@ -272,7 +272,15 @@ class BleCollector(private val context: Context) {
     fun stopScan() {
         if (!isCurrentlyScanning) return
         val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val scanner = bm?.adapter?.bluetoothLeScanner ?: return
+        val scanner = try {
+            bm?.adapter?.bluetoothLeScanner
+        } catch (_: SecurityException) {
+            null
+        } ?: run {
+            isCurrentlyScanning = false
+            emitSnapshot()
+            return
+        }
         try {
             if (hasScanPermission()) {
                 scanner.stopScan(scanCallback)
