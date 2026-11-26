@@ -491,7 +491,6 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                         compass = sharedRepo.compassEvidence.value,
                         serviceState = sharedRepo.serviceState.value,
                         threats = threats,
-                        isRefreshing = false,
                         lastTelemetryUpdate = nowTimestamp
                     )
                 }
