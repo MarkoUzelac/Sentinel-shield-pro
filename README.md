@@ -1,350 +1,187 @@
-<p align="center">
-  <img src="docs/assets/sentinel_hero_banner.jpg" alt="Sentinel Shield PRO Tactical Banner" width="100%" />
-</p>
+# Sentinel Shield PRO
 
-<h1 align="center">SENTINEL SHIELD PRO</h1>
+**Native Android security diagnostics, cellular intelligence and network visibility.**
 
-<p align="center">
-  <strong>Professional Android Security Operations, Cellular Intelligence, RF Radar, Geospatial Mapping &amp; Encrypted VPN Suite</strong>
-</p>
+Sentinel Shield PRO is an Android diagnostic application that presents device-observed cellular, wireless, location, network and security-related information in one interface. It helps users inspect connectivity conditions, review unusual observations and export an evidence-oriented activity report.
 
-<p align="center">
-  <img alt="Android" src="https://img.shields.io/badge/Platform-Android%20(API%2024--36)-3DDC84?logo=android&logoColor=white" />
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white" />
-  <img alt="Jetpack Compose" src="https://img.shields.io/badge/UI-Jetpack%20Compose%20M3-4285F4?logo=jetpackcompose&logoColor=white" />
-  <img alt="MapLibre" src="https://img.shields.io/badge/Maps-MapLibre%20GL%20%2B%20EOX%20Sentinel--2-00E5FF" />
-  <img alt="WireGuard" src="https://img.shields.io/badge/VPN-WireGuard%20Tunnel-88171A" />
-  <img alt="Firebase AI Logic" src="https://img.shields.io/badge/AI-Firebase%20AI%20Logic%20%2B%20App%20Check-FFCA28" />
-</p>
+> **Important:** Sentinel Shield PRO is a diagnostic and security-awareness tool. It is not an antivirus, penetration-testing suite, law-enforcement instrument, certified radio measurement device or guarantee of protection. A warning is an investigative indicator—not proof of an attack, rogue base station, IMSI catcher or surveillance. A clean result does not prove that a device or network is safe.
 
----
+## Contents
 
-## 📲 Download Sentinel Shield PRO
+- [Capabilities at a glance](#capabilities-at-a-glance)
+- [Core modules](#core-modules)
+- [Using the app](#using-the-app)
+- [Android permissions](#android-permissions)
+- [Evidence, interpretation and privacy](#evidence-interpretation-and-privacy)
+- [Troubleshooting](#troubleshooting)
+- [Compatibility and installation](#compatibility-and-installation)
+- [Known limitations](#known-limitations)
+- [Support](#support)
 
-Download the latest verified Android APK directly from official GitHub Releases or the local repository release bundle:
+## Capabilities at a glance
 
-<p align="center">
-  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/releases/latest">
-    <img src="https://img.shields.io/badge/⬇️%20DOWNLOAD%20SENTINEL%20SHIELD%20PRO-LATEST%20VERSION-00E676?style=for-the-badge&logo=android&logoColor=black" alt="Download Latest APK" height="48" />
-  </a>
-</p>
+| Area | What the user can inspect |
+|---|---|
+| Cellular Intelligence | Serving and neighboring cell observations, radio technology, operator and area identifiers, and signal measurements when Android and the modem expose them. |
+| Network Audit | Connection state and transports, connectivity checks, network diagnostics and optional throughput measurements. |
+| Threat Intelligence | Contextual security findings based on available device and network observations. |
+| Evidence Engine | Timestamped observations, source/provenance context, freshness or availability state, history and report export where available. |
+| Wi-Fi and BLE | Connected Wi-Fi details and nearby wireless/Bluetooth observations subject to Android restrictions and granted permissions. |
+| Location and GNSS | Device location and satellite status when location services, hardware and permissions permit. |
+| VPN diagnostics | VPN state and supported tunnel-management functions. VPN operation requires explicit Android user consent. |
+| Alerts and notifications | User-configurable notification, audio and haptic feedback for supported events. |
 
-- **Official Releases Portal:** [https://github.com/MarkoUzelac/Sentinel-shield-pro/releases/latest](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases/latest)
-- **Direct APK Download (v1.0.0):** [SentinelShieldPRO-v1.0.0-debug.apk](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases/download/v1.0.0/SentinelShieldPRO-v1.0.0-debug.apk)
-- **Repository Pre-Staged Copy:** `releases/SentinelShieldPRO-v1.0.0-debug.apk`
-- **Verified SHA-256 Checksum:**
-  ```text
-  3a04bcae9c3670b6c1f4e705bb932208669287b15b31e68f83c54f90bc0a7d88  SentinelShieldPRO-v1.0.0-debug.apk
-  ```
+The app reports unavailable or restricted observations as unavailable/unverified where supported; missing information should not be interpreted as evidence that no nearby device or event exists.
 
-### 📱 Installation Instructions (Sideloading)
-1. Download `SentinelShieldPRO-v1.0.0-debug.apk` from the link above.
-2. If prompted by Android, permit your browser or file manager to **Install unknown apps** (`Settings > Apps > Special app access > Install unknown apps`).
-3. Tap the downloaded APK file and follow the on-screen prompts to install.
-4. On first launch, follow the built-in **Permission Setup Wizard** to grant required radio permissions (`READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`, `POST_NOTIFICATIONS`, `BLUETOOTH_SCAN`).
+## Core modules
 
-### ⚙️ Android Compatibility
-- **Minimum OS:** Android 7.0 Nougat (API Level 24)
-- **Target OS:** Android 16 Baklava / Android 15 Vanilla Ice Cream (API Level 36)
-- **Architecture Support:** `arm64-v8a`, `armeabi-v7a`, `x86_64`
+### 1. Cellular Intelligence
 
----
+Cellular Intelligence presents information that the Android telephony framework makes available to the app. Depending on handset, modem, carrier, Android version, SIM state and permissions, observations can include:
 
-## A. Product Overview
+- Radio technology such as 5G NR, LTE, WCDMA, GSM or CDMA.
+- Serving-cell and neighboring-cell observations.
+- Mobile Country Code (MCC) and Mobile Network Code (MNC).
+- Cell identity and tracking/location area identifiers (CI/NCI, TAC/LAC), when exposed.
+- Physical cell identifiers and channel numbers, when supported.
+- Signal measurements such as RSRP, RSRQ, RSSI and SINR, when provided by the device.
+- Observation time, availability/freshness status and source context.
 
-### What Sentinel Shield PRO Is
-**Sentinel Shield PRO** is a professional-grade native Android security operations, cellular threat detection, and RF intelligence application. Designed for privacy-conscious individuals, mobile security researchers, field auditors, and professionals requiring deep visibility into their device's radio and network environment, Sentinel Shield PRO provides real-time monitoring across cellular towers, Wi-Fi networks, Bluetooth Low Energy (BLE) beacons, GNSS satellite constellations, and encrypted virtual private network (VPN) tunnels.
+**How to use it:** Open the cellular, cell-tower or signal-intelligence view from the dashboard. Review the serving cell first, then compare neighboring observations and signal values over time. Use refresh/monitoring controls shown in the app to request an updated observation or start/stop supported monitoring.
 
-### What Problem It Solves
-Modern smartphones constantly communicate with cellular base stations, Wi-Fi access points, Bluetooth peripherals, and network gateways. Without specialized tools, users remain blind to potential surveillance risks, unencrypted network sniffing, unauthorized tracking beacons, rogue cellular base stations (IMSI catchers), and insecure legacy radio handovers (such as unexpected 2G fallbacks). Sentinel Shield PRO aggregates these disparate data streams into a unified Security Operations Center (SOC) dashboard.
+**Interpretation:** Cell identifiers and signal values vary naturally as a device moves, the network performs handovers, radio conditions change or the carrier reconfigures its network. A 2G connection, an unusual identifier or an abrupt signal change may deserve attention, but none independently confirms interception or malicious activity. Location estimates obtained from an external cell registry are database estimates, not a live survey of an antenna's exact physical position.
 
-### Who Should Use It
-- Privacy advocates and security-conscious mobile users.
-- Field engineers and auditors monitoring wireless spectrum integrity.
-- Researchers analyzing mobile network connections and device telemetry.
-- Anyone seeking transparent, verifiable insight into their Android device's ambient connectivity.
+### 2. Network Audit
 
-### What Devices It Supports
-Sentinel Shield PRO runs on smartphones, foldables, and tablets running Android 7.0 (API 24) through Android 16 (API 36). Due to varying hardware manufacturer implementations and Android permission security models, certain telemetry parameters (such as advanced cell neighbor measurements or raw C/N0 satellite data) may vary across device models.
+Network Audit summarizes the connectivity information accessible through Android and the app's configured diagnostic checks. Depending on the installed version and network availability, this can include:
 
-### What Types of Security and Network Information It Provides
-- **Cellular Intelligence:** Serving cell identity, multi-generation technology (`5G NR`, `LTE`, `WCDMA`, `GSM`, `CDMA`), MCC/MNC codes, Area Codes (TAC/LAC), Physical Cell IDs (PCI), and signal metrics (`RSRP`, `RSRQ`, `RSSI`, `SINR`).
-- **RF Radar & Geospatial Mapping:** Live 360-degree radar visualization and MapLibre OpenGL vector maps displaying serving towers, neighboring cells, GPS precision rings, and OpenCellID database records.
-- **Wireless & Bluetooth Proximity:** Wi-Fi SSID/BSSID link security evaluation and BLE beacon discovery with RSSI tracking.
-- **Encrypted VPN & Network Audit:** WireGuard tunnel management, public IP leak diagnostics, connection transport checks, and bandwidth speed benchmarks.
-- **AI Security Analysis:** Streaming security posture evaluations powered by Firebase AI Logic.
+- Whether a network connection is present and which transport is active (for example, Wi-Fi, cellular or VPN).
+- Basic reachability/latency checks and diagnostic probe status.
+- Public-IP lookup or other explicitly identified external checks.
+- DNS/network information exposed by the platform.
+- Optional download/upload throughput tests.
+- VPN state as reported by Android network capabilities and the app.
 
-### Why Real-Device Telemetry Matters
-Simulated or mock security applications provide false reassurance by generating fictitious data. Sentinel Shield PRO relies exclusively on direct Android system APIs and hardware radio measurements. If a sensor or permission is restricted, the application explicitly reports the state as `UNAVAILABLE` or `UNVERIFIED` rather than fabricating data.
+**How to use it:** Open **Network Audit**, inspect the active transport and diagnostic status, then run an optional connectivity or speed test. A throughput test transfers data and can consume mobile data; use it on an appropriate connection and stop it if needed.
 
-### Limitations and Responsible Use
-Sentinel Shield PRO is a security-awareness and diagnostic tool. **It is not a guarantee against every form of surveillance, malware, or cyberattack.** 
-- Without root privileges, specialized baseband hardware, or kernel-level inspection, a non-rooted consumer Android application cannot independently verify cryptographic proof for every cellular base station or intercept all sophisticated zero-click exploits.
-- **Anomaly Detection Disclaimer:** Heuristic findings (such as rapid handover thrashing, tracking area mutations, or sudden signal drops) indicate potential radio anomalies or environmental interference—**they are not automatically confirmed proof of malicious surveillance or attacks.** Users should interpret findings as investigative indicators requiring contextual verification.
+**Interpretation:** A successful connectivity probe confirms only that the particular probe succeeded at that time. A speed-test result depends on the selected test endpoint, server load, signal conditions, routing and device workload. A VPN indicator does not mean that every app-level tracking method is prevented.
 
----
+### 3. Threat Intelligence
 
-## B. Main Dashboard — Complete User Guide
+Threat Intelligence organizes contextual findings from the observations available to Sentinel Shield PRO. Findings can relate to cellular conditions, wireless-network security, connectivity or VPN status, missing telemetry and other supported device checks. The interface may present severity, classification, supporting details, observation time and suggested next steps.
 
-The **Dashboard** serves as the primary command center (SOC) upon launching Sentinel Shield PRO. It provides an immediate, high-level overview of device security posture across all telemetry domains.
+**How to use it:** Open the Security/Threat Center and select a finding to review its explanation and supporting observation. Check whether the source is current, whether the relevant permission was granted and whether the condition can be reproduced. Follow the recommended low-risk verification steps before taking action.
 
-### Visible Cards & Indicators
-1. **System Status Header:** Displays active monitoring status, telemetry refresh timestamp, and a quick toggle to start or stop background monitoring services.
-2. **Cellular Overview Card:** Summarizes current connection status (`LTE`, `5G`, `GSM`, etc.), operator MCC/MNC, serving Cell ID, and signal strength in dBm with a color-coded status badge. Tapping this card navigates directly to **Cell Towers / Stream**.
-3. **RF Radar Quick Preview Card:** Displays a live indicator of nearby radio observations and radar targets. Tapping navigates to the **Radar** screen.
-4. **Network & VPN Security Card:** Shows current transport encryption state (Wi-Fi/Cellular) and active VPN tunnel status. Tapping navigates to **Network Audit** or **VPN Center**.
-5. **Threat & Anomaly Assessment Card:** Summarizes recent security findings, device integrity status, and AI analysis prompts. Tapping navigates to the **Threat Center**.
+**Interpretation:** Threat labels are diagnostic classifications, not forensic conclusions. Environmental interference, carrier behavior, device-specific reporting and temporary connectivity failures can produce unusual observations. Do not accuse a person or organization, change critical device settings, or make safety decisions based only on one alert.
 
-### Action Buttons & Controls
-- **REFRESH Button:** Triggers an immediate full telemetry refresh across telephony, Wi-Fi, BLE, location, and network collector modules.
-- **START / STOP SERVICE:** Controls the battery-optimized foreground telemetry monitoring service.
-- **Quick Jump Buttons:** Navigation shortcuts leading to Towers, Radar, Map, Network, and Security screens.
+### 4. Evidence Engine
 
----
+The Evidence Engine provides context around recorded observations so that users can understand what was seen and when. Depending on the enabled screens and build, records can include:
 
-## C. Complete Screen-by-Screen Documentation
+- Event or observation category and timestamp.
+- Source/provenance and availability/freshness information.
+- A technical summary and associated diagnostic classification.
+- Local history and supported CSV/PDF export options.
 
-### 1. Dashboard
-- **Purpose:** Centralized command center and system overview.
-- **Elements:** Status header, cellular summary card, radar preview, network/VPN status, threat card, refresh button, foreground service toggle.
-- **Data Origin:** Aggregated state flows from all active collectors and repositories.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+**How to use it:** Open **Evidence Reports** or the relevant history screen. Filter by the available category, inspect individual records and use the in-app export action where available. Treat exported reports as sensitive because they may contain network identifiers, timestamps, location-related information or nearby-device observations.
 
-### 2. Security Center (Threat Center)
-- **Purpose:** Inspects security events, device integrity anomalies, and AI security analysis.
-- **Elements:** Active security event list, severity badges (`INFO`, `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), link inspection tool, and **Analyze with Gemini** AI button.
-- **Data Origin:** `ThreatEngine` and `SecurityRepository` evaluating live hardware snapshots.
-- **Permissions:** None additional (uses active telemetry).
+**Evidence quality:** A record documents what the app received or derived from an identified source; it is not automatically independently verified. Externally resolved tower coordinates and network lookups must be interpreted according to their displayed source and confidence. Preserve original exports when using them for troubleshooting and avoid editing them if you need an audit trail.
 
-### 3. Cellular Telemetry & Stream
-- **Purpose:** Real-time stream of raw cellular telemetry events captured by the monitoring service.
-- **Elements:** Live scrolling list of cell observations, timestamps, signal levels, technology badges, and database record counters.
-- **Data Origin:** Room database (`cell_telemetry` table) populated by `CellTelemetryService` and `CellTelemetryWorker`.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+## Using the app
 
-### 4. Cell Towers
-- **Purpose:** Detailed inspection of serving and neighboring cell tower parameters.
-- **Elements:** Serving tower panel, neighbor list, OpenCellID cache status, and coordinate resolution indicators.
-- **Data Origin:** Android `TelephonyManager.getAllCellInfo()` and OpenCellID database cache.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+1. **Install and launch** Sentinel Shield PRO on a supported Android device.
+2. **Review the permission setup.** Grant only the permissions needed for the features you intend to use. Android may ask for permissions when a feature is first opened.
+3. **Check the dashboard.** Review system status and which telemetry sources are active, unavailable or awaiting permission.
+4. **Inspect cellular and wireless observations.** Open Cellular Intelligence, Wi-Fi, BLE, GNSS or map/radar views as needed.
+5. **Run network checks deliberately.** Connectivity and speed tests may contact external services and transfer data.
+6. **Review findings.** Open Threat Intelligence and inspect the underlying evidence and timestamp before drawing conclusions.
+7. **Export only when needed.** Use the Evidence Reports export controls if available, and store exported files securely.
+8. **Configure alerts.** Audio, vibration and notification behavior can be adjusted in the app's settings where those controls are available.
 
-### 5. Signal Intelligence
-- **Purpose:** Deep technical breakdown of radio signal propagation metrics.
-- **Elements:** RSRP, RSRQ, RSSI, SINR, channel frequency (EARFCN / NRARFCN) displays, and signal quality meters.
-- **Data Origin:** Android telephony signal strength APIs.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+Names and exact placement of controls may change between releases. If a control described above is not present in your installed version, consult the release notes for that version.
 
-### 6. Tactical Map
-- **Purpose:** OpenGL vector map displaying device GPS position, cellular towers, and proximity overlays.
-- **Elements:** MapLibre interactive map, layer toggles (Cellular, GPS Ring, Range Rings, BLE, Verified Towers), style selector (Dark Matrix, Street OSM, Satellite).
-- **Data Origin:** Device GPS location and local tower database.
-- **Permissions:** `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`.
+## Android permissions
 
-### 7. Sentinel Radar
-- **Purpose:** 360-degree tactical radar display visualizing nearby cellular towers and BLE devices relative to device heading.
-- **Elements:** Circular radar sweep animation, target blips categorized by signal strength and category, filter chips (`ALL`, `CELL`, `BLE`), and target detail card.
-- **Data Origin:** Active cellular and BLE scanner collections combined with orientation sensors.
-- **Permissions:** `ACCESS_FINE_LOCATION`, `BLUETOOTH_SCAN`.
+Android permissions are controlled by the operating system. Availability and exact behavior can vary by Android release, vendor, region and hardware. The app should request access in context; denying a permission should disable or limit the corresponding function rather than fabricate an observation.
 
-### 8. GNSS Monitor
-- **Purpose:** Satellite constellation tracking and precision diagnostics.
-- **Elements:** Satellite count by constellation (GPS, GLONASS, Galileo, BeiDou), C/N0 signal-to-noise ratio bars, fix status indicator.
-- **Data Origin:** Android `GnssStatus` API via `LocationCollector`.
-- **Permissions:** `ACCESS_FINE_LOCATION`.
+| Permission | Why it may be needed | Features affected | If denied or restricted |
+|---|---|---|---|
+| `ACCESS_FINE_LOCATION` | Precise device location and access to certain cellular/Wi-Fi/Bluetooth scan information governed by Android location rules. | GNSS/map, cellular details and wireless discovery on applicable Android versions. | Location fixes and some radio/network identifiers or scan results may be unavailable. |
+| `ACCESS_COARSE_LOCATION` | Approximate location where supported/requested. | Location-dependent views. | Approximate location features may be unavailable. |
+| `READ_PHONE_STATE` | Read supported telephony/subscription and cellular state information. | Cellular Intelligence and signal views. | Some subscription, cell and signal fields may be unavailable. |
+| `READ_PHONE_NUMBERS` | Read phone-number information where the OS, carrier and subscription expose it. | Subscription-related details, if used. | Phone-number fields may remain unavailable; the permission is not required for general cellular diagnostics. |
+| `INTERNET` | Communicate with configured map, lookup, connectivity, AI or VPN-related services. | Network Audit and online enrichments. | External checks, online maps and services cannot run. Local observations may still work. |
+| `ACCESS_NETWORK_STATE` | Read current network connectivity and transport state. | Network Audit and VPN/network status. | Connection-state diagnostics may be limited. |
+| `ACCESS_WIFI_STATE` | Read Wi-Fi connection/state information exposed by Android. | Wi-Fi Analysis. | Wi-Fi state/details may be unavailable. |
+| `CHANGE_WIFI_STATE` | Request supported Wi-Fi state/scan operations where allowed by Android. | Wi-Fi scanning/operations, if exposed by the app. | App-initiated Wi-Fi operations may be unavailable; Android may independently throttle scans. |
+| `BLUETOOTH_SCAN` | Discover nearby Bluetooth Low Energy advertisements on Android 12 and later. | BLE Discovery and related proximity views. | BLE scanning is unavailable. |
+| `BLUETOOTH_CONNECT` | Access supported Bluetooth connection/device details on Android 12 and later. | Bluetooth device details and supported interactions. | Some Bluetooth details/interactions may be unavailable. |
+| `BLUETOOTH` / `BLUETOOTH_ADMIN` | Legacy Bluetooth permissions for Android 11 and earlier. | Legacy Bluetooth operations. | Bluetooth functions may be limited on older Android versions. |
+| `POST_NOTIFICATIONS` | Show app notifications on Android 13 and later. | Security/status notifications. | Alerts may remain in-app but will not appear in the notification shade. |
+| `FOREGROUND_SERVICE` and applicable service-type permissions | Run a user-visible foreground monitoring task where supported and started under current Android rules. | Continuous/background monitoring. | Background monitoring may not start or may be stopped by the OS. |
 
-### 9. Wi-Fi Analysis
-- **Purpose:** Audit connected Wi-Fi network security and nearby wireless access points.
-- **Elements:** Connected SSID/BSSID, link speed, frequency, encryption type (WPA2/WPA3 vs. Open/WEP), and nearby scan results.
-- **Data Origin:** Android `WifiManager` and connectivity manager.
-- **Permissions:** `ACCESS_FINE_LOCATION`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`.
+### Location permission and privacy
 
-### 10. BLE Discovery
-- **Purpose:** Scan and log nearby Bluetooth Low Energy devices and tracking beacons.
-- **Elements:** Discovered BLE device list, MAC/identifier, RSSI signal strength, last seen timestamp, clear history button, scan control.
-- **Data Origin:** Android `BluetoothLeScanner` persisted to Room (`nearby_devices` table).
-- **Permissions:** `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `ACCESS_FINE_LOCATION`.
+Android may require location permission for cellular identifiers and Wi-Fi/Bluetooth scan results even when the user is not asking for a map. Granting location access can expose sensitive information. Enable it only when needed, choose the least-privileged option that supports the feature, and review Android's permission indicators/settings. Location permission does not guarantee that a device will provide every radio field.
 
-### 11. Network Audit & Speed Test
-- **Purpose:** Verify internet connectivity, public IP address, TLS/DNS health, and downlink/uplink bandwidth.
-- **Elements:** Transport status, public IP diagnostic card, connection latency indicator, and **Run Speed Test** benchmark button.
-- **Data Origin:** HTTPS socket probes and speed test engine.
-- **Permissions:** `INTERNET`, `ACCESS_NETWORK_STATE`.
+### VPN consent
 
-### 12. VPN Center (WireGuard)
-- **Purpose:** Manage and connect to encrypted WireGuard VPN tunnels.
-- **Elements:** Tunnel status (`DISCONNECTED`, `CONNECTING`, `CONNECTED`), Rx/Tx byte counters, handshake timestamps, connect/disconnect buttons, and Cloudflare WARP auto-provisioning.
-- **Data Origin:** `com.wireguard.android.backend.GoBackend` and Android `VpnService`.
-- **Permissions:** `BIND_VPN_SERVICE`, `INTERNET`.
+Android requires a system confirmation before an app can create a VPN connection. Review the VPN provider/configuration and approve only when you intend to route traffic through it. Disconnect the tunnel from the app or Android settings when it is no longer needed.
 
-### 13. OpenVPN Directory (VPN Gate)
-- **Purpose:** Browse and export volunteer OpenVPN relay profiles from the VPN Gate directory.
-- **Elements:** Public OpenVPN server list, ping latency, country flags, protocol (`UDP`/`TCP`), and **Export .OVPN Profile** button.
-- **Data Origin:** Public VPN Gate API (`vpngate.net/api/iphone/`).
-- **Permissions:** `INTERNET`.
+## Evidence, interpretation and privacy
 
-### 14. Evidence Reports & Export
-- **Purpose:** Comprehensive searchable audit trail of all captured security and telemetry events.
-- **Elements:** Filterable log list by domain (`CELLULAR`, `WIFI`, `BLE`, `NETWORK`, `SECURITY`), search bar, delete buttons, **Export CSV**, and **Export PDF** report actions.
-- **Data Origin:** Room database (`evidence_logs` table).
-- **Permissions:** Storage / FileProvider access.
+- **Real-world conditions:** Data depends on the Android framework, device hardware, modem firmware, carrier, permissions and current radio/network environment.
+- **Missing is not negative:** `UNAVAILABLE`, `STALE`, `ERROR` or `UNVERIFIED` means the data could not be obtained or validated to the expected level; it does not mean the environment is safe.
+- **No guaranteed detection:** Consumer Android apps cannot independently authenticate every cellular base station or inspect all baseband, kernel, radio-firmware or hardware behavior.
+- **External services:** Some features may contact external providers for map tiles, cell registry enrichment, public-IP/connectivity checks, speed tests, AI analysis or VPN directory/provisioning. Refer to the relevant screen and Android network indicators before running those functions. External services may receive request metadata such as IP address and request timing.
+- **Local records:** The app includes local persistence for supported history/evidence features. This README does not promise that every feature is offline-only or that no information is ever sent externally; online features necessarily communicate with their configured providers.
+- **Sensitive exports:** Reports can contain identifiers, timestamps and location/network context. Share them only with trusted recipients and remove them from shared storage when no longer required.
 
-### 15. Audio & Alert Settings
-- **Purpose:** Configure synthesized sound effects, haptic vibration, voice synthesis, and category alert toggles.
-- **Elements:** Master audio switch, alert volume slider, haptic vibration toggle, voice synthesis (TTS) toggle, category alert switches, and interactive 8-effect live sound preview audition pad.
-- **Data Store:** Android DataStore (`sentinel_audio_prefs`).
-- **Permissions:** None.
+## Troubleshooting
 
-### 16. Notification Settings
-- **Purpose:** Configure 5-channel real-time notification preferences, severity thresholds, and quiet hours.
-- **Elements:** Category notification toggles, minimum severity filter dropdown, quiet hours time selector, and **Send Test Notification** diagnostic button.
-- **Data Store:** Android DataStore (`sentinel_notification_prefs`).
-- **Permissions:** `POST_NOTIFICATIONS` (Android 13+).
+| Symptom | Checks and suggested action |
+|---|---|
+| No cell ID or cellular values | Confirm that the device has telephony hardware and an active SIM/eSIM where required. Grant `READ_PHONE_STATE` and the location permission requested by Android. Turn on Location services if required by the OS. Reopen the screen or refresh. Some carriers/devices intentionally omit fields. |
+| Cellular information is stale | Move to an area with coverage, wait for the modem to report a new observation, then refresh. A handover or temporary radio outage can interrupt updates. |
+| Wi-Fi scan list is empty | Confirm Wi-Fi is enabled, grant the requested location/nearby-device permissions, and retry in the foreground. Android limits scan frequency and may return cached or no results. |
+| BLE devices are not visible | Confirm Bluetooth is enabled and `BLUETOOTH_SCAN` (and, if requested, `BLUETOOTH_CONNECT`) is granted. Nearby devices must be advertising and in range. Some devices use rotating/private addresses. |
+| GNSS position is unavailable or inaccurate | Go outdoors with a clear view of the sky, enable device Location, grant the required permission and allow time for a satellite fix. Indoor use and urban obstructions reduce accuracy. |
+| Network check fails | Check internet connectivity, captive-portal sign-in, mobile-data limits, DNS/firewall restrictions and provider availability. Retry later if the external endpoint is unavailable. |
+| Speed test is slow or inconsistent | Stop downloads/VPNs running elsewhere, compare Wi-Fi and cellular separately, and repeat at another time. Remember that test endpoints and network load affect results. |
+| VPN will not connect | Confirm Android VPN consent was granted, the device has internet access, the profile/server is valid and another VPN is not conflicting. Check system VPN settings and any displayed error. |
+| Notifications are missing | On Android 13+, grant notification permission. Check notification channels, app notification settings, Do Not Disturb and configured quiet hours. |
+| Monitoring stops in the background | Check battery optimization/background restrictions and notification permission. Start monitoring from the app's visible control; Android may limit background execution. |
+| Export cannot be saved/shared | Check available storage and the file-sharing destination. Grant any permission explicitly requested by Android and use the app's share/export flow. |
+| App crashes or displays unexpected values | Update to the latest available build, restart the app/device and capture the screen, Android version, device model and non-sensitive error details for a support report. Do not post API keys, tokens, phone numbers or raw location data publicly. |
 
-### 17. Permission Setup Wizard
-- **Purpose:** Guided walkthrough for granting necessary Android permissions and VPN consent.
-- **Elements:** Step-by-step permission cards, status indicators, grant action buttons, and navigation continue buttons.
-- **Permissions:** All required runtime permissions.
+## Compatibility and installation
+
+The project configuration declares a **minimum Android API level of 24** and a **target API level of 36**. Actual feature support depends on Android version, device hardware and the permissions available on that device. A device without cellular hardware or BLE support can still use unrelated features, but those telemetry functions will be unavailable.
+
+### Install from an official release
+
+1. Open the project's [GitHub Releases](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases).
+2. Download the APK attached to the release you intend to install.
+3. Verify any checksum published with that same release.
+4. Open the APK on your Android device and follow the system installation prompts. Android may require you to allow the source app to install unknown apps.
+5. Launch Sentinel Shield PRO and review the permission setup.
+
+Only install APKs from a release source you trust. A debug APK is intended for testing and is not equivalent to a Play Store production release. Do not assume a file exists or is current merely because a previous release or README mentioned it; check the actual release assets and checksums.
+
+## Known limitations
+
+- Cellular and radio data availability differs by phone, chipset, modem firmware, carrier and Android build.
+- Android permission and background-execution policies can throttle or deny location, Wi-Fi, Bluetooth and continuous monitoring operations.
+- External cell databases provide estimates and may be incomplete, delayed or inaccurate.
+- Nearby BLE broadcasts do not reliably identify a device owner or establish malicious intent.
+- Signal anomalies and rule-based threat findings are not proof of an IMSI catcher, rogue base station or targeted surveillance.
+- A VPN can protect traffic routed through the tunnel on an untrusted network, but it does not make a user anonymous, prevent all tracking or protect a compromised device.
+- This application does not replace mobile OS updates, secure configuration, endpoint protection, professional incident response or carrier/network-operator investigation.
+
+## Support
+
+For a reproducible issue, open a GitHub issue in the [Sentinel Shield PRO repository](https://github.com/MarkoUzelac/Sentinel-shield-pro). Include the app version, device model, Android version, affected screen and sanitized error details. Do not attach credentials, API keys, private signing material, phone numbers, precise location history or other personal data.
 
 ---
 
-## D. Cellular Intelligence — Detailed Explanation
-
-Sentinel Shield PRO extracts radio telemetry across supported cellular generations: **5G NR (New Radio)**, **LTE (4G)**, **WCDMA (3G)**, **GSM (2G)**, and **CDMA**.
-
-### Field Reference & Interpretation
-- **MCC (Mobile Country Code):** 3-digit code identifying the country of the mobile network operator (e.g., `219` for Croatia, `310` for USA). *Note: Test MCCs like `001` or `999` are flagged as critical anomalies.*
-- **MNC (Mobile Network Code):** 2 or 3-digit code identifying the specific mobile network operator within a country.
-- **Cell ID (CI / NCI):** Unique numeric identifier of the specific cellular antenna sector handling the device connection.
-- **TAC / LAC (Tracking Area Code / Location Area Code):** Identifies a group of base stations forming a tracking area. Frequent tracking area mutations on the same Cell ID indicate potential rogue base station cloning.
-- **PCI (Physical Cell ID):** Numeric identifier distinguishing LTE/5G cells on the same frequency channel.
-- **EARFCN / NRARFCN:** E-UTRA / NR Absolute Radio Frequency Channel Number representing the operating radio frequency band.
-- **RSRP (Reference Signal Received Power):** Primary LTE signal power metric measured in dBm (typically ranging from -44 dBm [excellent] to -140 dBm [dead zone]).
-- **RSRQ (Reference Signal Received Quality):** Measures signal quality incorporating interference (ranges from roughly -3 dB [excellent] to -20 dB [poor]).
-- **RSSI (Received Signal Strength Indicator):** Total received power including noise and interference.
-- **SINR (Signal-to-Interference-plus-Noise Ratio):** Ratio of useful signal power to background interference power in dB. Higher positive values indicate clean connections.
-
----
-
-## E. Tactical Map and Cell Tower Information
-
-The **Tactical Map** combines device GPS positioning with cellular tower markers and external database enrichment.
-- **Direct GPS Location:** Obtained via device GNSS hardware with real-time accuracy radius rendering.
-- **Cellular Tower Markers:** Placed on the map based on device observation and cached OpenCellID records.
-- **Important Distinction:** Tower coordinates retrieved from external databases (OpenCellID) represent estimated historical positions associated with a cell tower ID—**they do not guarantee the live, exact physical coordinates of a mobile transmitter.**
-
----
-
-## F. Sentinel Radar and Threat Center
-
-- **Radar Visualization:** 360-degree polar sweep rendering nearby cellular towers and BLE devices relative to compass heading.
-- **Threat Center:** Evaluates telemetry against heuristic rule sets. When an anomaly (such as forced 2G downgrade or rapid handover thrashing) occurs, the system logs an evidence entry, triggers M3 audio/haptic feedback, and displays contextual recommendations.
-- **Responsible Interpretation:** Heuristics are diagnostic indicators—never definitive proof of targeted attacks.
-
----
-
-## G. Wi-Fi Intelligence
-
-Audits connected networks and nearby access points (`SSID`, `BSSID`, `RSSI`, frequency, channel, encryption). Due to Android system privacy restrictions, Wi-Fi scanning frequency is throttled by the OS to prevent background tracking.
-
----
-
-## H. Bluetooth and BLE Discovery
-
-Scans for advertising BLE devices and tracking beacons (`RSSI`, MAC address, last seen). Discovering a Bluetooth advertisement indicates a nearby broadcasting device but **does not automatically identify its owner or prove malicious intent**.
-
----
-
-## I. Network Audit and Speed Test
-
-Performs HTTPS connectivity probes, public IP lookups, and TCP latency checks. The **Speed Test** engine executes multi-stream socket downloads and uploads to measure bandwidth. All external test servers are clearly disclosed in network audit screens.
-
----
-
-## J. VPN Center and WireGuard
-
-Manages secure WireGuard tunnels. 
-- **Auto-Provisioning:** Automatically generates on-device Curve25519 keypairs and connects via secure GoBackend.
-- **Security Boundary:** A VPN encrypts egress traffic traversing untrusted local networks but **does not make the user anonymous** or prevent service-level application tracking.
-
----
-
-## K. Evidence Reports and History
-
-Maintains a searchable SQLite/Room database (`evidence_logs`) capturing all telemetry findings, timestamps, confidence ratings, and verification statuses. Supports one-tap CSV and PDF report export.
-
----
-
-## L. Notifications
-
-Features a 5-channel real-time notification engine categorized by severity (`CRITICAL_SECURITY`, `NETWORK_ANOMALIES`, `CELLULAR_CHANGES`, `DEVICE_SECURITY`, `SYSTEM_STATUS`). Supports quiet hours and severity filtering.
-
----
-
-## M. Android Permissions and Privacy
-
-| Permission | Why It Is Needed | Feature Using It | What Happens If Denied |
-| :--- | :--- | :--- | :--- |
-| `ACCESS_FINE_LOCATION` | Required by Android OS to read cellular tower IDs and GPS coordinates. | Cellular Intelligence, Tactical Map, GNSS Monitor | Cellular tower ID extraction and GPS mapping become unavailable. |
-| `READ_PHONE_STATE` | Access telephony subscription info and signal strength. | Cellular Telemetry, Signal Intel | Cellular radio metrics cannot be read. |
-| `BLUETOOTH_SCAN` | Discover nearby Bluetooth Low Energy devices and beacons. | BLE Discovery | Nearby Bluetooth device discovery is disabled. |
-| `POST_NOTIFICATIONS` | Deliver real-time security alerts (Android 13+). | Notification Engine | System security alerts will not appear in the notification shade. |
-| `INTERNET` | Perform network audits, map tile loading, and VPN tunneling. | Network Audit, Map, VPN Center | Online features and map tile downloads are paused. |
-
----
-
-## N. Information Sources and External Providers
-
-1. **Android Framework Telephony APIs (`TelephonyManager`, `CellInfo`):** Primary source for live cellular telemetry.
-2. **Android Location & Sensor APIs (`LocationManager`, `SensorManager`):** GPS positioning and compass heading.
-3. **OpenCellID API & Local Cache:** Crowd-sourced cell tower coordinate enrichment.
-4. **MapLibre & EOX Sentinel-2 / OpenStreetMap:** Vector map rendering and raster map tiles.
-5. **Cloudflare WARP & VPN Gate:** Encrypted tunnel registration and public volunteer OpenVPN directory.
-
----
-
-## O. Technologies and Tools Used
-- **Kotlin & Jetpack Compose (M3):** Modern native Android UI development.
-- **Android Room & DataStore:** Secure local database and preference persistence.
-- **WireGuard GoBackend:** High-performance userspace VPN tunneling.
-- **MapLibre GL Android:** OpenGL-accelerated vector mapping.
-- **Firebase AI Logic:** Cloud AI security analysis powered by Gemini.
-
----
-
-## P. Installation and First Launch
-1. Download `SentinelShieldPRO-v1.0.0-debug.apk` from GitHub Releases.
-2. Sideload the APK on an Android device (API 24–36).
-3. Complete the **Permission Setup Wizard** on first launch.
-4. Tap **Start Monitoring** on the Dashboard.
-
----
-
-## Q. Troubleshooting
-- **Missing Cell ID:** Ensure Location Permission (`ACCESS_FINE_LOCATION`) is granted and device Location Services (GPS) are turned on. Android requires location permission to read cellular tower identifiers.
-- **Wi-Fi Scan Empty:** Android throttles background Wi-Fi scans. Ensure Wi-Fi is enabled and location permissions are active.
-- **VPN Connection Fails:** Verify internet connectivity or switch VPN protocols in the VPN Center settings.
-
----
-
-## R. Frequently Asked Questions
-- **Does Sentinel Shield PRO require root?** No. It operates entirely within standard non-root Android APIs.
-- **Does it work offline?** Yes, local cellular intelligence, radar, and local map caches function offline. Map tile streaming and AI analysis require internet access.
-- **Does it send personal data to external servers?** No personal user data is transmitted. Telemetry data remains stored locally on-device in the Room database.
-
----
-
-## S. Limitations and Responsible Use
-Sentinel Shield PRO is an advanced security-awareness tool. It cannot prevent hardware-level baseband exploits or guarantee 100% detection of sophisticated IMSI catchers without specialized federal radio interception hardware.
-
----
-
-## T. Support and Access Requests
-For bug reports, feature requests, or documentation inquiries, please open an issue in the official GitHub repository:
-- **Repository:** [https://github.com/MarkoUzelac/Sentinel-shield-pro](https://github.com/MarkoUzelac/Sentinel-shield-pro)
-
----
-
-## U. Version and Release Information
-- **Application Version:** v1.0.0 (Production Release)
-- **Supported Android Versions:** Android 7.0 (API 24) through Android 16 (API 36)
-- **License:** Open Source / MIT (Documentation & Client Suite)
+**Sentinel Shield PRO — inspect observations, understand limitations, and verify before concluding.**
