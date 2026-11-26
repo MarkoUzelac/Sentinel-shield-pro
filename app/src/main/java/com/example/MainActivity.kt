@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
+import com.example.audio.*
 import com.example.model.EvidenceStatus
 import com.example.repositories.NotificationRepository
 import com.example.ui.screens.*
@@ -51,6 +54,7 @@ enum class SentinelTab(
 enum class IntelligenceSubTab(val label: String) {
     TOWERS("TOWERS"),
     STREAM("STREAM"),
+    ANOMALIES("ANOMALIES"),
     GNSS("GNSS"),
     BLE("BLE"),
     WIFI("WI-FI"),
@@ -64,6 +68,7 @@ enum class CommandSubTab(val label: String) {
     VPN("VPN"),
     EVIDENCE("EVIDENCE"),
     ALERTS("ALERTS"),
+    AUDIO("AUDIO"),
     PERMISSIONS("PERMS")
 }
 
@@ -122,12 +127,16 @@ fun SentinelMainApp(
     val geminiAnalysisState by viewModel.geminiAnalysisState.collectAsStateWithLifecycle()
     val notificationPrefs by viewModel.notificationPrefs.collectAsStateWithLifecycle()
     val notificationHistory by viewModel.notificationHistory.collectAsStateWithLifecycle()
+    val unreadNotificationCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
     val vpnState by viewModel.vpnState.collectAsStateWithLifecycle()
 
     val evidenceLogs by viewModel.evidenceLogs.collectAsStateWithLifecycle()
     val evidenceDomain by viewModel.evidenceDomainFilter.collectAsStateWithLifecycle()
     val evidenceQuery by viewModel.evidenceSearchQuery.collectAsStateWithLifecycle()
     val persistedRecordCount by viewModel.persistedRecordCount.collectAsStateWithLifecycle()
+    val audioPrefs by viewModel.audioPrefs.collectAsStateWithLifecycle()
+    val cellAnomalyRisk by viewModel.cellAnomalyRisk.collectAsStateWithLifecycle()
+    val cellAnomalies by viewModel.cellAnomalies.collectAsStateWithLifecycle()
 
     var showStartupSplash by remember { mutableStateOf(true) }
     var currentTab by remember { mutableStateOf(SentinelTab.DASHBOARD) }
@@ -143,6 +152,14 @@ fun SentinelMainApp(
                 "THREAT_CENTER", "DEVICE_PROTECTION" -> {
                     currentTab = SentinelTab.INTELLIGENCE
                     intelSubTab = IntelligenceSubTab.THREATS
+                }
+                "CELL_ANOMALY", "ANOMALIES" -> {
+                    currentTab = SentinelTab.INTELLIGENCE
+                    intelSubTab = IntelligenceSubTab.ANOMALIES
+                }
+                "AUDIO", "AUDIO_SETTINGS" -> {
+                    currentTab = SentinelTab.SETTINGS
+                    commandSubTab = CommandSubTab.AUDIO
                 }
                 "SIGNAL" -> {
                     currentTab = SentinelTab.INTELLIGENCE
@@ -298,6 +315,37 @@ fun SentinelMainApp(
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = PhosphorPrimary, strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh Telemetry", tint = PhosphorPrimary)
+                        }
+                    }
+
+                    Box(modifier = Modifier.wrapContentSize()) {
+                        IconButton(
+                            onClick = {
+                                commandSubTab = CommandSubTab.ALERTS
+                                currentTab = SentinelTab.SETTINGS
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("appbar_notification_bell")
+                        ) {
+                            Icon(Icons.Default.Notifications, contentDescription = "Notification Center", tint = PhosphorPrimary)
+                        }
+                        if (unreadNotificationCount > 0) {
+                            Badge(
+                                containerColor = PhosphorRed,
+                                contentColor = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-4).dp, y = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString(),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = JetBrainsMonoFontFamily
+                                )
+                            }
                         }
                     }
 
@@ -487,6 +535,12 @@ fun SentinelMainApp(
                                 geminiAnalysisState = geminiAnalysisState,
                                 onAnalyzeWithGemini = { viewModel.analyzeSecurityWithGemini() }
                             )
+                            IntelligenceSubTab.ANOMALIES -> CellAnomalyScreen(
+                                currentRisk = cellAnomalyRisk,
+                                findings = cellAnomalies,
+                                totalPersistedCount = persistedRecordCount,
+                                onRunAudit = { viewModel.cellAnomalyDetector.audit(viewModel.persistedCellTelemetry.value) }
+                            )
                         }
                     }
                 }
@@ -562,12 +616,41 @@ fun SentinelMainApp(
                                 onExportCsv = { cb -> viewModel.exportEvidenceCsv(cb) },
                                 onExportPdf = { cb -> viewModel.exportEvidencePdf(cb) }
                             )
-                            CommandSubTab.ALERTS -> NotificationSettingsScreen(
-                                prefs = notificationPrefs,
-                                history = notificationHistory,
-                                onUpdatePrefs = { viewModel.updateNotificationPrefs(it) },
-                                onSendTestAlert = { viewModel.sendTestNotification() },
-                                onClearHistory = { viewModel.clearNotificationHistory() }
+                            CommandSubTab.ALERTS -> NotificationCenterScreen(
+                                notifications = notificationHistory,
+                                onMarkAsRead = { viewModel.markNotificationAsRead(it) },
+                                onMarkAllAsRead = { viewModel.markAllNotificationsAsRead() },
+                                onDeleteNotification = { viewModel.deleteNotification(it) },
+                                onClearHistory = { viewModel.clearNotificationHistory() },
+                                onNavigateToTarget = { target ->
+                                    when (target) {
+                                        "THREAT_CENTER", "DEVICE_PROTECTION" -> {
+                                            currentTab = SentinelTab.INTELLIGENCE
+                                            intelSubTab = IntelligenceSubTab.THREATS
+                                        }
+                                        "SIGNAL" -> {
+                                            currentTab = SentinelTab.INTELLIGENCE
+                                            intelSubTab = IntelligenceSubTab.SIGNAL
+                                        }
+                                        "BLE_DISCOVERY" -> {
+                                            currentTab = SentinelTab.INTELLIGENCE
+                                            intelSubTab = IntelligenceSubTab.BLE
+                                        }
+                                        "VPN_CENTER" -> {
+                                            currentTab = SentinelTab.SETTINGS
+                                            commandSubTab = CommandSubTab.VPN
+                                        }
+                                        else -> {
+                                            currentTab = SentinelTab.DASHBOARD
+                                        }
+                                    }
+                                }
+                            )
+                            CommandSubTab.AUDIO -> AudioSettingsScreen(
+                                prefs = audioPrefs,
+                                onUpdatePrefs = { viewModel.updateAudioPrefs(it) },
+                                onTestSound = { viewModel.playSound(it) },
+                                onResetDefaults = { viewModel.resetAudioPrefs() }
                             )
                             CommandSubTab.PERMISSIONS -> PermissionSetupWizard(
                                 permissionState = permissionState,

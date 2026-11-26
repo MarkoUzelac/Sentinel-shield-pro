@@ -64,6 +64,7 @@ class NotificationRepository(
     val preferences: StateFlow<NotificationPreferences> = _preferences.asStateFlow()
 
     val recentHistory: Flow<List<NotificationLogEntity>> = notificationLogDao.observeRecent(100)
+    val unreadCount: Flow<Int> = notificationLogDao.observeUnreadCount()
 
     init {
         ensureChannelsCreated()
@@ -149,7 +150,15 @@ class NotificationRepository(
                             targetScreen = event.targetScreen,
                             wasPostedToSystem = posted,
                             timestampMs = nowMs,
-                            capturedAt = event.timestamp
+                            capturedAt = event.timestamp,
+                            isRead = false,
+                            sourceModule = event.source,
+                            verificationStatus = when (event.severity) {
+                                SecuritySeverity.CRITICAL -> "Critical Security Indicator — Verification Required"
+                                SecuritySeverity.HIGH -> "Suspicious Indicator — Not Confirmed Surveillance"
+                                else -> "Informational Diagnostic Observation"
+                            },
+                            disclaimer = getDisclaimerForEvent(event)
                         )
                     )
                 } catch (_: Exception) {
@@ -189,14 +198,43 @@ class NotificationRepository(
                     targetScreen = testEvent.targetScreen,
                     wasPostedToSystem = posted,
                     timestampMs = nowMs,
-                    capturedAt = "DIAGNOSTIC"
+                    capturedAt = "DIAGNOSTIC",
+                    isRead = false,
+                    sourceModule = "Notification Diagnostics",
+                    verificationStatus = "Diagnostic Test Record",
+                    disclaimer = "This is a user-initiated diagnostic test alert verifying the notification and audio dispatch pipeline."
                 )
             )
         }
     }
 
+    suspend fun markAsRead(id: Long) {
+        notificationLogDao.markAsRead(id)
+    }
+
+    suspend fun markAllAsRead() {
+        notificationLogDao.markAllAsRead()
+    }
+
+    suspend fun deleteById(id: Long) {
+        notificationLogDao.deleteById(id)
+    }
+
     suspend fun clearHistory() {
         notificationLogDao.clearAll()
+    }
+
+    private fun getDisclaimerForEvent(event: SecurityEvent): String = when {
+        event.category.contains("CELL", ignoreCase = true) ->
+            "An unusual cellular network observation was detected. This indicator alone does not confirm the presence of an IMSI catcher, interception device or surveillance activity."
+        event.category.contains("WIFI", ignoreCase = true) || event.category.contains("NET", ignoreCase = true) ->
+            "An unusual network event was detected. The available evidence does not necessarily indicate unauthorized access or interception."
+        event.category.contains("BLE", ignoreCase = true) || event.category.contains("BLUETOOTH", ignoreCase = true) ->
+            "A Bluetooth beacon pattern matching known tracking-device characteristics was observed. This does not establish the identity of the device owner or confirm that you are being tracked."
+        event.severity == SecuritySeverity.CRITICAL ->
+            "Critical security indicator detected. Review the available evidence immediately. This alert reflects the detected condition and should not be interpreted as proof of surveillance or compromise unless independently verified."
+        else ->
+            "A security or privacy indicator was identified. Additional investigation is required to determine whether the device is affected."
     }
 
     private fun postSystemNotification(

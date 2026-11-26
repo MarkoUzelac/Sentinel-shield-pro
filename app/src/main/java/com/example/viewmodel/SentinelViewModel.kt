@@ -18,6 +18,7 @@ import com.example.data.local.EvidenceExportManager
 import com.example.data.local.EvidenceLogEntity
 import com.example.data.local.NotificationLogEntity
 import com.example.data.local.SentinelDatabase
+import com.example.audio.*
 import com.example.model.*
 import com.example.repositories.*
 import com.example.telemetry.*
@@ -84,7 +85,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     val permissionRepository = PermissionRepository(application, database.evidenceLogDao())
     val locationRepository = LocationRepository(locationCollector)
     val gnssRepository = GnssRepository(locationCollector)
-    val bluetoothRepository = BluetoothRepository(bleCollector)
+    val bluetoothRepository = BluetoothRepository(bleCollector, database.nearbyDeviceDao())
     val wifiRepository = WifiRepository(wifiCollector)
     val cellTowerRepository = sharedRepo.cellTowerRepository
     val mapRepository = MapRepository(application)
@@ -92,6 +93,29 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     val notificationRepository = NotificationRepository(application, database.notificationLogDao())
     val vpnRepository = VpnRepository(application, database.evidenceLogDao())
     val cellRepository = com.example.data.CellRepository(database.persistenceCellDao())
+    val audioPreferencesRepository = AudioPreferencesRepository(application)
+    val audioManager = SentinelAudioManager.getInstance(application, audioPreferencesRepository)
+    val cellAnomalyDetector = CellAnomalyDetector(
+        evidenceLogDao = database.evidenceLogDao(),
+        coroutineScope = viewModelScope,
+        onAnomalyTriggered = { finding ->
+            when (finding.riskLevel) {
+                CellAnomalyRiskLevel.CRITICAL_ANOMALY -> {
+                    if (finding.type == CellAnomalyType.TAC_MUTATION_SAME_CELL) {
+                        audioManager.play(SentinelSoundEffect.IMSI_WARNING)
+                    } else {
+                        audioManager.play(SentinelSoundEffect.DETECTION_CRITICAL)
+                    }
+                }
+                CellAnomalyRiskLevel.HIGH_ANOMALY -> {
+                    audioManager.play(SentinelSoundEffect.CELLULAR_ANOMALY)
+                }
+                else -> {
+                    audioManager.play(SentinelSoundEffect.DETECTION_LOW)
+                }
+            }
+        }
+    )
     private val geminiApiService = GeminiApiService()
 
     private val _geminiAnalysisState = MutableStateFlow<GeminiAnalysisState>(GeminiAnalysisState.Idle)
@@ -112,6 +136,8 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     val notificationPrefs: StateFlow<NotificationPreferences> = notificationRepository.preferences
     val notificationHistory: StateFlow<List<NotificationLogEntity>> =
         notificationRepository.recentHistory.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val unreadNotificationCount: StateFlow<Int> =
+        notificationRepository.unreadCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val vpnState: StateFlow<VpnTunnelState> = vpnRepository.vpnState
     val verifiedTowers: StateFlow<List<CachedCellTowerEntity>> =
         cellTowerRepository.verifiedTowers.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -122,6 +148,10 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     val persistedCellTelemetry: StateFlow<List<com.example.persistence.CellEntity>> =
         cellRepository.latestTelemetry
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val audioPrefs: StateFlow<AudioPreferences> = audioPreferencesRepository.preferences
+    val cellAnomalyRisk: StateFlow<CellAnomalyRiskLevel> = cellAnomalyDetector.currentRiskLevel
+    val cellAnomalies: StateFlow<List<CellAnomalyFinding>> = cellAnomalyDetector.recentFindings
 
     val selectedCellEntity: StateFlow<CellEntity?> = combine(
         sharedRepo.cellEntities,
@@ -174,8 +204,17 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     init {
         observeReactiveCollectors()
         syncIdleWorkerOnStartup()
+        observeAnomalyAudits()
         runInitializationAudit()
         startAutoRefresh()
+    }
+
+    private fun observeAnomalyAudits() {
+        viewModelScope.launch {
+            cellRepository.latestTelemetry.collectLatest { cells ->
+                cellAnomalyDetector.audit(cells)
+            }
+        }
     }
 
     private fun syncIdleWorkerOnStartup() {
@@ -405,6 +444,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     fun refreshAllTelemetry() {
         viewModelScope.launch {
             _systemState.update { it.copy(isRefreshing = true) }
+            audioManager.play(SentinelSoundEffect.SCAN_START)
             permissionRepository.refresh()
             vpnRepository.refreshSystemPermissionAndDns()
 
@@ -447,8 +487,14 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                     lastTelemetryUpdate = nowTimestamp
                 )
             }
+            audioManager.play(SentinelSoundEffect.SCAN_COMPLETE)
         }
     }
+
+    fun playSound(effect: SentinelSoundEffect) = audioManager.play(effect)
+    fun updateAudioPrefs(prefs: AudioPreferences) = audioPreferencesRepository.updatePreferences(prefs)
+    fun resetAudioPrefs() = audioPreferencesRepository.resetToDefaults()
+    fun runCellAnomalyAudit() = cellAnomalyDetector.audit(persistedCellTelemetry.value)
 
     fun startLocationAndGnss() = locationRepository.startTracking()
     fun stopLocationAndGnss() = locationRepository.stopTracking()
@@ -477,6 +523,15 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
 
     fun updateNotificationPrefs(updated: NotificationPreferences) = notificationRepository.updatePreferences(updated)
     fun sendTestNotification() = notificationRepository.sendTestAlert()
+    fun markNotificationAsRead(id: Long) {
+        viewModelScope.launch { notificationRepository.markAsRead(id) }
+    }
+    fun markAllNotificationsAsRead() {
+        viewModelScope.launch { notificationRepository.markAllAsRead() }
+    }
+    fun deleteNotification(id: Long) {
+        viewModelScope.launch { notificationRepository.deleteById(id) }
+    }
     fun clearNotificationHistory() {
         viewModelScope.launch { notificationRepository.clearHistory() }
     }
@@ -694,6 +749,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         compassCollector.stop()
         locationCollector.stopListening()
         bleCollector.stopScan()
+        audioManager.release()
     }
 
     private fun formatUtcTimestamp(millis: Long): String {

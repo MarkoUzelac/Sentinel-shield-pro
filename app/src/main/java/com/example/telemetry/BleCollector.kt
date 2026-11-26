@@ -11,12 +11,18 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.example.data.local.NearbyDeviceEntity
+import com.example.data.local.SentinelDatabase
 import com.example.model.BleDeviceItem
 import com.example.model.BleEvidence
 import com.example.model.EvidenceStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -28,8 +34,13 @@ import java.util.concurrent.ConcurrentHashMap
  * - Uses reactive StateFlow so ScanCallback discoveries immediately reach UI/repositories.
  * - Parses ScanRecord service UUIDs, manufacturer IDs, and locally-administered randomized MAC flags.
  * - Never fabricates RSSI (-60 removed); bonded-only devices without active RF observation retain rssi = null.
+ * - Persists observed BLE devices with timestamps & signal strength to the Room 'nearby_devices' entity.
  */
 class BleCollector(private val context: Context) {
+
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val database by lazy { SentinelDatabase.getInstance(context) }
+    private val lastPersistMap = ConcurrentHashMap<String, Long>()
 
     private val discoveredDevices = ConcurrentHashMap<String, BleDeviceItem>()
     @Volatile
@@ -114,6 +125,32 @@ class BleCollector(private val context: Context) {
             deviceCategory = category,
             signalHistory = history
         )
+
+        // Persist to Room nearby_devices entity (debounced to 3 seconds per address to protect battery & flash)
+        val lastPersist = lastPersistMap[address] ?: 0L
+        if (nowMs - lastPersist >= 3_000L) {
+            lastPersistMap[address] = nowMs
+            val capturedAtUtc = formatUtcTimestamp(nowMs)
+            ioScope.launch {
+                try {
+                    database.nearbyDeviceDao().insertDevice(
+                        NearbyDeviceEntity(
+                            address = address,
+                            name = resolvedName,
+                            rssi = result.rssi,
+                            timestampMs = nowMs,
+                            capturedAt = capturedAtUtc,
+                            deviceType = getDeviceTypeLabel(device.type),
+                            bondState = getBondStateLabel(device.bondState),
+                            category = category,
+                            isRandomized = isRandomized,
+                            serviceUuids = if (serviceUuids.isNotEmpty()) serviceUuids.joinToString(",") else null
+                        )
+                    )
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     fun collect(): BleEvidence {

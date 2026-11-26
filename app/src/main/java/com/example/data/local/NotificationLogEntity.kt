@@ -8,7 +8,8 @@ import androidx.room.PrimaryKey
     tableName = "notification_logs",
     indices = [
         Index(value = ["timestampMs"]),
-        Index(value = ["category"])
+        Index(value = ["category"]),
+        Index(value = ["isRead"])
     ]
 )
 data class NotificationLogEntity(
@@ -22,5 +23,9 @@ data class NotificationLogEntity(
     val targetScreen: String,
     val wasPostedToSystem: Boolean,
     val timestampMs: Long = System.currentTimeMillis(),
-    val capturedAt: String
+    val capturedAt: String,
+    val isRead: Boolean = false,
+    val sourceModule: String = "Sentinel Telemetry",
+    val verificationStatus: String = "Suspicious Indicator — Not Confirmed Surveillance",
+    val disclaimer: String = "An unusual event was detected. This indicator alone does not confirm active surveillance."
 )

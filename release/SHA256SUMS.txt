@@ -1,1 +1,1 @@
-15b2d104862c608d9b69077a83cf443253a886e507a1c53568865962d1ff74d6  app/build/outputs/apk/debug/app-debug.apk
+3a04bcae9c3670b6c1f4e705bb932208669287b15b31e68f83c54f90bc0a7d88  releases/SentinelShieldPRO-v1.0.0-debug.apk

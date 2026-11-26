@@ -15,9 +15,10 @@ import androidx.room.RoomDatabase
         com.example.persistence.CellEntity::class,
         EvidenceLogEntity::class,
         CachedCellTowerEntity::class,
-        NotificationLogEntity::class
+        NotificationLogEntity::class,
+        NearbyDeviceEntity::class
     ],
-    version = 3,
+    version = 5,
     exportSchema = false
 )
 abstract class SentinelDatabase : RoomDatabase() {
@@ -27,6 +28,7 @@ abstract class SentinelDatabase : RoomDatabase() {
     abstract fun evidenceLogDao(): EvidenceLogDao
     abstract fun cachedCellTowerDao(): CachedCellTowerDao
     abstract fun notificationLogDao(): NotificationLogDao
+    abstract fun nearbyDeviceDao(): NearbyDeviceDao
 
     companion object {
         @Volatile
