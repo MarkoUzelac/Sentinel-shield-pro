@@ -36,8 +36,6 @@ jobs:
 
       - name: Set up Android SDK command line tools
         uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: 'latest'
 
       - name: Install Android SDK packages
         shell: bash
