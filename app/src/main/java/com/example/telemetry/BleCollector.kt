@@ -264,8 +264,28 @@ class BleCollector(private val context: Context) {
             isCurrentlyScanning = true
         } catch (_: SecurityException) {
             isCurrentlyScanning = false
-        } catch (_: Exception) {
+            _bleEvidence.value = _bleEvidence.value.copy(
+                status = EvidenceStatus.UNAVAILABLE,
+                isScanning = false,
+                provenance = "ble_permission_revoked",
+                capturedAt = formatUtcTimestamp(System.currentTimeMillis())
+            )
+        } catch (_: IllegalStateException) {
             isCurrentlyScanning = false
+            _bleEvidence.value = _bleEvidence.value.copy(
+                status = EvidenceStatus.ERROR,
+                isScanning = false,
+                provenance = "ble_scanner_illegal_state",
+                capturedAt = formatUtcTimestamp(System.currentTimeMillis())
+            )
+        } catch (failure: Exception) {
+            isCurrentlyScanning = false
+            _bleEvidence.value = _bleEvidence.value.copy(
+                status = EvidenceStatus.ERROR,
+                isScanning = false,
+                provenance = "ble_scanner_error_" + failure.javaClass.simpleName,
+                capturedAt = formatUtcTimestamp(System.currentTimeMillis())
+            )
         }
     }
 
