@@ -37,8 +37,16 @@ jobs:
       - name: Set up Android SDK command line tools
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools,platforms;android-36,build-tools;36.0.0'
           cmdline-tools-version: 'latest'
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses
+          sdkmanager --install "platform-tools"
+          sdkmanager --install "platforms;android-36"
+          sdkmanager --install "build-tools;36.0.0"
 
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@v4
