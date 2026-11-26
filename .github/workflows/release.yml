@@ -54,6 +54,15 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --licenses </dev/null
+          sdkmanager --install "platform-tools"
+          sdkmanager --install "platforms;android-36.1"
+          sdkmanager --install "build-tools;36.0.0"
+
       - name: Determine release version
         id: version
         shell: bash

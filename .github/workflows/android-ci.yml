@@ -49,7 +49,7 @@ jobs:
           set -euo pipefail
           sdkmanager --licenses </dev/null
           sdkmanager --install "platform-tools"
-          sdkmanager --install "platforms;android-36"
+          sdkmanager --install "platforms;android-36.1"
           sdkmanager --install "build-tools;36.0.0"
 
       - name: Build debug APK
