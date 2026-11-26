@@ -5,25 +5,25 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val TacticalColorScheme = darkColorScheme(
-    primary = NeonCyan,
-    onPrimary = TacticalDarkBackground,
-    primaryContainer = TacticalDarkSurfaceVariant,
-    onPrimaryContainer = NeonCyanGlow,
-    secondary = NeonGreen,
-    onSecondary = TacticalDarkBackground,
-    secondaryContainer = TacticalDarkSurfaceVariant,
-    onSecondaryContainer = NeonGreenGlow,
-    tertiary = StatusStale,
-    onTertiary = TacticalDarkBackground,
-    background = TacticalDarkBackground,
-    onBackground = TextPrimary,
-    surface = TacticalDarkSurface,
-    onSurface = TextPrimary,
-    surfaceVariant = TacticalDarkCard,
-    onSurfaceVariant = TextSecondary,
-    outline = TacticalDarkCardBorder,
-    error = StatusCritical,
+private val PhosphorMatrixColorScheme = darkColorScheme(
+    primary = PhosphorPrimary,
+    onPrimary = PhosphorBgPrimary,
+    primaryContainer = PhosphorSurfaceElevated,
+    onPrimaryContainer = PhosphorPrimary,
+    secondary = PhosphorSecondaryGreen,
+    onSecondary = PhosphorBgPrimary,
+    secondaryContainer = PhosphorSurfaceElevated,
+    onSecondaryContainer = PhosphorSecondaryGreen,
+    tertiary = PhosphorCyan,
+    onTertiary = PhosphorBgPrimary,
+    background = PhosphorBgPrimary,
+    onBackground = PhosphorTextPrimary,
+    surface = PhosphorBgSecondary,
+    onSurface = PhosphorTextPrimary,
+    surfaceVariant = PhosphorSurface,
+    onSurfaceVariant = PhosphorTextSecondary,
+    outline = PhosphorBorder,
+    error = PhosphorRed,
     onError = Color.White
 )
 
@@ -32,7 +32,7 @@ fun MyApplicationTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = TacticalColorScheme,
+        colorScheme = PhosphorMatrixColorScheme,
         typography = Typography,
         content = content
     )

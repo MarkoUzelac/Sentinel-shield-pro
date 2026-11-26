@@ -1,22 +1,33 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.model.EvidenceStatus
 import com.example.model.SentinelSystemState
 import com.example.model.ThreatClassification
+import com.example.telemetry.GeospatialEngine
 import com.example.telemetry.evaluateSignalQuality
 import com.example.telemetry.getBandDescription
 import com.example.ui.components.*
@@ -26,22 +37,46 @@ import com.example.ui.theme.*
 fun DashboardScreen(
     state: SentinelSystemState,
     onRefresh: () -> Unit,
+    onStartService: () -> Unit,
+    onStopService: () -> Unit,
     onNavigateToTowers: () -> Unit,
     onNavigateToRadar: () -> Unit,
+    onNavigateToMap: () -> Unit,
     onNavigateToNetwork: () -> Unit,
     onNavigateToSecurity: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val scrollState = rememberScrollState()
+    var selectedSimIndex by remember { mutableIntStateOf(0) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        onRefresh()
+        val hasLocation =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasPhone =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        if (hasLocation && hasPhone) {
+            onStartService()
+        }
+    }
+
+    val servingCell = state.cellular.servingCell
+    val servingEntity = state.cellEntities.firstOrNull { it.registered } ?: state.cellEntities.firstOrNull()
+    val subscriptions = state.cellular.subscriptions
+    val activeSim = subscriptions.getOrNull(selectedSimIndex.coerceIn(0, (subscriptions.size - 1).coerceAtLeast(0)))
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Top Header
+        // Command Center Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -49,15 +84,15 @@ fun DashboardScreen(
         ) {
             Column {
                 Text(
-                    text = "SENTINEL SHIELD PRO",
+                    text = "PHOSPHOR COMMAND",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = TextPrimary,
+                    color = PhosphorTextPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "EVIDENCE-FIRST NATIVE INTELLIGENCE",
+                    text = "REAL-TIME CELLULAR & GEOSPATIAL TELEMETRY",
                     style = MaterialTheme.typography.labelSmall,
-                    color = NeonCyan
+                    color = PhosphorPrimary
                 )
             }
 
@@ -65,8 +100,8 @@ fun DashboardScreen(
                 onClick = onRefresh,
                 enabled = !state.isRefreshing,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = TacticalDarkSurfaceVariant,
-                    contentColor = NeonCyan
+                    containerColor = PhosphorSurfaceElevated,
+                    contentColor = PhosphorPrimary
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 modifier = Modifier.testTag("dashboard_refresh_button")
@@ -78,28 +113,139 @@ fun DashboardScreen(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (state.isRefreshing) "UPDATING…" else "SCAN",
+                    text = if (state.isRefreshing) "UPDATING" else "SCAN",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
         }
 
-        // System Telemetry Matrix (6 key domains)
+        // Foreground CellTelemetryService Live Control Card
         TacticalCard(
-            title = "Telemetry Integrity Matrix",
+            title = "CellTelemetryService Monitor",
+            icon = Icons.Default.CellTower,
+            status = if (state.serviceState.isForegroundRunning) EvidenceStatus.ACTIVE else state.cellular.status,
+            action = {
+                Button(
+                    onClick = {
+                        if (state.serviceState.isForegroundRunning) {
+                            onStopService()
+                        } else {
+                            val needed = mutableListOf<String>()
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                                needed += Manifest.permission.ACCESS_FINE_LOCATION
+                            }
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+                                needed += Manifest.permission.READ_PHONE_STATE
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                needed += Manifest.permission.POST_NOTIFICATIONS
+                            }
+                            if (needed.isNotEmpty()) {
+                                permissionLauncher.launch(needed.toTypedArray())
+                            } else {
+                                onStartService()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (state.serviceState.isForegroundRunning) StatusCritical.copy(alpha = 0.2f) else PhosphorPrimary.copy(alpha = 0.2f),
+                        contentColor = if (state.serviceState.isForegroundRunning) StatusCritical else PhosphorPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.testTag("dashboard_service_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = if (state.serviceState.isForegroundRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (state.serviceState.isForegroundRunning) "STOP" else "START LIVE",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = activeSim?.carrierName ?: "Operator Unidentified",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = PhosphorTextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = buildString {
+                            append(servingCell?.technology ?: "NO RADIO")
+                            append(" · ")
+                            append(if (state.serviceState.isForegroundRunning) "FGS TELEPHONY CALLBACK ACTIVE" else "ON-DEMAND SNAPSHOT MODE")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.serviceState.isForegroundRunning) PhosphorPrimary else PhosphorTextSecondary
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.End) {
+                    SignalStrengthBar(
+                        signalDbm = servingCell?.signalDbm,
+                        signalLevel = servingCell?.signalLevel
+                    )
+                    Text(
+                        text = evaluateSignalQuality(servingCell?.technology ?: "UNKNOWN", servingCell?.signalDbm),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PhosphorSecondaryGreen
+                    )
+                }
+            }
+
+            if (subscriptions.size > 1) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    subscriptions.forEachIndexed { idx, sub ->
+                        FilterChip(
+                            selected = selectedSimIndex == idx,
+                            onClick = { selectedSimIndex = idx },
+                            label = {
+                                Text(
+                                    text = "SIM ${sub.simSlotIndex + 1}: ${sub.carrierName ?: "Sub"}",
+                                    fontSize = 10.sp
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            TelemetryRow("Power Profile", state.serviceState.batteryMode, accentColor = PhosphorCyan)
+            TelemetryRow("Service Callbacks", state.serviceState.callbackCount.toString())
+            TelemetryRow("WorkManager Backup", if (state.serviceState.workManagerScheduled) "SCHEDULED (15m)" else "IDLE")
+        }
+
+        // System Integrity Matrix
+        TacticalCard(
+            title = "Subsystem Integrity Matrix",
             icon = Icons.Default.Security
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DomainStatusPill("Cellular", state.cellular.status, Modifier.weight(1f))
                     DomainStatusPill("GNSS/GPS", state.gps.status, Modifier.weight(1f))
-                    DomainStatusPill("Wi-Fi", state.wifi.status, Modifier.weight(1f))
+                    DomainStatusPill("Compass", state.compass.status, Modifier.weight(1f))
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DomainStatusPill("Wi-Fi", state.wifi.status, Modifier.weight(1f))
                     DomainStatusPill("BLE", state.ble.status, Modifier.weight(1f))
                     DomainStatusPill("Network", state.network.status, Modifier.weight(1f))
-                    DomainStatusPill("VPN", state.vpn.status, Modifier.weight(1f))
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
@@ -111,11 +257,10 @@ fun DashboardScreen(
             )
         }
 
-        // Primary Serving Cell Card
-        val servingCell = state.cellular.servingCell
+        // Full Live Radio Telemetry Grid (MCC, MNC, CI, eNodeB, NCI, TAC, PCI, EARFCN, RSRP, RSRQ, RSSI, SINR)
         TacticalCard(
-            title = "Serving Cell Telemetry",
-            icon = Icons.Default.CellTower,
+            title = "Live Radio Telemetry Matrix",
+            icon = Icons.Default.Sensors,
             status = state.cellular.status,
             action = {
                 TextButton(
@@ -123,71 +268,60 @@ fun DashboardScreen(
                     contentPadding = PaddingValues(4.dp),
                     modifier = Modifier.testTag("dashboard_inspect_towers_button")
                 ) {
-                    Text("INSPECT", color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("ALL CELLS (${state.cellEntities.size})", color = PhosphorCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
         ) {
-            if (servingCell != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "${servingCell.technology} ${servingCell.mcc ?: "---"}-${servingCell.mnc ?: "--"}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = NeonGreen,
-                            fontWeight = FontWeight.Bold
-                        )
-                        val subName = state.cellular.subscriptions.firstOrNull()?.carrierName
-                        Text(
-                            text = subName ?: "Operator Unidentified",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    }
+            if (servingCell == null) {
+                Text(
+                    text = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
+                        "Cellular radio access requires ACCESS_FINE_LOCATION and READ_PHONE_STATE permissions."
+                    } else {
+                        "No registered serving cell currently reported by device modem."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PhosphorTextSecondary
+                )
+            } else {
+                val eNodeB = servingEntity?.eNodeBId ?: GeospatialEngine.computeLteEnodeBId(servingCell.technology, servingCell.cellId)
+                val nrCellId = if (servingCell.technology == "NR") servingCell.cellId else null
+                val lteCellId = if (servingCell.technology != "NR") servingCell.cellId else null
+                val freshnessLabel = state.cellular.freshnessMs?.let { "${it / 1000}s ago" } ?: "UNVERIFIED"
+                val confidence = servingEntity?.confidenceLabel ?: state.cellular.status.name
 
-                    Column(horizontalAlignment = Alignment.End) {
-                        SignalStrengthBar(
-                            signalDbm = servingCell.signalDbm,
-                            signalLevel = servingCell.signalLevel
-                        )
-                        Text(
-                            text = servingCell.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextTerminalGreen
-                        )
+                val metrics = listOf(
+                    LiveMetricSpec("MCC", servingCell.mcc ?: "N/A", "code", "Mobile Country Code", freshnessLabel, confidence),
+                    LiveMetricSpec("MNC", servingCell.mnc ?: "N/A", "code", "Mobile Network Code", freshnessLabel, confidence),
+                    LiveMetricSpec("CELL ID", lteCellId?.toString() ?: "N/A", "id", "E-UTRAN / Cell Identity", freshnessLabel, confidence),
+                    LiveMetricSpec("eNodeB ID", eNodeB?.toString() ?: "N/A", "id", "LTE Base Station (CI >> 8)", freshnessLabel, confidence),
+                    LiveMetricSpec("NR CELL ID", nrCellId?.toString() ?: "N/A", "id", "5G NR Cell Identity (NCI)", freshnessLabel, confidence),
+                    LiveMetricSpec("TAC / LAC", servingCell.areaCode?.toString() ?: "N/A", "area", "Tracking / Location Area Code", freshnessLabel, confidence),
+                    LiveMetricSpec("PCI", servingCell.pci?.toString() ?: "N/A", "id", "Physical Cell Identifier", freshnessLabel, confidence),
+                    LiveMetricSpec("EARFCN / NR", servingCell.channelNumber?.toString() ?: "N/A", "ch", getBandDescription(servingCell.technology, servingCell.channelNumber), freshnessLabel, confidence),
+                    LiveMetricSpec("RSRP", servingCell.rsrp?.let { "$it" } ?: "N/A", "dBm", "Reference Signal Received Power", freshnessLabel, confidence),
+                    LiveMetricSpec("RSRQ", servingCell.rsrq?.let { "$it" } ?: "N/A", "dB", "Reference Signal Quality", freshnessLabel, confidence),
+                    LiveMetricSpec("RSSI", (servingCell.rssi ?: servingCell.signalDbm)?.let { "$it" } ?: "N/A", "dBm", "Received Signal Strength", freshnessLabel, confidence),
+                    LiveMetricSpec("SINR", servingCell.sinr?.let { "$it" } ?: "N/A", "dB", "Signal-to-Interference-Noise", freshnessLabel, confidence)
+                )
+
+                metrics.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pair.forEach { metric ->
+                            LiveTelemetryMetricCard(metric, Modifier.weight(1f))
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = TacticalDarkCardBorder)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                TelemetryRow("Cell ID (CI/NCI)", servingCell.cellId?.toString() ?: "UNAVAILABLE")
-                TelemetryRow("Tracking / Location Area", servingCell.areaCode?.toString() ?: "UNAVAILABLE")
-                TelemetryRow("Physical Cell ID (PCI)", servingCell.pci?.toString() ?: "UNAVAILABLE")
-                servingCell.channelNumber?.let {
-                    TelemetryRow("Frequency Band", getBandDescription(servingCell.technology, it))
-                }
-                TelemetryRow("Signal Quality", evaluateSignalQuality(servingCell.technology, servingCell.signalDbm))
 
                 EvidenceProvenanceFooter(
                     source = state.cellular.source,
                     capturedAt = state.cellular.capturedAt,
                     provenance = state.cellular.provenance,
                     freshnessMs = state.cellular.freshnessMs
-                )
-            } else {
-                Text(
-                    text = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                        "Cellular radio access requires ACCESS_FINE_LOCATION and READ_PHONE_STATE permissions."
-                    } else {
-                        "No serving cell currently reported by device modem."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
                 )
             }
         }
@@ -197,7 +331,7 @@ fun DashboardScreen(
         val verifiedCount = state.threats.count { it.classification == ThreatClassification.VERIFIED }
 
         TacticalCard(
-            title = "Threat Anomaly Monitor",
+            title = "Security & Anomaly Assessment",
             icon = Icons.Default.Shield,
             action = {
                 TextButton(
@@ -205,7 +339,7 @@ fun DashboardScreen(
                     contentPadding = PaddingValues(4.dp),
                     modifier = Modifier.testTag("dashboard_security_center_button")
                 ) {
-                    Text("CENTER", color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("DETAILS", color = PhosphorCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
         ) {
@@ -216,85 +350,115 @@ fun DashboardScreen(
             ) {
                 Column {
                     Text(
-                        text = if (anomalyCount > 0) "$anomalyCount ANOMALIES FLAGGED" else "NO ANOMALIES DETECTED",
+                        text = if (anomalyCount > 0) "$anomalyCount UNUSUAL / FLAGGED" else "NORMAL OBSERVATIONS",
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (anomalyCount > 0) StatusCritical else NeonGreen,
+                        color = if (anomalyCount > 0) PhosphorAmber else PhosphorSecondaryGreen,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "$verifiedCount verified indicators · ${state.threats.size} evaluations",
+                        text = "$verifiedCount verified · ${state.threats.size} evidence checks",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = PhosphorTextSecondary
                     )
                 }
-
-                StatusBadge(
-                    status = if (anomalyCount > 0) EvidenceStatus.ERROR else EvidenceStatus.ACTIVE
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            state.threats.take(2).forEach { finding ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = if (finding.classification == ThreatClassification.POTENTIAL_ANOMALY) Icons.Default.Warning else Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = if (finding.classification == ThreatClassification.POTENTIAL_ANOMALY) StatusCritical else NeonGreen,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Column {
-                        Text(
-                            text = finding.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = finding.summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted,
-                            maxLines = 1
-                        )
-                    }
-                }
+                StatusBadge(status = if (anomalyCount > 0) EvidenceStatus.STALE else EvidenceStatus.ACTIVE)
             }
         }
 
-        // Quick Tactical Actions
+        // Quick Navigation Row
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedButton(
                 onClick = onNavigateToRadar,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("dashboard_action_radar"),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonCyan)
+                modifier = Modifier.weight(1f).testTag("dashboard_action_radar"),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorPrimary)
             ) {
                 Icon(Icons.Default.Radar, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("RADAR", fontSize = 12.sp)
+                Text("SCANNER", fontSize = 11.sp)
             }
-
+            OutlinedButton(
+                onClick = onNavigateToMap,
+                modifier = Modifier.weight(1f).testTag("dashboard_action_map"),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorCyan)
+            ) {
+                Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("LIVE MAP", fontSize = 11.sp)
+            }
             OutlinedButton(
                 onClick = onNavigateToNetwork,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("dashboard_action_network"),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonGreen)
+                modifier = Modifier.weight(1f).testTag("dashboard_action_network"),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorSecondaryGreen)
             ) {
                 Icon(Icons.Default.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("SPEED", fontSize = 12.sp)
+                Text("SPEED", fontSize = 11.sp)
             }
         }
+    }
+}
+
+private data class LiveMetricSpec(
+    val label: String,
+    val value: String,
+    val unit: String,
+    val explanation: String,
+    val freshness: String,
+    val sourceConfidence: String
+)
+
+@Composable
+private fun LiveTelemetryMetricCard(
+    spec: LiveMetricSpec,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(PhosphorBgSecondary)
+            .border(0.5.dp, PhosphorBorder, RoundedCornerShape(6.dp))
+            .padding(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = spec.label, style = MaterialTheme.typography.labelSmall, color = PhosphorCyan)
+            Text(text = spec.freshness, fontSize = 8.sp, fontFamily = JetBrainsMonoFontFamily, color = TextMuted)
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = spec.value,
+                fontSize = 15.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                color = if (spec.value == "N/A") TextMuted else PhosphorPrimary
+            )
+            Text(
+                text = spec.unit,
+                fontSize = 9.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                color = PhosphorTextSecondary
+            )
+        }
+        Text(
+            text = spec.explanation,
+            fontSize = 9.sp,
+            color = PhosphorTextSecondary,
+            maxLines = 1
+        )
+        Text(
+            text = spec.sourceConfidence,
+            fontSize = 8.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            color = TextMuted,
+            maxLines = 1
+        )
     }
 }
 
@@ -304,15 +468,12 @@ private fun DomainStatusPill(
     status: EvidenceStatus,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .padding(2.dp)
-    ) {
+    Column(modifier = modifier.padding(2.dp)) {
         Text(
             text = label.uppercase(),
             fontSize = 9.sp,
-            fontFamily = FontFamily.Monospace,
-            color = TextSecondary
+            fontFamily = JetBrainsMonoFontFamily,
+            color = PhosphorTextSecondary
         )
         Spacer(modifier = Modifier.height(2.dp))
         StatusBadge(status = status)

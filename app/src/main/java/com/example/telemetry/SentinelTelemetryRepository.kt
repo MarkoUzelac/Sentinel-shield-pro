@@ -1,0 +1,374 @@
+package com.example.telemetry
+
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.SystemClock
+import com.example.data.local.CellEntity as RoomCellEntity
+import com.example.data.local.CellHistoryRepository
+import com.example.data.local.SentinelDatabase
+import com.example.model.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Shared thread-safe reactive repository bridging CellTelemetryService,
+ * CellTelemetryWorker, CompassSensorCollector, SentinelViewModel, Radar, and Map.
+ *
+ * Guarantees single source of truth for unified CellEntity state, signal history,
+ * coordinate resolution caching, and live Radar <-> Map selection synchronization.
+ */
+class SentinelTelemetryRepository private constructor(private val appContext: Context) {
+
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val resolver = CellTowerResolver()
+    private val cellHistoryRepository: CellHistoryRepository by lazy {
+        CellHistoryRepository(SentinelDatabase.getInstance(appContext).cellDao())
+    }
+
+    // Cache of verified OpenCellID coordinates + negative-lookup cooldowns (never fabricate coordinates)
+    private val coordinateCache = ConcurrentHashMap<String, CellCoordinates>()
+    private val lookupTimestamps = ConcurrentHashMap<String, Long>()
+    private val lookupCooldownMs = 5 * 60_000L
+    @Volatile
+    private var lastPersistElapsedMs = 0L
+    private val persistDebounceMs = 3_000L
+
+    private val _cellularSnapshot = MutableStateFlow(
+        CellularSnapshot(
+            capturedAt = formatUtcTimestamp(System.currentTimeMillis()),
+            status = EvidenceStatus.UNAVAILABLE,
+            provenance = "initializing",
+            freshnessMs = null
+        )
+    )
+    val cellularSnapshot: StateFlow<CellularSnapshot> = _cellularSnapshot.asStateFlow()
+
+    private val _cellEntities = MutableStateFlow<List<CellEntity>>(emptyList())
+    val cellEntities: StateFlow<List<CellEntity>> = _cellEntities.asStateFlow()
+
+    private val _selectedCellId = MutableStateFlow<String?>(null)
+    val selectedCellId: StateFlow<String?> = _selectedCellId.asStateFlow()
+
+    private val _compassEvidence = MutableStateFlow(CompassEvidence())
+    val compassEvidence: StateFlow<CompassEvidence> = _compassEvidence.asStateFlow()
+
+    private val _serviceState = MutableStateFlow(TelemetryServiceState())
+    val serviceState: StateFlow<TelemetryServiceState> = _serviceState.asStateFlow()
+
+    private val _cellularRadioState = MutableStateFlow(CellularRadioState())
+    val cellularRadioState: StateFlow<CellularRadioState> = _cellularRadioState.asStateFlow()
+
+    val persistedRecordCount: Flow<Int>
+        get() = cellHistoryRepository.totalRecordedCount
+
+    fun observeRecentPersistedCells(limit: Int = 200): Flow<List<RoomCellEntity>> =
+        cellHistoryRepository.observeRecentTelemetry(limit)
+
+    suspend fun clearPersistedHistory() {
+        cellHistoryRepository.clearHistory()
+    }
+
+    /**
+     * Ingests a freshly captured CellularSnapshot from TelephonyCallback,
+     * CellTelemetryService, CellTelemetryWorker, or manual ViewModel scan.
+     */
+    @Synchronized
+    fun ingestCellSnapshot(
+        snapshot: CellularSnapshot,
+        fromServiceCallback: Boolean = false
+    ) {
+        val enrichedCells = snapshot.cells.mapIndexed { index, cell ->
+            val id = GeospatialEngine.buildCellEntityId(cell, index)
+            val cached = coordinateCache[id]
+            if (cell.coordinates == null && cached != null) {
+                cell.copy(coordinates = cached)
+            } else {
+                cell
+            }
+        }
+        val finalSnapshot = snapshot.copy(cells = enrichedCells)
+        val mergedEntities = GeospatialEngine.mergeCellEntities(
+            previous = _cellEntities.value,
+            snapshot = finalSnapshot,
+            coordinateCache = coordinateCache,
+            nowElapsedRealtimeMs = SystemClock.elapsedRealtime()
+        )
+
+        _cellularSnapshot.value = finalSnapshot
+        _cellEntities.value = mergedEntities
+
+        // Keep selectedCellId valid or clear only if explicitly absent? Preserve user selection unless deselected,
+        // or if nothing selected yet, don't force-select silently.
+
+        if (fromServiceCallback) {
+            val activeTechs = mergedEntities.map { it.technology }.distinct()
+            _serviceState.update { state ->
+                state.copy(
+                    lastCallbackAt = finalSnapshot.capturedAt,
+                    callbackCount = state.callbackCount + 1L,
+                    activeTechnologies = activeTechs
+                )
+            }
+        }
+
+        // Persist captured cellular telemetry to Room database on Dispatchers.IO (debounced for battery/flash efficiency)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (mergedEntities.isNotEmpty() && (fromServiceCallback || nowElapsed - lastPersistElapsedMs >= persistDebounceMs)) {
+            lastPersistElapsedMs = nowElapsed
+            val wallTimeMs = System.currentTimeMillis()
+            repoScope.launch {
+                try {
+                    cellHistoryRepository.recordSnapshot(mergedEntities, timestampMs = wallTimeMs)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        // Kick off throttled asynchronous coordinate lookups ONLY for cells lacking coordinates
+        scheduleCoordinateLookups(mergedEntities)
+    }
+
+    private fun scheduleCoordinateLookups(entities: List<CellEntity>) {
+        val now = SystemClock.elapsedRealtime()
+        entities.filter { cell ->
+            cell.coordinates == null &&
+                cell.mcc != null &&
+                cell.mnc != null &&
+                cell.areaCode != null &&
+                cell.cellId != null
+        }.forEach { cell ->
+            val lastAttempt = lookupTimestamps[cell.id] ?: 0L
+            if (now - lastAttempt < lookupCooldownMs) return@forEach
+            lookupTimestamps[cell.id] = now
+
+            repoScope.launch {
+                val resolved = resolver.resolveCoordinates(cell.toCellEvidence())
+                if (resolved != null) {
+                    coordinateCache[cell.id] = resolved
+                    _cellEntities.update { list ->
+                        list.map { item ->
+                            if (item.id == cell.id) {
+                                item.copy(
+                                    coordinates = resolved,
+                                    locationVerificationStatus = LocationVerificationStatus.VERIFIED_EXTERNAL,
+                                    confidenceLabel = if (item.registered) "SERVING_LOCATED_VERIFIED" else "NEIGHBOR_LOCATED_VERIFIED"
+                                )
+                            } else item
+                        }
+                    }
+                    _cellularSnapshot.update { snap ->
+                        val updatedCells = snap.cells.mapIndexed { idx, c ->
+                            if (GeospatialEngine.buildCellEntityId(c, idx) == cell.id) {
+                                c.copy(coordinates = resolved)
+                            } else c
+                        }
+                        snap.copy(cells = updatedCells)
+                    }
+                }
+            }
+        }
+    }
+
+    fun selectCellById(cellId: String?) {
+        _selectedCellId.value = cellId
+    }
+
+    fun updateServiceRunning(
+        isRunning: Boolean,
+        batteryMode: String? = null,
+        workManagerScheduled: Boolean? = null,
+        lastBroadcastTimestamp: String? = null
+    ) {
+        _serviceState.update { current ->
+            current.copy(
+                isForegroundRunning = isRunning,
+                batteryMode = batteryMode ?: current.batteryMode,
+                workManagerScheduled = workManagerScheduled ?: current.workManagerScheduled,
+                lastBroadcastTimestamp = lastBroadcastTimestamp ?: current.lastBroadcastTimestamp
+            )
+        }
+    }
+
+    fun updateCellularRadioState(
+        serviceStateLabel: String? = null,
+        isRoaming: Boolean? = null,
+        operatorAlpha: String? = null,
+        overrideNetworkType: String? = null,
+        liveSignalMetrics: List<CellSignalMetric>? = null
+    ) {
+        val now = formatUtcTimestamp(System.currentTimeMillis())
+        _cellularRadioState.update { current ->
+            current.copy(
+                serviceStateLabel = serviceStateLabel ?: current.serviceStateLabel,
+                isRoaming = isRoaming ?: current.isRoaming,
+                operatorAlpha = operatorAlpha ?: current.operatorAlpha,
+                overrideNetworkType = overrideNetworkType ?: current.overrideNetworkType,
+                liveSignalMetrics = liveSignalMetrics ?: current.liveSignalMetrics,
+                updatedAt = now
+            )
+        }
+        _serviceState.update { state ->
+            state.copy(
+                radioState = serviceStateLabel ?: state.radioState,
+                overrideNetworkType = overrideNetworkType ?: state.overrideNetworkType
+            )
+        }
+    }
+
+    fun updateCompass(compass: CompassEvidence) {
+        _compassEvidence.value = compass
+    }
+
+    private fun formatUtcTimestamp(millis: Long): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+        sdf.timeZone = TimeZone.getTimeZone("UTC")
+        return sdf.format(Date(millis))
+    }
+
+    companion object {
+        @Volatile
+        private var INSTANCE: SentinelTelemetryRepository? = null
+
+        fun getInstance(context: Context): SentinelTelemetryRepository {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: SentinelTelemetryRepository(context.applicationContext).also {
+                    INSTANCE = it
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Lifecycle-aware Smart Compass sensor collector using Android SensorManager.
+ * Uses TYPE_ROTATION_VECTOR when present, falling back to Accelerometer + Magnetometer.
+ * Reports UNAVAILABLE cleanly if hardware sensors are absent; never fabricates heading.
+ */
+class CompassSensorCollector(
+    private val context: Context,
+    private val repository: SentinelTelemetryRepository
+) : SensorEventListener {
+
+    private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    private var isRegistered = false
+
+    private val rotationMatrix = FloatArray(9)
+    private val orientationAngles = FloatArray(3)
+    private var gravityValues: FloatArray? = null
+    private var geomagneticValues: FloatArray? = null
+    private var lastEmitMs = 0L
+
+    fun start() {
+        if (isRegistered) return
+        val sm = sensorManager
+        if (sm == null) {
+            repository.updateCompass(
+                CompassEvidence(
+                    azimuthDegrees = null,
+                    source = "Android SensorManager",
+                    status = EvidenceStatus.UNAVAILABLE,
+                    provenance = "sensor_service_unavailable",
+                    isHardwareSensorAvailable = false
+                )
+            )
+            return
+        }
+
+        val rotationSensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        if (rotationSensor != null) {
+            sm.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_UI)
+            isRegistered = true
+            return
+        }
+
+        val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val mag = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+        if (accel != null && mag != null) {
+            sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_UI)
+            sm.registerListener(this, mag, SensorManager.SENSOR_DELAY_UI)
+            isRegistered = true
+            return
+        }
+
+        repository.updateCompass(
+            CompassEvidence(
+                azimuthDegrees = null,
+                source = "Android SensorManager",
+                status = EvidenceStatus.UNAVAILABLE,
+                provenance = "compass_hardware_sensors_absent",
+                isHardwareSensorAvailable = false
+            )
+        )
+    }
+
+    fun stop() {
+        if (!isRegistered) return
+        sensorManager?.unregisterListener(this)
+        isRegistered = false
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastEmitMs < 120L) return // Smooth ~8 Hz UI update cap to protect battery
+
+        var azimuthDeg: Float? = null
+        var sourceLabel = "Android SensorManager"
+
+        when (event.sensor.type) {
+            Sensor.TYPE_ROTATION_VECTOR -> {
+                SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                SensorManager.getOrientation(rotationMatrix, orientationAngles)
+                azimuthDeg = ((Math.toDegrees(orientationAngles[0].toDouble()) + 360.0) % 360.0).toFloat()
+                sourceLabel = "Android RotationVector Sensor"
+            }
+            Sensor.TYPE_ACCELEROMETER -> {
+                gravityValues = event.values.clone()
+            }
+            Sensor.TYPE_MAGNETIC_FIELD -> {
+                geomagneticValues = event.values.clone()
+            }
+        }
+
+        if (azimuthDeg == null) {
+            val g = gravityValues
+            val m = geomagneticValues
+            if (g != null && m != null && SensorManager.getRotationMatrix(rotationMatrix, null, g, m)) {
+                SensorManager.getOrientation(rotationMatrix, orientationAngles)
+                azimuthDeg = ((Math.toDegrees(orientationAngles[0].toDouble()) + 360.0) % 360.0).toFloat()
+                sourceLabel = "Android Accel+Mag Compass"
+            }
+        }
+
+        if (azimuthDeg != null) {
+            lastEmitMs = now
+            repository.updateCompass(
+                CompassEvidence(
+                    azimuthDegrees = azimuthDeg,
+                    source = sourceLabel,
+                    status = EvidenceStatus.ACTIVE,
+                    provenance = "hardware_sensor_azimuth",
+                    isHardwareSensorAvailable = true
+                )
+            )
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        // Accuracy changes handled implicitly via orientation output
+    }
+}

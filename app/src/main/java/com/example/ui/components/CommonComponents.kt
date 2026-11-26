@@ -231,3 +231,86 @@ fun SignalStrengthBar(
         }
     }
 }
+
+@Composable
+fun SignalHistorySparkline(
+    samples: List<com.example.model.SignalSample>,
+    modifier: Modifier = Modifier,
+    lineColor: Color = PhosphorPrimary
+) {
+    val values = samples.mapNotNull { it.signalDbm }
+    if (values.size < 2) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(36.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(PhosphorBgPrimary.copy(alpha = 0.6f))
+                .border(0.5.dp, PhosphorBorder, RoundedCornerShape(4.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (values.isEmpty()) "SIGNAL HISTORY: AWAITING SAMPLES" else "SIGNAL HISTORY: 1 SAMPLE (${values.first()} dBm)",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextMuted
+            )
+        }
+        return
+    }
+
+    val minDbm = (values.minOrNull() ?: -120).coerceAtMost(-120)
+    val maxDbm = (values.maxOrNull() ?: -50).coerceAtLeast(-50)
+    val span = (maxDbm - minDbm).coerceAtLeast(10)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "SIGNAL HISTORY (${values.size} OBS)",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
+            Text(
+                text = "MIN ${values.minOrNull()} / MAX ${values.maxOrNull()} dBm",
+                style = MaterialTheme.typography.labelSmall,
+                color = lineColor
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        androidx.compose.foundation.Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(PhosphorBgPrimary.copy(alpha = 0.7f))
+                .border(0.5.dp, PhosphorBorder, RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = 6.dp)
+        ) {
+            val stepX = size.width / (values.size - 1).coerceAtLeast(1)
+            val path = androidx.compose.ui.graphics.Path()
+            values.forEachIndexed { index, dbm ->
+                val x = index * stepX
+                val normY = ((dbm - minDbm).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                val y = size.height - (normY * size.height)
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(
+                path = path,
+                color = lineColor,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+            )
+            values.forEachIndexed { index, dbm ->
+                val x = index * stepX
+                val normY = ((dbm - minDbm).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                val y = size.height - (normY * size.height)
+                drawCircle(
+                    color = if (index == values.lastIndex) PhosphorCyan else lineColor,
+                    radius = if (index == values.lastIndex) 3.dp.toPx() else 1.8.dp.toPx(),
+                    center = androidx.compose.ui.geometry.Offset(x, y)
+                )
+            }
+        }
+    }
+}

@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,19 +28,30 @@ import com.example.ui.theme.*
 @Composable
 fun VpnSettingsScreen(
     state: SentinelSystemState,
+    persistedRecordCount: Int = 0,
     onSetRefreshInterval: (Int) -> Unit,
+    onStartService: () -> Unit,
+    onStopService: () -> Unit,
+    onToggleWorkManager: (Boolean) -> Unit,
+    onClearHistory: () -> Unit = {},
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
 
-    // Runtime permission state
     var hasFineLocation by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
     }
     var hasPhoneState by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED)
+    }
+    var hasNotifications by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            } else true
+        )
     }
     var hasBleScan by remember {
         mutableStateOf(
@@ -56,6 +66,9 @@ fun VpnSettingsScreen(
     ) { results ->
         hasFineLocation = results[Manifest.permission.ACCESS_FINE_LOCATION] ?: hasFineLocation
         hasPhoneState = results[Manifest.permission.READ_PHONE_STATE] ?: hasPhoneState
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            hasNotifications = results[Manifest.permission.POST_NOTIFICATIONS] ?: hasNotifications
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             hasBleScan = results[Manifest.permission.BLUETOOTH_SCAN] ?: hasBleScan
         }
@@ -69,7 +82,6 @@ fun VpnSettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -77,15 +89,15 @@ fun VpnSettingsScreen(
         ) {
             Column {
                 Text(
-                    text = "VPN & SETTINGS",
+                    text = "SYSTEM & SETTINGS",
                     style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimary,
+                    color = PhosphorTextPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "TUNNEL AUDIT & SYSTEM TELEMETRY CONTROLS",
+                    text = "FOREGROUND SERVICE · BATTERY · VPN · PERMISSIONS",
                     style = MaterialTheme.typography.bodySmall,
-                    color = NeonCyan
+                    color = PhosphorPrimary
                 )
             }
 
@@ -93,7 +105,92 @@ fun VpnSettingsScreen(
                 onClick = onRefresh,
                 modifier = Modifier.testTag("vpn_settings_refresh_button")
             ) {
-                Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = NeonGreen)
+                Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = PhosphorPrimary)
+            }
+        }
+
+        // Foreground CellTelemetryService & Battery Efficiency Card
+        TacticalCard(
+            title = "CellTelemetryService & Power Management",
+            icon = Icons.Default.BatteryChargingFull,
+            status = if (state.serviceState.isForegroundRunning) EvidenceStatus.ACTIVE else EvidenceStatus.UNAVAILABLE
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Continuous Foreground Monitor",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = PhosphorTextPrimary
+                    )
+                    Text(
+                        text = "Uses TelephonyCallback + adaptive intervals; throttles in Battery Saver.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PhosphorTextSecondary
+                    )
+                }
+                Switch(
+                    checked = state.serviceState.isForegroundRunning,
+                    onCheckedChange = { enabled ->
+                        if (enabled) onStartService() else onStopService()
+                    },
+                    modifier = Modifier.testTag("settings_fgs_switch")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "WorkManager Periodic Snapshot (15m)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = PhosphorTextPrimary
+                    )
+                    Text(
+                        text = "Deferred low-battery-safe background verification without wake locks.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PhosphorTextSecondary
+                    )
+                }
+                Switch(
+                    checked = state.serviceState.workManagerScheduled,
+                    onCheckedChange = onToggleWorkManager,
+                    modifier = Modifier.testTag("settings_workmanager_switch")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            TelemetryRow("Battery Mode", state.serviceState.batteryMode, accentColor = PhosphorCyan)
+            TelemetryRow(
+                "Device Battery",
+                state.battery.levelPercent?.let {
+                    "$it%${if (state.battery.isCharging) " (Charging)" else ""}${if (state.battery.isPowerSaveMode) " · Power Saver" else ""}"
+                } ?: "UNAVAILABLE"
+            )
+            TelemetryRow("Callbacks Captured", state.serviceState.callbackCount.toString())
+            TelemetryRow("Room Archive Rows", "$persistedRecordCount stored", accentColor = PhosphorPrimary)
+            if (persistedRecordCount > 0) {
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = onClearHistory,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorAmber),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.testTag("settings_clear_room_history_button")
+                ) {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("CLEAR LOCAL CELL LOGS", fontSize = 10.sp)
+                }
             }
         }
 
@@ -112,13 +209,13 @@ fun VpnSettingsScreen(
                     Text(
                         text = if (state.vpn.isVpnActive) "VPN TUNNEL ACTIVE" else "NO VPN ROUTE DETECTED",
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (state.vpn.isVpnActive) NeonGreen else StatusStale,
+                        color = if (state.vpn.isVpnActive) PhosphorSecondaryGreen else PhosphorAmber,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = state.vpn.transportInfo ?: "Operating on standard gateway",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = PhosphorTextSecondary
                     )
                 }
 
@@ -126,7 +223,7 @@ fun VpnSettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = TacticalDarkCardBorder)
+            HorizontalDivider(color = PhosphorBorder)
             Spacer(modifier = Modifier.height(8.dp))
 
             TelemetryRow("Tunnel Status", state.vpn.verifiedState)
@@ -154,13 +251,16 @@ fun VpnSettingsScreen(
                             Manifest.permission.ACCESS_COARSE_LOCATION,
                             Manifest.permission.READ_PHONE_STATE
                         )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            toRequest += Manifest.permission.POST_NOTIFICATIONS
+                        }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             toRequest += Manifest.permission.BLUETOOTH_SCAN
                             toRequest += Manifest.permission.BLUETOOTH_CONNECT
                         }
                         permissionLauncher.launch(toRequest.toTypedArray())
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TacticalDarkSurfaceVariant, contentColor = NeonCyan),
+                    colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorPrimary),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier.testTag("grant_permissions_button")
                 ) {
@@ -178,6 +278,13 @@ fun VpnSettingsScreen(
                 isGranted = hasPhoneState,
                 onRequest = { permissionLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE)) }
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                PermissionStatusRow(
+                    title = "Notifications (Foreground Monitor)",
+                    isGranted = hasNotifications,
+                    onRequest = { permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }
+                )
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 PermissionStatusRow(
                     title = "Nearby Devices (Bluetooth / BLE)",
@@ -189,13 +296,13 @@ fun VpnSettingsScreen(
 
         // Telemetry Refresh Rate Settings
         TacticalCard(
-            title = "Telemetry Polling Interval",
+            title = "UI Polling Interval",
             icon = Icons.Default.Timer
         ) {
             Text(
-                text = "Controls autonomous background collection frequency across cellular and network subsystems.",
+                text = "Controls foreground UI refresh cadence across radio and network subsystems.",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = PhosphorTextSecondary
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -212,8 +319,8 @@ fun VpnSettingsScreen(
                         onClick = { onSetRefreshInterval(sec) },
                         label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NeonCyan.copy(alpha = 0.25f),
-                            selectedLabelColor = NeonCyan
+                            selectedContainerColor = PhosphorPrimary.copy(alpha = 0.22f),
+                            selectedLabelColor = PhosphorPrimary
                         ),
                         modifier = Modifier.weight(1f)
                     )
@@ -221,16 +328,15 @@ fun VpnSettingsScreen(
             }
         }
 
-        // Application Identity & Architecture Info
+        // Architecture Info
         TacticalCard(
             title = "Sentinel Architecture & Identity",
             icon = Icons.Default.Info
         ) {
             TelemetryRow("Application Name", "Sentinel Shield PRO")
-            TelemetryRow("Package Name", "com.aistudio.sentinelshield.prosec")
+            TelemetryRow("Visual System", "PHOSPHOR MATRIX OLED")
             TelemetryRow("Core Doctrine", "Evidence-First (Zero Mock Telemetry)")
-            TelemetryRow("Target Platform", "Native Android SDK 36 (Kotlin/Compose)")
-            TelemetryRow("GitHub Repository", "MarkoUzelac/sentinel-shield")
+            TelemetryRow("Service Class", "CellTelemetryService (FGS + WorkManager)")
             TelemetryRow("Freshness Standard", "5-Minute Strict Monotonic TTL")
         }
     }
@@ -250,24 +356,24 @@ private fun PermissionStatusRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+            Text(text = title, style = MaterialTheme.typography.bodyMedium, color = PhosphorTextPrimary)
             Text(
-                text = if (isGranted) "Permission granted by user" else "Permission denied · Telemetry unavailable",
+                text = if (isGranted) "Permission granted" else "Permission denied · Telemetry unavailable",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isGranted) NeonGreen else StatusStale
+                color = if (isGranted) PhosphorSecondaryGreen else PhosphorAmber
             )
         }
 
         if (!isGranted) {
             Button(
                 onClick = onRequest,
-                colors = ButtonDefaults.buttonColors(containerColor = TacticalDarkSurfaceVariant, contentColor = TextPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorTextPrimary),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text("ALLOW", fontSize = 10.sp)
             }
         } else {
-            Icon(Icons.Default.Check, contentDescription = "Granted", tint = NeonGreen, modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.Check, contentDescription = "Granted", tint = PhosphorSecondaryGreen, modifier = Modifier.size(20.dp))
         }
     }
 }

@@ -1,0 +1,587 @@
+package com.example.telemetry
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.BatteryManager
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.telephony.CellInfo
+import android.telephony.CellSignalStrength
+import android.telephony.CellSignalStrengthLte
+import android.telephony.CellSignalStrengthNr
+import android.telephony.CellSignalStrengthWcdma
+import android.telephony.PhoneStateListener
+import android.telephony.ServiceState
+import android.telephony.SignalStrength
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyDisplayInfo
+import android.telephony.TelephonyManager
+import androidx.annotation.RequiresApi
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import com.example.MainActivity
+import com.example.model.CellSignalMetric
+import com.example.model.CellularSnapshot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * CellTelemetryService — Android Foreground Service for continuous cellular RF telemetry.
+ *
+ * Implements real TelephonyManager listeners (TelephonyCallback on API 31+ and PhoneStateListener
+ * on API < 31) plus throttled TelephonyManager.requestCellInfoUpdate() on API 29+ to capture
+ * LTE, 5G NR, WCDMA, GSM, TD-SCDMA, and CDMA CellInfo in real time.
+ *
+ * Updates the shared SentinelTelemetryRepository StateFlow, emits scoped in-app telemetry
+ * broadcasts, and schedules battery-conscious WorkManager periodic backups without holding
+ * indefinite wake locks.
+ */
+class CellTelemetryService : Service() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val telephonyExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+
+    private lateinit var cellularRepository: CellularRepository
+    private lateinit var sharedRepository: SentinelTelemetryRepository
+    private var telephonyManager: TelephonyManager? = null
+
+    private var telephonyCallbackApi31: Any? = null
+    @Suppress("DEPRECATION")
+    private var legacyPhoneStateListener: PhoneStateListener? = null
+    private var adaptiveRefreshJob: Job? = null
+    private var isStarted = false
+
+    override fun onCreate() {
+        super.onCreate()
+        cellularRepository = CellularRepository(applicationContext)
+        sharedRepository = SentinelTelemetryRepository.getInstance(applicationContext)
+        telephonyManager = getSystemService(TelephonyManager::class.java)
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP_SERVICE -> {
+                stopSelfAndCleanup()
+                return START_NOT_STICKY
+            }
+            ACTION_DISABLE_WORKMANAGER -> {
+                cancelBackgroundWorker(applicationContext)
+                sharedRepository.updateServiceRunning(
+                    isRunning = isStarted,
+                    workManagerScheduled = false
+                )
+                return if (isStarted) START_STICKY else START_NOT_STICKY
+            }
+        }
+
+        val initialSnapshot = cellularRepository.getCellularSnapshot()
+        sharedRepository.ingestCellSnapshot(initialSnapshot, fromServiceCallback = false)
+
+        val notification = buildForegroundNotification(initialSnapshot)
+        startForegroundCompat(notification)
+
+        if (!isStarted) {
+            isStarted = true
+            registerTelephonyListeners()
+            startAdaptiveBatteryAwareUpdates()
+            scheduleBackgroundWorker(applicationContext)
+        }
+
+        sharedRepository.updateServiceRunning(
+            isRunning = true,
+            batteryMode = resolveBatteryModeLabel(),
+            workManagerScheduled = true
+        )
+        broadcastTelemetryUpdate(initialSnapshot)
+
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        unregisterTelephonyListeners()
+        adaptiveRefreshJob?.cancel()
+        serviceScope.cancel()
+        telephonyExecutor.shutdownNow()
+        isStarted = false
+        sharedRepository.updateServiceRunning(isRunning = false)
+        super.onDestroy()
+    }
+
+    private fun stopSelfAndCleanup() {
+        unregisterTelephonyListeners()
+        adaptiveRefreshJob?.cancel()
+        isStarted = false
+        sharedRepository.updateServiceRunning(isRunning = false)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        val hasLocationPermission =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        val serviceType = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
+                if (hasLocationPermission) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                }
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                if (hasLocationPermission) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+            }
+            else -> 0
+        }
+
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
+        } catch (_: SecurityException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            }
+        }
+    }
+
+    private fun registerTelephonyListeners() {
+        val tm = telephonyManager ?: return
+        if (!cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission()) {
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            registerApi31Callback(tm)
+        } else {
+            registerLegacyListener(tm)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun registerApi31Callback(tm: TelephonyManager) {
+        if (telephonyCallbackApi31 != null) return
+        val callback = object : TelephonyCallback(),
+            TelephonyCallback.CellInfoListener,
+            TelephonyCallback.SignalStrengthsListener,
+            TelephonyCallback.ServiceStateListener,
+            TelephonyCallback.DisplayInfoListener {
+
+            override fun onCellInfoChanged(cellInfo: MutableList<CellInfo>) {
+                handleRawCellInfos(cellInfo, source = "Android TelephonyCallback (Real-Time)")
+            }
+
+            override fun onSignalStrengthsChanged(signalStrength: SignalStrength) {
+                val metrics = extractSignalMetrics(signalStrength)
+                sharedRepository.updateCellularRadioState(liveSignalMetrics = metrics)
+                val snapshot = cellularRepository.getCellularSnapshot()
+                handleSnapshotUpdate(snapshot)
+            }
+
+            override fun onServiceStateChanged(serviceState: ServiceState) {
+                sharedRepository.updateCellularRadioState(
+                    serviceStateLabel = mapServiceState(serviceState.state),
+                    isRoaming = serviceState.roaming,
+                    operatorAlpha = serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
+                )
+                requestModemCellInfoUpdate()
+            }
+
+            override fun onDisplayInfoChanged(telephonyDisplayInfo: TelephonyDisplayInfo) {
+                sharedRepository.updateCellularRadioState(
+                    overrideNetworkType = mapOverrideNetworkType(telephonyDisplayInfo.overrideNetworkType)
+                )
+            }
+        }
+
+        try {
+            tm.registerTelephonyCallback(telephonyExecutor, callback)
+            telephonyCallbackApi31 = callback
+        } catch (_: SecurityException) {
+            // Permission revoked mid-session
+        } catch (_: Exception) {
+            // Device telephony limitation
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun registerLegacyListener(tm: TelephonyManager) {
+        if (legacyPhoneStateListener != null) return
+        val listener = object : PhoneStateListener() {
+            @Deprecated("Deprecated in Java")
+            @Suppress("OVERRIDE_DEPRECATION")
+            override fun onCellInfoChanged(cellInfo: MutableList<CellInfo>?) {
+                if (!cellInfo.isNullOrEmpty()) {
+                    handleRawCellInfos(cellInfo, source = "Android PhoneStateListener (Real-Time)")
+                }
+            }
+
+            @Deprecated("Deprecated in Java")
+            @Suppress("OVERRIDE_DEPRECATION")
+            override fun onSignalStrengthsChanged(signalStrength: SignalStrength?) {
+                val metrics = signalStrength?.let { extractSignalMetrics(it) }
+                if (metrics != null) {
+                    sharedRepository.updateCellularRadioState(liveSignalMetrics = metrics)
+                }
+                val snapshot = cellularRepository.getCellularSnapshot()
+                handleSnapshotUpdate(snapshot)
+            }
+
+            @Deprecated("Deprecated in Java")
+            @Suppress("OVERRIDE_DEPRECATION")
+            override fun onServiceStateChanged(serviceState: ServiceState?) {
+                if (serviceState != null) {
+                    sharedRepository.updateCellularRadioState(
+                        serviceStateLabel = mapServiceState(serviceState.state),
+                        isRoaming = serviceState.roaming,
+                        operatorAlpha = serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
+                    )
+                }
+            }
+        }
+
+        try {
+            tm.listen(
+                listener,
+                PhoneStateListener.LISTEN_CELL_INFO or
+                    PhoneStateListener.LISTEN_SIGNAL_STRENGTHS or
+                    PhoneStateListener.LISTEN_SERVICE_STATE
+            )
+            legacyPhoneStateListener = listener
+        } catch (_: SecurityException) {
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterTelephonyListeners() {
+        val tm = telephonyManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val cb = telephonyCallbackApi31 as? TelephonyCallback
+            if (cb != null) {
+                try {
+                    tm.unregisterTelephonyCallback(cb)
+                } catch (_: Exception) {
+                }
+                telephonyCallbackApi31 = null
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            val listener = legacyPhoneStateListener
+            if (listener != null) {
+                try {
+                    @Suppress("DEPRECATION")
+                    tm.listen(listener, PhoneStateListener.LISTEN_NONE)
+                } catch (_: Exception) {
+                }
+                legacyPhoneStateListener = null
+            }
+        }
+    }
+
+    /**
+     * Battery-efficient adaptive update loop:
+     * Uses TelephonyManager.requestCellInfoUpdate on API 29+ with dynamic backoff when
+     * Android Power Save mode or low battery is active, without holding wake locks.
+     */
+    private fun startAdaptiveBatteryAwareUpdates() {
+        adaptiveRefreshJob?.cancel()
+        adaptiveRefreshJob = serviceScope.launch {
+            while (isActive) {
+                val intervalMs = computeAdaptiveIntervalMs()
+                sharedRepository.updateServiceRunning(
+                    isRunning = true,
+                    batteryMode = resolveBatteryModeLabel()
+                )
+                requestModemCellInfoUpdate()
+                delay(intervalMs)
+            }
+        }
+    }
+
+    private fun requestModemCellInfoUpdate() {
+        val tm = telephonyManager ?: return
+        if (!cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission()) {
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                tm.requestCellInfoUpdate(telephonyExecutor, object : TelephonyManager.CellInfoCallback() {
+                    override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
+                        handleRawCellInfos(cellInfo, source = "Android TelephonyManager.requestCellInfoUpdate")
+                    }
+
+                    override fun onError(errorCode: Int, detail: Throwable?) {
+                        val fallbackSnapshot = cellularRepository.getCellularSnapshot()
+                        handleSnapshotUpdate(fallbackSnapshot)
+                    }
+                })
+            } catch (_: SecurityException) {
+            } catch (_: Exception) {
+            }
+        } else {
+            val snapshot = cellularRepository.getCellularSnapshot()
+            handleSnapshotUpdate(snapshot)
+        }
+    }
+
+    private fun handleRawCellInfos(rawCellInfos: List<CellInfo>, source: String) {
+        val snapshot = cellularRepository.buildSnapshotFromRawCellInfos(
+            rawCellInfos = rawCellInfos,
+            source = source
+        )
+        handleSnapshotUpdate(snapshot)
+    }
+
+    private fun handleSnapshotUpdate(snapshot: CellularSnapshot) {
+        sharedRepository.ingestCellSnapshot(snapshot, fromServiceCallback = true)
+        updateNotification(snapshot)
+        broadcastTelemetryUpdate(snapshot)
+    }
+
+    private fun extractSignalMetrics(signalStrength: SignalStrength): List<CellSignalMetric> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
+        return signalStrength.cellSignalStrengths.mapNotNull { css: CellSignalStrength ->
+            when (css) {
+                is CellSignalStrengthNr -> CellSignalMetric(
+                    technology = "NR",
+                    dbm = css.dbm.takeUnless { it == CellInfo.UNAVAILABLE },
+                    level = css.level,
+                    rsrp = css.ssRsrp.takeUnless { it == CellInfo.UNAVAILABLE },
+                    rsrq = css.ssRsrq.takeUnless { it == CellInfo.UNAVAILABLE },
+                    sinr = css.ssSinr.takeUnless { it == CellInfo.UNAVAILABLE }
+                )
+                is CellSignalStrengthLte -> CellSignalMetric(
+                    technology = "LTE",
+                    dbm = css.dbm.takeUnless { it == CellInfo.UNAVAILABLE },
+                    level = css.level,
+                    rsrp = css.rsrp.takeUnless { it == CellInfo.UNAVAILABLE },
+                    rsrq = css.rsrq.takeUnless { it == CellInfo.UNAVAILABLE },
+                    sinr = css.rssnr.takeUnless { it == CellInfo.UNAVAILABLE }
+                )
+                is CellSignalStrengthWcdma -> CellSignalMetric(
+                    technology = "WCDMA",
+                    dbm = css.dbm.takeUnless { it == CellInfo.UNAVAILABLE },
+                    level = css.level
+                )
+                else -> null
+            }
+        }
+    }
+
+    private fun mapServiceState(state: Int): String = when (state) {
+        ServiceState.STATE_IN_SERVICE -> "IN_SERVICE"
+        ServiceState.STATE_OUT_OF_SERVICE -> "OUT_OF_SERVICE"
+        ServiceState.STATE_EMERGENCY_ONLY -> "EMERGENCY_ONLY"
+        ServiceState.STATE_POWER_OFF -> "RADIO_POWER_OFF"
+        else -> "UNKNOWN"
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun mapOverrideNetworkType(overrideType: Int): String = when (overrideType) {
+        TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA -> "5G_NR_NSA"
+        TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED -> "5G_NR_ADVANCED"
+        TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_CA -> "4G_LTE_CA"
+        TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_ADVANCED_PRO -> "4G_LTE_ADV_PRO"
+        else -> "NONE"
+    }
+
+    private fun broadcastTelemetryUpdate(snapshot: CellularSnapshot) {
+        val serving = snapshot.servingCell
+        val activeTechs = snapshot.cells.map { it.technology }.distinct().toTypedArray()
+        val broadcastIntent = Intent(ACTION_CELL_TELEMETRY_UPDATED).apply {
+            setPackage(packageName)
+            putExtra(EXTRA_CELL_COUNT, snapshot.cells.size)
+            putExtra(EXTRA_SERVING_TECH, serving?.technology ?: "UNAVAILABLE")
+            putExtra(EXTRA_SERVING_CELL_ID, serving?.cellId ?: -1L)
+            putExtra(EXTRA_SERVING_DBM, serving?.signalDbm ?: Int.MIN_VALUE)
+            putExtra(EXTRA_ACTIVE_TECHS, activeTechs)
+            putExtra(EXTRA_CAPTURED_AT, snapshot.capturedAt)
+        }
+        sendBroadcast(broadcastIntent)
+        sharedRepository.updateServiceRunning(
+            isRunning = isStarted,
+            lastBroadcastTimestamp = snapshot.capturedAt
+        )
+    }
+
+    private fun computeAdaptiveIntervalMs(): Long {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val isPowerSave = pm?.isPowerSaveMode == true
+        val isScreenOn = pm?.isInteractive ?: true
+        val batteryPct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+        val isCharging = bm?.isCharging == true
+
+        return when {
+            isPowerSave -> 30_000L
+            !isScreenOn && !isCharging -> 30_000L
+            !isCharging && batteryPct in 1..20 -> 25_000L
+            !isCharging && batteryPct in 21..40 -> 15_000L
+            else -> 10_000L
+        }
+    }
+
+    private fun resolveBatteryModeLabel(): String {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val isPowerSave = pm?.isPowerSaveMode == true
+        val isScreenOn = pm?.isInteractive ?: true
+        val batteryPct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+        val isCharging = bm?.isCharging == true
+
+        return when {
+            isPowerSave -> "POWER_SAVER_THROTTLED (30s)"
+            !isScreenOn && !isCharging -> "SCREEN_OFF_LOW_POWER (30s)"
+            !isCharging && batteryPct in 1..20 -> "LOW_BATTERY_THROTTLED (25s)"
+            else -> "ADAPTIVE_EVENT_DRIVEN (10s)"
+        }
+    }
+
+    private fun updateNotification(snapshot: CellularSnapshot) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        nm.notify(NOTIFICATION_ID, buildForegroundNotification(snapshot))
+    }
+
+    private fun buildForegroundNotification(snapshot: CellularSnapshot): Notification {
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = Intent(this, CellTelemetryService::class.java).apply {
+            action = ACTION_STOP_SERVICE
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val serving = snapshot.servingCell
+        val title = if (serving != null) {
+            "Sentinel Shield · ${serving.technology} Active"
+        } else {
+            "Sentinel Shield · RF Monitor Active"
+        }
+        val body = if (serving != null) {
+            val dbm = serving.signalDbm?.let { "$it dBm" } ?: "N/A"
+            val cid = serving.cellId?.toString() ?: "N/A"
+            "Serving ID: $cid ($dbm) · ${snapshot.cells.size} cells observed"
+        } else {
+            "Listening for cellular CellInfo updates (${resolveBatteryModeLabel()})"
+        }
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setSmallIcon(com.example.R.drawable.ic_sentinel_notification)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(contentPendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop Monitor", stopPendingIntent)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Cellular RF Telemetry Monitor",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Continuous cellular signal and tower observation service"
+                setShowBadge(false)
+            }
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.createNotificationChannel(channel)
+        }
+    }
+
+    companion object {
+        const val CHANNEL_ID = "sentinel_cell_telemetry"
+        const val NOTIFICATION_ID = 4109
+
+        const val ACTION_START_SERVICE = "com.example.telemetry.action.START_CELL_TELEMETRY"
+        const val ACTION_STOP_SERVICE = "com.example.telemetry.action.STOP_CELL_TELEMETRY"
+        const val ACTION_DISABLE_WORKMANAGER = "com.example.telemetry.action.DISABLE_WORKMANAGER"
+        const val ACTION_CELL_TELEMETRY_UPDATED = "com.example.telemetry.CELL_TELEMETRY_UPDATED"
+
+        const val EXTRA_CELL_COUNT = "extra_cell_count"
+        const val EXTRA_SERVING_TECH = "extra_serving_tech"
+        const val EXTRA_SERVING_CELL_ID = "extra_serving_cell_id"
+        const val EXTRA_SERVING_DBM = "extra_serving_dbm"
+        const val EXTRA_ACTIVE_TECHS = "extra_active_techs"
+        const val EXTRA_CAPTURED_AT = "extra_captured_at"
+
+        fun start(context: Context) {
+            val intent = Intent(context, CellTelemetryService::class.java).apply {
+                action = ACTION_START_SERVICE
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun stop(context: Context) {
+            val intent = Intent(context, CellTelemetryService::class.java).apply {
+                action = ACTION_STOP_SERVICE
+            }
+            context.startService(intent)
+        }
+
+        fun scheduleBackgroundWorker(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiresBatteryNotLow(true)
+                .build()
+            val workRequest = PeriodicWorkRequestBuilder<CellTelemetryWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .build()
+
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                CellTelemetryWorker.UNIQUE_WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                workRequest
+            )
+        }
+
+        fun cancelBackgroundWorker(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(CellTelemetryWorker.UNIQUE_WORK_NAME)
+        }
+    }
+}

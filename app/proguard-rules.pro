@@ -27,6 +27,13 @@
 -keepclassmembers class com.example.viewmodel.RadarObservation { *; }
 -keepclassmembers class com.example.viewmodel.MapLayerSettings { *; }
 
+# Preserve Foreground Service & WorkManager Workers instantiated by system reflection
+-keep class com.example.telemetry.CellTelemetryService { *; }
+-keep class * extends androidx.work.CoroutineWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class * extends android.app.Service { *; }
+
 # Kotlin Coroutines
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
@@ -45,6 +52,7 @@
 
 # Room Database
 -keep class * extends androidx.room.RoomDatabase
+-keep class com.example.data.local.** { *; }
 -dontwarn androidx.room.paging.**
 
 # Google Play Services Location

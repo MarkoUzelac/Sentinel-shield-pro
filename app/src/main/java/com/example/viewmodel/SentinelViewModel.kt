@@ -1,16 +1,18 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.*
 import com.example.telemetry.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -20,23 +22,34 @@ import java.util.TimeZone
 data class MapLayerSettings(
     val showServingCell: Boolean = true,
     val showNeighbors: Boolean = true,
+    val showNr5g: Boolean = true,
+    val showLte4g: Boolean = true,
+    val showLegacy2g3g: Boolean = true,
     val showGpsAccuracyRing: Boolean = true,
-    val showRangeRings: Boolean = true
+    val showRangeRings: Boolean = true,
+    val showCompassHeading: Boolean = true
 )
 
 data class RadarObservation(
     val id: String,
+    val cellEntityId: String? = null,
     val label: String,
     val category: String, // CELLULAR, WIFI, BLE
+    val technology: String = "UNKNOWN",
     val signalDbm: Int,
     val angleDegrees: Float,
     val distanceNormalized: Float, // 0.0 (near) to 1.0 (far)
+    val isLocationVerified: Boolean = false,
+    val distanceMeters: Double? = null,
     val details: String,
     val timestamp: String,
     val rawPayload: Any
 )
 
 class SentinelViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val sharedRepo = SentinelTelemetryRepository.getInstance(application)
+    private val compassCollector = CompassSensorCollector(application, sharedRepo)
 
     private val cellularCollector = CellularCollector(application)
     private val locationCollector = LocationCollector(application)
@@ -45,13 +58,25 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     private val networkCollector = NetworkCollector(application)
     private val speedTestEngine = SpeedTestEngine()
     private val threatEngine = ThreatEngine()
-    private val cellTowerResolver = CellTowerResolver()
 
     private val _systemState = MutableStateFlow(createInitialState())
     val systemState: StateFlow<SentinelSystemState> = _systemState.asStateFlow()
 
-    private val _selectedCell = MutableStateFlow<CellEvidence?>(null)
-    val selectedCell: StateFlow<CellEvidence?> = _selectedCell.asStateFlow()
+    val selectedCellId: StateFlow<String?> = sharedRepo.selectedCellId
+
+    val persistedRecordCount: StateFlow<Int> = sharedRepo.persistedRecordCount
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val selectedCellEntity: StateFlow<CellEntity?> = combine(
+        sharedRepo.cellEntities,
+        sharedRepo.selectedCellId
+    ) { entities, id ->
+        if (id == null) null else entities.find { it.id == id }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val selectedCell: StateFlow<CellEvidence?> = selectedCellEntity
+        .map { it?.toCellEvidence() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _selectedRadarObservation = MutableStateFlow<RadarObservation?>(null)
     val selectedRadarObservation: StateFlow<RadarObservation?> = _selectedRadarObservation.asStateFlow()
@@ -65,8 +90,41 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     private var autoRefreshJob: Job? = null
 
     init {
+        observeSharedRepository()
         refreshAllTelemetry()
         startAutoRefresh()
+    }
+
+    private fun observeSharedRepository() {
+        viewModelScope.launch {
+            combine(
+                sharedRepo.cellularSnapshot,
+                sharedRepo.cellEntities,
+                sharedRepo.compassEvidence,
+                sharedRepo.serviceState
+            ) { snapshot, entities, compass, serviceState ->
+                Tuple4(snapshot, entities, compass, serviceState)
+            }.collect { (snapshot, entities, compass, serviceState) ->
+                val battery = readBatteryEvidence()
+                _systemState.update { current ->
+                    val threats = threatEngine.analyze(
+                        cellular = snapshot,
+                        wifi = current.wifi,
+                        network = current.network,
+                        vpn = current.vpn
+                    )
+                    current.copy(
+                        cellular = snapshot,
+                        cellEntities = entities,
+                        compass = compass,
+                        battery = battery,
+                        serviceState = serviceState,
+                        threats = threats,
+                        lastTelemetryUpdate = snapshot.capturedAt
+                    )
+                }
+            }
+        }
     }
 
     private fun createInitialState(): SentinelSystemState {
@@ -110,7 +168,8 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             ),
             speedTest = SpeedTestEvidence(),
             threats = emptyList(),
-            lastTelemetryUpdate = captured
+            lastTelemetryUpdate = captured,
+            battery = readBatteryEvidence()
         )
     }
 
@@ -119,22 +178,17 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             _systemState.update { it.copy(isRefreshing = true) }
 
             val cellularSnapshot = cellularCollector.collect()
+            sharedRepo.ingestCellSnapshot(cellularSnapshot, fromServiceCallback = false)
+
             val gpsEvidence = locationCollector.collect()
             val wifiEvidence = wifiCollector.collect()
             val bleEvidence = bleCollector.collect()
             val netAudit = networkCollector.collect()
+            val battery = readBatteryEvidence()
 
-            // Resolve coordinates for serving cell if not already enriched
-            val enrichedCells = cellularSnapshot.cells.map { cell ->
-                if (cell.coordinates == null && cell.mcc != null && cell.cellId != null) {
-                    val coords = cellTowerResolver.resolveCoordinates(cell)
-                    cell.copy(coordinates = coords)
-                } else cell
-            }
-            val finalCellular = cellularSnapshot.copy(cells = enrichedCells)
-
+            val latestCellular = sharedRepo.cellularSnapshot.value
             val threats = threatEngine.analyze(
-                cellular = finalCellular,
+                cellular = latestCellular,
                 wifi = wifiEvidence,
                 network = netAudit.network,
                 vpn = netAudit.vpn
@@ -143,23 +197,56 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             val nowTimestamp = formatUtcTimestamp(System.currentTimeMillis())
             _systemState.update { current ->
                 current.copy(
-                    cellular = finalCellular,
+                    cellular = latestCellular,
+                    cellEntities = sharedRepo.cellEntities.value,
                     gps = gpsEvidence,
                     wifi = wifiEvidence,
                     ble = bleEvidence,
                     network = netAudit.network,
                     vpn = netAudit.vpn,
+                    battery = battery,
+                    compass = sharedRepo.compassEvidence.value,
+                    serviceState = sharedRepo.serviceState.value,
                     threats = threats,
                     isRefreshing = false,
                     lastTelemetryUpdate = nowTimestamp
                 )
             }
-
-            // Update selected cell if active
-            if (_selectedCell.value != null) {
-                _selectedCell.value = finalCellular.cells.find { it.cellId == _selectedCell.value?.cellId }
-            }
         }
+    }
+
+    fun startTelemetryService() {
+        CellTelemetryService.start(getApplication())
+    }
+
+    fun stopTelemetryService() {
+        CellTelemetryService.stop(getApplication())
+    }
+
+    fun clearPersistedHistory() {
+        viewModelScope.launch {
+            sharedRepo.clearPersistedHistory()
+        }
+    }
+
+    fun setBackgroundWorkerEnabled(enabled: Boolean) {
+        if (enabled) {
+            CellTelemetryService.scheduleBackgroundWorker(getApplication())
+        } else {
+            CellTelemetryService.cancelBackgroundWorker(getApplication())
+        }
+        sharedRepo.updateServiceRunning(
+            isRunning = sharedRepo.serviceState.value.isForegroundRunning,
+            workManagerScheduled = enabled
+        )
+    }
+
+    fun startCompass() {
+        compassCollector.start()
+    }
+
+    fun stopCompass() {
+        compassCollector.stop()
     }
 
     fun runConnectivityProbe() {
@@ -184,12 +271,31 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun selectCellEntity(cellId: String?) {
+        sharedRepo.selectCellById(cellId)
+        if (cellId == null && _selectedRadarObservation.value?.cellEntityId != null) {
+            _selectedRadarObservation.value = null
+        }
+    }
+
     fun selectCell(cell: CellEvidence?) {
-        _selectedCell.value = cell
+        if (cell == null) {
+            sharedRepo.selectCellById(null)
+            return
+        }
+        val match = sharedRepo.cellEntities.value.find {
+            it.cellId == cell.cellId && it.technology == cell.technology && it.pci == cell.pci
+        } ?: sharedRepo.cellEntities.value.find { it.cellId == cell.cellId }
+        sharedRepo.selectCellById(match?.id)
     }
 
     fun selectRadarObservation(obs: RadarObservation?) {
         _selectedRadarObservation.value = obs
+        if (obs?.cellEntityId != null) {
+            sharedRepo.selectCellById(obs.cellEntityId)
+        } else if (obs == null) {
+            sharedRepo.selectCellById(null)
+        }
     }
 
     fun setRadarFilter(filter: String) {
@@ -218,9 +324,39 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private fun readBatteryEvidence(): BatteryEvidence {
+        val ctx = getApplication<Application>()
+        val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val batteryIntent = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+
+        val levelFromIntent = batteryIntent?.let { intent ->
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+            if (level >= 0 && scale > 0) (level * 100) / scale else null
+        }
+        val propLevel = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
+        val pct = levelFromIntent ?: propLevel
+
+        val statusExtra = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val isCharging = bm?.isCharging == true ||
+            statusExtra == BatteryManager.BATTERY_STATUS_CHARGING ||
+            statusExtra == BatteryManager.BATTERY_STATUS_FULL
+
+        val isPowerSave = pm?.isPowerSaveMode == true
+
+        return BatteryEvidence(
+            levelPercent = pct,
+            isCharging = isCharging,
+            isPowerSaveMode = isPowerSave,
+            status = if (pct != null) EvidenceStatus.ACTIVE else EvidenceStatus.UNAVAILABLE
+        )
+    }
+
     override fun onCleared() {
         super.onCleared()
         autoRefreshJob?.cancel()
+        compassCollector.stop()
         bleCollector.stopScan()
     }
 
@@ -229,4 +365,6 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         sdf.timeZone = TimeZone.getTimeZone("UTC")
         return sdf.format(Date(millis))
     }
+
+    private data class Tuple4<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 }

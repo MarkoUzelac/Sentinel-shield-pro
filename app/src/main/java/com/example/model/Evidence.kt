@@ -237,6 +237,140 @@ data class ThreatFinding(
 )
 
 /**
+ * Location verification status for radio cell entities.
+ * Strictly separates verified external tower locations from unlocated observations.
+ */
+enum class LocationVerificationStatus {
+    VERIFIED_EXTERNAL,
+    UNVERIFIED_UNKNOWN
+}
+
+/**
+ * Single historical RF signal measurement for a cell entity.
+ */
+data class SignalSample(
+    val timestamp: String,
+    val elapsedRealtimeMs: Long?,
+    val signalDbm: Int?,
+    val rsrp: Int?,
+    val rsrq: Int?,
+    val sinr: Int?
+)
+
+/**
+ * Unified geospatial and cellular telemetry entity shared by Radar, Map, Dashboard,
+ * Intelligence views, and CellTelemetryService.
+ */
+data class CellEntity(
+    val id: String,
+    val cellId: Long?,
+    val eNodeBId: Long? = null,
+    val technology: String,
+    val registered: Boolean,
+    val mcc: String?,
+    val mnc: String?,
+    val areaCode: Int?,
+    val pci: Int?,
+    val channelNumber: Int? = null,
+    val bandwidthKhz: Int? = null,
+    val signalDbm: Int? = null,
+    val signalLevel: Int? = null,
+    val rsrp: Int? = null,
+    val rsrq: Int? = null,
+    val sinr: Int? = null,
+    val rssi: Int? = null,
+    val coordinates: CellCoordinates? = null,
+    val locationVerificationStatus: LocationVerificationStatus = LocationVerificationStatus.UNVERIFIED_UNKNOWN,
+    val lastObservationTimestamp: String,
+    val elapsedRealtimeMs: Long? = null,
+    val freshnessMs: Long? = null,
+    val provenance: String,
+    val dataSource: String = "Android TelephonyManager",
+    val confidenceLabel: String = "OBSERVED_UNLOCATED",
+    val signalHistory: List<SignalSample> = emptyList()
+) {
+    fun toCellEvidence(): CellEvidence = CellEvidence(
+        technology = technology,
+        registered = registered,
+        mcc = mcc,
+        mnc = mnc,
+        cellId = cellId,
+        areaCode = areaCode,
+        pci = pci,
+        signalDbm = signalDbm,
+        signalLevel = signalLevel,
+        rsrp = rsrp,
+        rsrq = rsrq,
+        sinr = sinr,
+        rssi = rssi,
+        channelNumber = channelNumber,
+        bandwidthKhz = bandwidthKhz,
+        timestampElapsedRealtimeMs = elapsedRealtimeMs,
+        coordinates = coordinates
+    )
+}
+
+/**
+ * Smart GPS / Sensor Compass heading evidence.
+ */
+data class CompassEvidence(
+    val azimuthDegrees: Float? = null,
+    val source: String = "Android SensorManager",
+    val status: EvidenceStatus = EvidenceStatus.UNAVAILABLE,
+    val provenance: String = "sensor_not_started",
+    val isHardwareSensorAvailable: Boolean = false
+)
+
+/**
+ * Real device battery status from Android BatteryManager.
+ */
+data class BatteryEvidence(
+    val levelPercent: Int? = null,
+    val isCharging: Boolean = false,
+    val isPowerSaveMode: Boolean = false,
+    val status: EvidenceStatus = EvidenceStatus.UNAVAILABLE
+)
+
+/**
+ * Real-time signal metric extracted from TelephonyManager SignalStrength callbacks (LTE, 5G NR, WCDMA).
+ */
+data class CellSignalMetric(
+    val technology: String,
+    val dbm: Int?,
+    val level: Int,
+    val rsrp: Int? = null,
+    val rsrq: Int? = null,
+    val sinr: Int? = null
+)
+
+/**
+ * Real-time cellular network service state & display info from TelephonyManager.
+ */
+data class CellularRadioState(
+    val serviceStateLabel: String = "UNKNOWN",
+    val isRoaming: Boolean = false,
+    val operatorAlpha: String? = null,
+    val overrideNetworkType: String = "NONE",
+    val liveSignalMetrics: List<CellSignalMetric> = emptyList(),
+    val updatedAt: String? = null
+)
+
+/**
+ * Runtime state of CellTelemetryService and background WorkManager collector.
+ */
+data class TelemetryServiceState(
+    val isForegroundRunning: Boolean = false,
+    val lastCallbackAt: String? = null,
+    val callbackCount: Long = 0L,
+    val batteryMode: String = "ADAPTIVE_EVENT_DRIVEN",
+    val workManagerScheduled: Boolean = false,
+    val activeTechnologies: List<String> = emptyList(),
+    val lastBroadcastTimestamp: String? = null,
+    val radioState: String? = null,
+    val overrideNetworkType: String? = null
+)
+
+/**
  * Unified device state aggregating all evidence domains.
  */
 data class SentinelSystemState(
@@ -250,5 +384,9 @@ data class SentinelSystemState(
     val threats: List<ThreatFinding> = emptyList(),
     val isRefreshing: Boolean = false,
     val autoRefreshIntervalSec: Int = 5,
-    val lastTelemetryUpdate: String? = null
+    val lastTelemetryUpdate: String? = null,
+    val cellEntities: List<CellEntity> = emptyList(),
+    val compass: CompassEvidence = CompassEvidence(),
+    val battery: BatteryEvidence = BatteryEvidence(),
+    val serviceState: TelemetryServiceState = TelemetryServiceState()
 )
