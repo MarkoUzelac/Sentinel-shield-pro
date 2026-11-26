@@ -497,7 +497,6 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                 }
                 if (manual) audioManager.play(SentinelSoundEffect.SCAN_COMPLETE)
             } catch (security: SecurityException) {
-                _systemState.update { it.copy(isRefreshing = false) }
                 database.evidenceLogDao().insert(
                     EvidenceLogEntity(
                         timestamp = System.currentTimeMillis(),
