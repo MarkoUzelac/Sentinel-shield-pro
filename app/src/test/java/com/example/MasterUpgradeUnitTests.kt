@@ -59,6 +59,33 @@ class MasterUpgradeUnitTests {
     }
 
     @Test
+    fun openCellIdConfig_externalLookupDisabledByDefault() {
+        assertFalse(com.example.model.OpenCellIdConfig().externalLookupsEnabled)
+    }
+
+    @Test
+    fun openCellIdCoordinates_rejectInvalidOrNonFiniteValues() {
+        assertTrue(com.example.telemetry.CellTowerResolver.isValidCoordinates(45.0, 15.0))
+        assertFalse(com.example.telemetry.CellTowerResolver.isValidCoordinates(91.0, 15.0))
+        assertFalse(com.example.telemetry.CellTowerResolver.isValidCoordinates(45.0, -181.0))
+        assertFalse(com.example.telemetry.CellTowerResolver.isValidCoordinates(Double.NaN, 15.0))
+        assertFalse(com.example.telemetry.CellTowerResolver.isValidCoordinates(45.0, Double.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun openCellIdRange_neverInventsFallbackAccuracy() {
+        assertNull(com.example.telemetry.CellTowerResolver.normalizeRangeMeters(null))
+        assertNull(com.example.telemetry.CellTowerResolver.normalizeRangeMeters(0.0))
+        assertNull(com.example.telemetry.CellTowerResolver.normalizeRangeMeters(-10.0))
+        assertNull(com.example.telemetry.CellTowerResolver.normalizeRangeMeters(Double.NaN))
+        assertEquals(1250f, com.example.telemetry.CellTowerResolver.normalizeRangeMeters(1250.0))
+        assertEquals(
+            com.example.model.TowerLocationConfidence.DATABASE_LOCATION_LIMITED_CONFIDENCE,
+            com.example.telemetry.CellTowerResolver.classifyConfidence(12, null)
+        )
+    }
+
+    @Test
     fun openCellIdKeySanitizer_rejectsPlaceholders() {
         assertEquals("", com.example.repositories.CellTowerRepository.sanitizeApiKey("OPENCELLID_API_KEY_DEFAULT_VALUE"))
         assertEquals("", com.example.repositories.CellTowerRepository.sanitizeApiKey("   "))

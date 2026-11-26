@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -106,7 +107,7 @@ class CellTowerRepository(
         }
     }
 
-    suspend fun saveApiKey(apiKey: String) {
+    suspend fun saveApiKey(apiKey: String) = withContext(Dispatchers.IO) {
         val clean = sanitizeApiKey(apiKey)
         val secureStore = encryptedPrefs
         if (secureStore == null) {
@@ -150,12 +151,12 @@ class CellTowerRepository(
         }
     }
 
-    suspend fun getSavedApiKey(): String {
-        val secureStore = encryptedPrefs ?: return ""
-        return sanitizeApiKey(secureStore.getString(encryptedKeyPref, null))
+    suspend fun getSavedApiKey(): String = withContext(Dispatchers.IO) {
+        val secureStore = encryptedPrefs
+        if (secureStore == null) "" else sanitizeApiKey(secureStore.getString(encryptedKeyPref, null))
     }
 
-    suspend fun setExternalLookupsEnabled(enabled: Boolean) {
+    suspend fun setExternalLookupsEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
         val keyReady = getSavedApiKey().isNotBlank()
         val approved = enabled && keyReady
         context.openCellIdDataStore.edit { prefs ->

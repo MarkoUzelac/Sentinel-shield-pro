@@ -210,7 +210,7 @@ class CellAnomalyDetector(
                     val switches = countCellSwitches(recentInWindow)
                     if (switches >= 3) {
                         findings += CellAnomalyFinding(
-                            id = "HANDOVER_THRASH_${current.cellId}_${current.timestamp / 60_000}",
+                            id = "HANDOVER_THRASH_${current.cellId}",
                             type = CellAnomalyType.RAPID_HANDOVER_THRASHING,
                             riskLevel = CellAnomalyRiskLevel.HIGH_ANOMALY,
                             title = "Rapid Handover Thrashing Detected",
@@ -251,7 +251,7 @@ class CellAnomalyDetector(
 
                     if (isDowngradeTo2G) {
                         findings += CellAnomalyFinding(
-                            id = "FORCED_2G_DOWNGRADE_${curr.timestamp}",
+                            id = "FORCED_2G_DOWNGRADE_${prev.technology}_${curr.technology}_${curr.cellId}",
                             type = CellAnomalyType.FORCED_2G_DOWNGRADE,
                             riskLevel = CellAnomalyRiskLevel.HIGH_ANOMALY,
                             title = "Abrupt Signal Drop with 2G Fallback",
@@ -262,7 +262,7 @@ class CellAnomalyDetector(
                         )
                     } else {
                         findings += CellAnomalyFinding(
-                            id = "SIGNAL_PLUNGE_${curr.timestamp}",
+                            id = "SIGNAL_PLUNGE_${curr.cellId}",
                             type = CellAnomalyType.UNEXPECTED_SIGNAL_DROP,
                             riskLevel = CellAnomalyRiskLevel.ELEVATED_RISK,
                             title = "Unexpected Rapid Signal Plunge",
@@ -291,7 +291,7 @@ class CellAnomalyDetector(
             // If MCC changes within less than 2 hours without airplane mode
             if (prev.mcc != curr.mcc && timeDiffMs < 2 * 3600_000L) {
                 findings += CellAnomalyFinding(
-                    id = "COUNTRY_SHIFT_${prev.mcc}_${curr.mcc}_${curr.timestamp}",
+                    id = "COUNTRY_SHIFT_${prev.mcc}_${curr.mcc}",
                     type = CellAnomalyType.UNEXPECTED_COUNTRY_SHIFT,
                     riskLevel = CellAnomalyRiskLevel.ELEVATED_RISK,
                     title = "Mobile Country Code Changed",
@@ -310,7 +310,7 @@ class CellAnomalyDetector(
         cells.filter { it.registered }.forEach { cell ->
             if (cell.areaCode == null || cell.areaCode == 0 || cell.areaCode == 65535) {
                 findings += CellAnomalyFinding(
-                    id = "UNVERIFIED_TAC_${cell.cellId}_${cell.timestamp}",
+                    id = "UNVERIFIED_TAC_${cell.cellId}",
                     type = CellAnomalyType.UNVERIFIED_AREA_CODE,
                     riskLevel = CellAnomalyRiskLevel.LOW_RISK,
                     title = "Unverified Area Code (TAC/LAC)",

@@ -32,6 +32,13 @@ class CellTowerResolver {
     private var lastRequestAtMs: Long = 0L
 
     companion object {
+        fun isValidCoordinates(latitude: Double, longitude: Double): Boolean =
+            latitude.isFinite() && longitude.isFinite() &&
+                latitude in -90.0..90.0 && longitude in -180.0..180.0
+
+        fun normalizeRangeMeters(rawRangeMeters: Double?): Float? =
+            rawRangeMeters?.takeIf { it.isFinite() && it > 0.0 }?.toFloat()
+
         fun classifyConfidence(samplesCount: Int?, rangeMeters: Float?): TowerLocationConfidence {
             if (samplesCount == null && rangeMeters == null) {
                 return TowerLocationConfidence.UNKNOWN_LOCATION
@@ -150,7 +157,7 @@ class CellTowerResolver {
             if (json.has("lat") && json.has("lon")) {
                 val lat = json.getDouble("lat")
                 val lon = json.getDouble("lon")
-                if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
+                if (!isValidCoordinates(lat, lon)) {
                     return@withContext TowerLookupOutcome(
                         coordinates = null,
                         confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
@@ -159,7 +166,7 @@ class CellTowerResolver {
                     )
                 }
                 val range = if (json.has("range") && !json.isNull("range")) {
-                    json.optDouble("range").takeIf { it.isFinite() && it > 0.0 }?.toFloat()
+                    normalizeRangeMeters(json.optDouble("range"))
                 } else null
                 val samples = if (json.has("samples")) json.optInt("samples").takeIf { it >= 0 } else null
                 val confidence = classifyConfidence(samples, range)
@@ -183,6 +190,8 @@ class CellTowerResolver {
                 samplesCount = null,
                 statusDetail = "CELL_NOT_IN_OPENCELLID"
             )
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             TowerLookupOutcome(
                 coordinates = null,
