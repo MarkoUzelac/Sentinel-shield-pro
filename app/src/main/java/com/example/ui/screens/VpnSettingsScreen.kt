@@ -89,6 +89,7 @@ fun VpnSettingsScreen(
                     onClick = onRefresh,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("vpn_settings_refresh_button")
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh System Settings", tint = PhosphorPrimary)
@@ -277,13 +278,13 @@ fun VpnSettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            text = "WorkManager Periodic Snapshot (15m)",
+                            text = "WorkManager Idle Sync (15m)",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = PhosphorTextPrimary
                         )
                         Text(
-                            text = "Deferred low-battery-safe background verification without wake locks.",
+                            text = "Minimal battery impact: syncs cellular telemetry only during device idle, battery not low, and network connected.",
                             style = MaterialTheme.typography.labelSmall,
                             color = PhosphorTextSecondary
                         )

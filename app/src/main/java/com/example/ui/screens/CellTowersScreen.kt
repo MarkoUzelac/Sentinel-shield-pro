@@ -89,6 +89,7 @@ fun CellTowersScreen(
                         onClick = onRefresh,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("towers_refresh_button")
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh Cell Towers", tint = NeonGreen)
@@ -165,6 +166,7 @@ fun CellTowersScreen(
                                 },
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("towers_copy_serving_button")
                             ) {
                                 Icon(Icons.Default.ContentCopy, contentDescription = "Copy Serving Cell Telemetry", tint = NeonCyan, modifier = Modifier.size(18.dp))

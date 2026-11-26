@@ -172,15 +172,15 @@ class VpnRepositoryTest {
         assertEquals("engage.cloudflareclient.com:2408", repo.vpnState.value.configSummary.endpoint)
 
         // Write failure during save with separate failing-write prefs instance must NOT misreport invalid config
-        val writeFailPrefs = InMemorySharedPreferences(
-            failOnWrite = { GeneralSecurityException("Keystore write key invalidated") }
-        )
+        val writeFailPrefs = InMemorySharedPreferences()
         val repoWriteFail = VpnRepository(
             context = context,
             evidenceLogDao = database.evidenceLogDao(),
             encryptedPrefsProvider = { writeFailPrefs },
             autoProvisionInInit = false
         )
+        // Arm write key invalidation after initial bundled template bootstrap completes
+        writeFailPrefs.failOnWrite = { GeneralSecurityException("Keystore write key invalidated") }
         val saveResult = repoWriteFail.saveAndValidateWireGuardConfig(sampleUserConfig)
         assertTrue(saveResult.isSuccess)
         assertFalse(repoWriteFail.vaultStorageEncrypted)
@@ -347,8 +347,8 @@ class VpnRepositoryTest {
     }
 
     private class InMemorySharedPreferences(
-        private val failOnRead: (() -> Throwable)? = null,
-        private val failOnWrite: (() -> Throwable)? = null
+        var failOnRead: (() -> Throwable)? = null,
+        var failOnWrite: (() -> Throwable)? = null
     ) : SharedPreferences {
         private val data = linkedMapOf<String, Any?>()
 

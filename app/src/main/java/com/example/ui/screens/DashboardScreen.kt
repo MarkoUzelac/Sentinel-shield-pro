@@ -273,7 +273,9 @@ fun DashboardScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 },
-                                modifier = Modifier.minimumInteractiveComponentSize()
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
                             )
                         }
                     }
@@ -282,7 +284,7 @@ fun DashboardScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 TelemetryRow("Power Profile", state.serviceState.batteryMode, accentColor = PhosphorCyan)
                 TelemetryRow("Service Callbacks", state.serviceState.callbackCount.toString())
-                TelemetryRow("WorkManager Backup", if (state.serviceState.workManagerScheduled) "SCHEDULED (15m)" else "IDLE")
+                TelemetryRow("WorkManager Idle Sync", if (state.serviceState.workManagerScheduled) "SCHEDULED (15m · IDLE)" else "PAUSED")
             }
 
             // System Integrity Matrix

@@ -73,6 +73,7 @@ fun NetworkAuditScreen(
                     onClick = onRefresh,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("network_audit_refresh_button")
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh Network Capabilities", tint = NeonGreen)

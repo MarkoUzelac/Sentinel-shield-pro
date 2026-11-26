@@ -343,7 +343,7 @@ class UiAccessibilityAndStateTest {
         composeRule.onNodeWithTag("notif_test_alert_button")
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("notifications_empty_state"))
+        composeRule.onNodeWithTag("notifications_list").performScrollToNode(hasTestTag("notifications_empty_state"))
         composeRule.onNodeWithTag("notifications_empty_state").assertIsDisplayed()
     }
 

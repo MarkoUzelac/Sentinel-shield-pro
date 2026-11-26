@@ -173,8 +173,21 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
 
     init {
         observeReactiveCollectors()
+        syncIdleWorkerOnStartup()
         runInitializationAudit()
         startAutoRefresh()
+    }
+
+    private fun syncIdleWorkerOnStartup() {
+        val ctx = getApplication<Application>()
+        val enabled = CellTelemetryWorker.isIdleSyncEnabled(ctx)
+        if (enabled) {
+            val scheduled = runCatching { CellTelemetryWorker.schedulePeriodicSync(ctx) }.isSuccess
+            sharedRepo.updateServiceRunning(
+                isRunning = sharedRepo.serviceState.value.isForegroundRunning,
+                workManagerScheduled = scheduled
+            )
+        }
     }
 
     private fun observeReactiveCollectors() {
@@ -339,7 +352,8 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                 wifi = wifiEv,
                 ble = bleEv,
                 network = netCheck.network,
-                vpn = netCheck.vpn
+                vpn = netCheck.vpn,
+                signalThresholdDbm = notificationRepository.preferences.value.signalThresholdDbm
             )
             updateInitStep("09", InitStepStatus.READY, "${secEvents.size} active posture checks audited")
             delay(100)
@@ -410,7 +424,8 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                 wifi = wifiEvidence,
                 ble = bleEvidence,
                 network = netAudit.network,
-                vpn = netAudit.vpn
+                vpn = netAudit.vpn,
+                signalThresholdDbm = notificationRepository.preferences.value.signalThresholdDbm
             )
             notificationRepository.dispatchEvents(secEvents)
 
@@ -517,8 +532,9 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     fun clearPersistedHistory() { viewModelScope.launch { sharedRepo.clearPersistedHistory() } }
 
     fun setBackgroundWorkerEnabled(enabled: Boolean) {
-        if (enabled) CellTelemetryService.scheduleBackgroundWorker(getApplication())
-        else CellTelemetryService.cancelBackgroundWorker(getApplication())
+        val ctx = getApplication<Application>()
+        if (enabled) CellTelemetryWorker.schedulePeriodicSync(ctx)
+        else CellTelemetryWorker.cancelPeriodicSync(ctx)
         sharedRepo.updateServiceRunning(
             isRunning = sharedRepo.serviceState.value.isForegroundRunning,
             workManagerScheduled = enabled

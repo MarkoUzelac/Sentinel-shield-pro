@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -206,6 +208,7 @@ fun CellTelemetryScreen(
                             onClick = { cellViewModel.clearTelemetry() },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("cell_clear_button")
                         ) {
                             Icon(
@@ -267,6 +270,7 @@ fun CellTelemetryScreen(
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
                                 .testTag("cell_filter_${tech.lowercase()}")
                         )
                     }
@@ -573,6 +577,7 @@ private fun CellTelemetryRow(
                         onClick = onDelete,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("delete_cell_${entity.id}")
                     ) {
                         Icon(

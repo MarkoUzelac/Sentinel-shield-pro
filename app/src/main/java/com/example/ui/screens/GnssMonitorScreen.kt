@@ -91,6 +91,7 @@ fun GnssMonitorScreen(
                             onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("gnss_location_settings_button")
                         ) {
                             Icon(Icons.Default.LocationOn, contentDescription = "Open Location Settings", tint = PhosphorCyan)
@@ -99,6 +100,7 @@ fun GnssMonitorScreen(
                             onClick = onRefresh,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("gnss_refresh_button")
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh GNSS", tint = PhosphorPrimary)

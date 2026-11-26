@@ -55,7 +55,8 @@ class SecurityRepository(
         wifi: WifiEvidence,
         ble: BleEvidence,
         network: NetworkEvidence,
-        vpn: VpnEvidence
+        vpn: VpnEvidence,
+        signalThresholdDbm: Int = -105
     ): List<SecurityEvent> {
         val nowMs = System.currentTimeMillis()
         val capturedAt = utcNow(nowMs)
@@ -135,6 +136,25 @@ class SecurityRepository(
                     title = "Single-Cell Visibility (0 Neighbors Reported)",
                     explanation = "Only the serving cell was returned by the modem despite strong signal. Many Android devices throttle neighbor updates when idle.",
                     recommendedAction = "Tap Refresh or enable FGS live monitoring before drawing conclusions.",
+                    category = "CELLULAR",
+                    targetScreen = "SIGNAL"
+                )
+            }
+
+            // 4. Cellular signal strength drop below user-defined threshold
+            val dbm = serving.signalDbm
+            if (dbm != null && dbm < signalThresholdDbm) {
+                events += SecurityEvent(
+                    id = "signal_drop_${nowMs}",
+                    timestamp = capturedAt,
+                    source = "Android TelephonyManager",
+                    technicalEvidence = "Serving ${serving.technology} signal strength $dbm dBm is below user threshold $signalThresholdDbm dBm",
+                    severity = SecuritySeverity.MEDIUM,
+                    classification = SecurityClassification.UNUSUAL,
+                    confidence = "DIRECT_MEASUREMENT",
+                    title = "Cellular Signal Strength Below Threshold ($dbm dBm)",
+                    explanation = "Your serving cellular signal strength has dropped to $dbm dBm, which is below your configured warning threshold of $signalThresholdDbm dBm.",
+                    recommendedAction = "Move to an open area or verify network connectivity.",
                     category = "CELLULAR",
                     targetScreen = "SIGNAL"
                 )

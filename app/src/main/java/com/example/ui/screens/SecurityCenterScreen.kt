@@ -75,6 +75,7 @@ fun SecurityCenterScreen(
                         onClick = onRefresh,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("security_refresh_button")
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh Security Findings", tint = NeonGreen)

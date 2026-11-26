@@ -87,6 +87,7 @@ fun EvidenceReportsScreen(
                         onClick = { showConfirmClear = true },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("evidence_clear_all_button")
                     ) {
                         Icon(Icons.Default.DeleteSweep, contentDescription = "Clear All Evidence", tint = PhosphorAmber)
@@ -124,6 +125,7 @@ fun EvidenceReportsScreen(
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
                             .testTag("evidence_filter_${dom.lowercase()}")
                     )
                 }
@@ -235,6 +237,7 @@ fun EvidenceReportsScreen(
                                 onClick = { onDeleteLog(entry.id) },
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("evidence_delete_${entry.id}")
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = "Delete Evidence Entry", tint = TextMuted, modifier = Modifier.size(18.dp))

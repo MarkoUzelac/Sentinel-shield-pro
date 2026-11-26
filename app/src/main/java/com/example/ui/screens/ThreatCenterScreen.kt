@@ -90,6 +90,7 @@ fun ThreatCenterScreen(
                         onClick = onRefresh,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("threat_center_refresh_button")
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh Security Audit", tint = PhosphorPrimary)

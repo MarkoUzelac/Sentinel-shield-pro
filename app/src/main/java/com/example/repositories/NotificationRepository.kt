@@ -55,6 +55,7 @@ class NotificationRepository(
     private val quietEnabledKey = booleanPreferencesKey("quiet_hours_enabled")
     private val quietStartKey = intPreferencesKey("quiet_start_hour")
     private val quietEndKey = intPreferencesKey("quiet_end_hour")
+    private val signalThresholdKey = intPreferencesKey("signal_threshold_dbm")
 
     private val cooldownMap = ConcurrentHashMap<String, Long>()
     private val eventCooldownMs = 10 * 60_000L
@@ -78,7 +79,8 @@ class NotificationRepository(
                 minimumSeverity = sev,
                 quietHoursEnabled = prefs[quietEnabledKey] ?: false,
                 quietStartHour = prefs[quietStartKey] ?: 22,
-                quietEndHour = prefs[quietEndKey] ?: 7
+                quietEndHour = prefs[quietEndKey] ?: 7,
+                signalThresholdDbm = prefs[signalThresholdKey] ?: -105
             )
         }
     }
@@ -110,6 +112,7 @@ class NotificationRepository(
                 p[quietEnabledKey] = updated.quietHoursEnabled
                 p[quietStartKey] = updated.quietStartHour
                 p[quietEndKey] = updated.quietEndHour
+                p[signalThresholdKey] = updated.signalThresholdDbm
             }
         }
     }

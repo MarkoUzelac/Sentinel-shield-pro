@@ -29,10 +29,6 @@ import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.example.MainActivity
 import com.example.data.CellRepository
 import com.example.model.CellSignalMetric
@@ -48,7 +44,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 /**
  * CellTelemetryService — Android Foreground Service for continuous cellular RF telemetry.
@@ -612,22 +607,11 @@ class CellTelemetryService : Service() {
         }
 
         fun scheduleBackgroundWorker(context: Context) {
-            val constraints = Constraints.Builder()
-                .setRequiresBatteryNotLow(true)
-                .build()
-            val workRequest = PeriodicWorkRequestBuilder<CellTelemetryWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(constraints)
-                .build()
-
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                CellTelemetryWorker.UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
-                workRequest
-            )
+            CellTelemetryWorker.schedulePeriodicSync(context)
         }
 
         fun cancelBackgroundWorker(context: Context) {
-            WorkManager.getInstance(context).cancelUniqueWork(CellTelemetryWorker.UNIQUE_WORK_NAME)
+            CellTelemetryWorker.cancelPeriodicSync(context)
         }
     }
 }

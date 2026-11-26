@@ -82,6 +82,7 @@ fun WifiAnalysisScreen(
                         onClick = onRefresh,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("wifi_refresh_button")
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh Wi-Fi Scan", tint = PhosphorPrimary)

@@ -102,6 +102,7 @@ fun BleDiscoveryScreen(
                             onClick = onClearDiscovered,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("ble_clear_button")
                         ) {
                             Icon(Icons.Default.ClearAll, contentDescription = "Clear BLE Cache", tint = PhosphorAmber)
@@ -110,6 +111,7 @@ fun BleDiscoveryScreen(
                             onClick = onStartOrRefreshScan,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("ble_refresh_button")
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = "Start/Refresh BLE Scan", tint = PhosphorPrimary)
@@ -180,6 +182,7 @@ fun BleDiscoveryScreen(
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
                                 .testTag("ble_filter_${key.lowercase()}")
                         )
                     }

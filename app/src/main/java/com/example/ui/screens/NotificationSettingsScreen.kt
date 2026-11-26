@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,7 +47,8 @@ fun NotificationSettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp),
+                .widthIn(max = 760.dp)
+                .testTag("notifications_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -163,6 +165,33 @@ fun NotificationSettingsScreen(
                                 .minimumInteractiveComponentSize()
                                 .testTag("notif_quiet_hours_switch")
                         )
+                    }
+                }
+            }
+
+            // Cellular Signal Drop Threshold
+            item {
+                TacticalCard(title = "Cellular Signal Drop Threshold", icon = Icons.Default.SignalCellularAlt) {
+                    Text("Alert when serving cell RSSI/RSRP drops below", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(-85, -95, -105, -115).forEach { threshold ->
+                            val label = "$threshold dBm"
+                            FilterChip(
+                                selected = prefs.signalThresholdDbm == threshold,
+                                onClick = { onUpdatePrefs(prefs.copy(signalThresholdDbm = threshold)) },
+                                label = { Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("notif_signal_thresh_$threshold")
+                            )
+                        }
                     }
                 }
             }

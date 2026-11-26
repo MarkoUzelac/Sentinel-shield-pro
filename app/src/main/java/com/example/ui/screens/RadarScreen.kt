@@ -278,6 +278,7 @@ fun RadarScreen(
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
                             .testTag("radar_filter_${filterKey.lowercase()}")
                     )
                 }

@@ -170,7 +170,8 @@ data class NotificationPreferences(
     val minimumSeverity: SecuritySeverity = SecuritySeverity.LOW,
     val quietHoursEnabled: Boolean = false,
     val quietStartHour: Int = 22,
-    val quietEndHour: Int = 7
+    val quietEndHour: Int = 7,
+    val signalThresholdDbm: Int = -105
 )
 
 /**

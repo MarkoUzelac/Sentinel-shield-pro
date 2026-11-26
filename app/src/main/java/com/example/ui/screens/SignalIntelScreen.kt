@@ -74,6 +74,7 @@ fun SignalIntelScreen(
                     onClick = onRefresh,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("signal_intel_refresh_button")
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh Signal Telemetry", tint = NeonGreen)

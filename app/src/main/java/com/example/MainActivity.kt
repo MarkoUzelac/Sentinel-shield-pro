@@ -291,6 +291,7 @@ fun SentinelMainApp(
                         enabled = !state.isRefreshing,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("appbar_refresh_action")
                     ) {
                         if (state.isRefreshing) {
@@ -307,6 +308,7 @@ fun SentinelMainApp(
                         },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("appbar_settings_shortcut")
                     ) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings Shortcut", tint = PhosphorCyan)
@@ -508,6 +510,7 @@ fun SentinelMainApp(
                                 ),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
                                     .testTag("cmd_subtab_${sub.name.lowercase()}")
                             )
                         }

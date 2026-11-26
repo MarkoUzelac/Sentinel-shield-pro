@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -100,6 +101,73 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
         snapshot: CellularSnapshot,
         fromServiceCallback: Boolean = false
     ) {
+        val (finalSnapshot, mergedEntities) = prepareAndUpdateSnapshotState(snapshot, fromServiceCallback)
+
+        // Persist captured cellular telemetry to Room database on Dispatchers.IO (debounced for battery/flash efficiency)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (mergedEntities.isNotEmpty() && (fromServiceCallback || nowElapsed - lastPersistElapsedMs >= persistDebounceMs)) {
+            lastPersistElapsedMs = nowElapsed
+            val wallTimeMs = System.currentTimeMillis()
+            val source = if (fromServiceCallback) "CellTelemetryService" else "CellularCollector"
+            repoScope.launch {
+                persistMergedEntitiesToRoom(
+                    mergedEntities = mergedEntities,
+                    snapshot = finalSnapshot,
+                    wallTimeMs = wallTimeMs,
+                    source = source
+                )
+            }
+        }
+
+        // Kick off throttled asynchronous coordinate lookups ONLY for cells lacking coordinates
+        scheduleCoordinateLookups(mergedEntities)
+    }
+
+    /**
+     * Synchronously captures state updates, persists observed cellular telemetry to Room,
+     * and resolves missing cell tower coordinates via OpenCellID on [Dispatchers.IO].
+     * Used by [CellTelemetryWorker] so WorkManager does not report success before I/O completes.
+     */
+    suspend fun syncCellularSnapshotAndResolve(
+        snapshot: CellularSnapshot,
+        sourceTag: String = "CellTelemetryWorker"
+    ): Int = withContext(Dispatchers.IO) {
+        val (finalSnapshot, mergedEntities) = synchronized(this@SentinelTelemetryRepository) {
+            prepareAndUpdateSnapshotState(snapshot, fromServiceCallback = false)
+        }
+        if (mergedEntities.isEmpty()) return@withContext 0
+
+        val wallTimeMs = System.currentTimeMillis()
+        lastPersistElapsedMs = SystemClock.elapsedRealtime()
+        persistMergedEntitiesToRoom(
+            mergedEntities = mergedEntities,
+            snapshot = finalSnapshot,
+            wallTimeMs = wallTimeMs,
+            source = sourceTag
+        )
+
+        val now = SystemClock.elapsedRealtime()
+        val candidates = mergedEntities.filter { cell ->
+            cell.coordinates == null &&
+                cell.mcc != null &&
+                cell.mnc != null &&
+                cell.areaCode != null &&
+                cell.cellId != null
+        }
+        for (cell in candidates) {
+            val lastAttempt = lookupTimestamps[cell.id] ?: 0L
+            if (now - lastAttempt < lookupCooldownMs) continue
+            lookupTimestamps[cell.id] = now
+            resolveCellAndUpdateFlows(cell)
+        }
+
+        mergedEntities.size
+    }
+
+    private fun prepareAndUpdateSnapshotState(
+        snapshot: CellularSnapshot,
+        fromServiceCallback: Boolean
+    ): Pair<CellularSnapshot, List<CellEntity>> {
         val enrichedCells = snapshot.cells.mapIndexed { index, cell ->
             val id = GeospatialEngine.buildCellEntityId(cell, index)
             val cached = coordinateCache[id]
@@ -130,51 +198,48 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
                 )
             }
         }
+        return finalSnapshot to mergedEntities
+    }
 
-        // Persist captured cellular telemetry to Room database on Dispatchers.IO (debounced for battery/flash efficiency)
-        val nowElapsed = SystemClock.elapsedRealtime()
-        if (mergedEntities.isNotEmpty() && (fromServiceCallback || nowElapsed - lastPersistElapsedMs >= persistDebounceMs)) {
-            lastPersistElapsedMs = nowElapsed
-            val wallTimeMs = System.currentTimeMillis()
-            repoScope.launch {
-                try {
-                    cellHistoryRepository.recordSnapshot(mergedEntities, timestampMs = wallTimeMs)
-                    database.persistenceCellDao().insertAll(
-                        mergedEntities.map { cell ->
-                            com.example.persistence.CellEntity(
-                                cellId = cell.cellId,
-                                mcc = cell.mcc,
-                                mnc = cell.mnc,
-                                technology = cell.technology,
-                                signalStrength = cell.signalDbm ?: cell.rsrp,
-                                timestamp = wallTimeMs,
-                                areaCode = cell.areaCode,
-                                pci = cell.pci,
-                                registered = cell.registered,
-                                capturedAt = finalSnapshot.capturedAt
-                            )
-                        }
+    private suspend fun persistMergedEntitiesToRoom(
+        mergedEntities: List<CellEntity>,
+        snapshot: CellularSnapshot,
+        wallTimeMs: Long,
+        source: String
+    ) {
+        try {
+            cellHistoryRepository.recordSnapshot(mergedEntities, timestampMs = wallTimeMs)
+            database.persistenceCellDao().insertAll(
+                mergedEntities.map { cell ->
+                    com.example.persistence.CellEntity(
+                        cellId = cell.cellId,
+                        mcc = cell.mcc,
+                        mnc = cell.mnc,
+                        technology = cell.technology,
+                        signalStrength = cell.signalDbm ?: cell.rsrp,
+                        timestamp = wallTimeMs,
+                        areaCode = cell.areaCode,
+                        pci = cell.pci,
+                        registered = cell.registered,
+                        capturedAt = snapshot.capturedAt
                     )
-                    val serving = mergedEntities.firstOrNull { it.registered } ?: mergedEntities.first()
-                    database.evidenceLogDao().insertLog(
-                        com.example.data.local.EvidenceLogEntity(
-                            domain = "CELLULAR",
-                            timestampMs = wallTimeMs,
-                            capturedAt = finalSnapshot.capturedAt,
-                            source = if (fromServiceCallback) "CellTelemetryService" else "CellularCollector",
-                            measurement = "${serving.technology} CI=${serving.cellId ?: "?"} ${serving.signalDbm ?: "--"} dBm",
-                            confidence = serving.confidenceLabel,
-                            verificationStatus = finalSnapshot.status.name,
-                            details = "MCC=${serving.mcc ?: "--"} MNC=${serving.mnc ?: "--"} TAC=${serving.areaCode ?: "--"} PCI=${serving.pci ?: "--"} Neighbors=${mergedEntities.count { !it.registered }}"
-                        )
-                    )
-                } catch (_: Exception) {
                 }
-            }
+            )
+            val serving = mergedEntities.firstOrNull { it.registered } ?: mergedEntities.first()
+            database.evidenceLogDao().insertLog(
+                com.example.data.local.EvidenceLogEntity(
+                    domain = "CELLULAR",
+                    timestampMs = wallTimeMs,
+                    capturedAt = snapshot.capturedAt,
+                    source = source,
+                    measurement = "${serving.technology} CI=${serving.cellId ?: "?"} ${serving.signalDbm ?: "--"} dBm",
+                    confidence = serving.confidenceLabel,
+                    verificationStatus = snapshot.status.name,
+                    details = "MCC=${serving.mcc ?: "--"} MNC=${serving.mnc ?: "--"} TAC=${serving.areaCode ?: "--"} PCI=${serving.pci ?: "--"} Neighbors=${mergedEntities.count { !it.registered }}"
+                )
+            )
+        } catch (_: Exception) {
         }
-
-        // Kick off throttled asynchronous coordinate lookups ONLY for cells lacking coordinates
-        scheduleCoordinateLookups(mergedEntities)
     }
 
     private fun scheduleCoordinateLookups(entities: List<CellEntity>) {
@@ -191,30 +256,32 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
             lookupTimestamps[cell.id] = now
 
             repoScope.launch {
-                val resolved = cellTowerRepository.resolveAndCache(cell.id, cell.toCellEvidence())
-                if (resolved != null) {
-                    coordinateCache[cell.id] = resolved
-                    _cellEntities.update { list ->
-                        list.map { item ->
-                            if (item.id == cell.id) {
-                                item.copy(
-                                    coordinates = resolved,
-                                    locationVerificationStatus = LocationVerificationStatus.VERIFIED_EXTERNAL,
-                                    confidenceLabel = if (item.registered) "SERVING_LOCATED_VERIFIED" else "NEIGHBOR_LOCATED_VERIFIED"
-                                )
-                            } else item
-                        }
-                    }
-                    _cellularSnapshot.update { snap ->
-                        val updatedCells = snap.cells.mapIndexed { idx, c ->
-                            if (GeospatialEngine.buildCellEntityId(c, idx) == cell.id) {
-                                c.copy(coordinates = resolved)
-                            } else c
-                        }
-                        snap.copy(cells = updatedCells)
-                    }
-                }
+                resolveCellAndUpdateFlows(cell)
             }
+        }
+    }
+
+    private suspend fun resolveCellAndUpdateFlows(cell: CellEntity) {
+        val resolved = cellTowerRepository.resolveAndCache(cell.id, cell.toCellEvidence()) ?: return
+        coordinateCache[cell.id] = resolved
+        _cellEntities.update { list ->
+            list.map { item ->
+                if (item.id == cell.id) {
+                    item.copy(
+                        coordinates = resolved,
+                        locationVerificationStatus = LocationVerificationStatus.VERIFIED_EXTERNAL,
+                        confidenceLabel = if (item.registered) "SERVING_LOCATED_VERIFIED" else "NEIGHBOR_LOCATED_VERIFIED"
+                    )
+                } else item
+            }
+        }
+        _cellularSnapshot.update { snap ->
+            val updatedCells = snap.cells.mapIndexed { idx, c ->
+                if (GeospatialEngine.buildCellEntityId(c, idx) == cell.id) {
+                    c.copy(coordinates = resolved)
+                } else c
+            }
+            snap.copy(cells = updatedCells)
         }
     }
 

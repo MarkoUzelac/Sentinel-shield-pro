@@ -285,6 +285,7 @@ fun PermissionSetupWizard(
                 onClick = openAppSettings,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("wizard_app_settings_button")
             ) {
                 Icon(Icons.Default.Settings, contentDescription = "Open App Settings", tint = PhosphorCyan)

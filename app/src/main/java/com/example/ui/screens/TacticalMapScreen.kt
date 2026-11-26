@@ -234,6 +234,7 @@ fun TacticalMapScreen(
                     onClick = { showLayerSheet = !showLayerSheet },
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("map_layers_toggle_button")
                 ) {
                     Icon(Icons.Default.Layers, contentDescription = "Toggle Layers", tint = PhosphorPrimary)
@@ -252,6 +253,7 @@ fun TacticalMapScreen(
                     },
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("map_recenter_button")
                 ) {
                     Icon(Icons.Default.MyLocation, contentDescription = "Center on GPS", tint = PhosphorCyan)
@@ -260,6 +262,7 @@ fun TacticalMapScreen(
                     onClick = onRefresh,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("map_refresh_button")
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh Telemetry", tint = PhosphorPrimary)
@@ -285,6 +288,7 @@ fun TacticalMapScreen(
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
                         .testTag("map_style_${mode.name.lowercase()}")
                 )
             }
@@ -292,31 +296,31 @@ fun TacticalMapScreen(
                 selected = mapLayers.showCellularLayer,
                 onClick = { onToggleLayer { it.copy(showCellularLayer = !it.showCellularLayer) } },
                 label = { Text("CELL", fontSize = 10.sp, maxLines = 1, softWrap = false) },
-                modifier = Modifier.minimumInteractiveComponentSize()
+                modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
             )
             FilterChip(
                 selected = mapLayers.showVerifiedTowersLayer,
                 onClick = { onToggleLayer { it.copy(showVerifiedTowersLayer = !it.showVerifiedTowersLayer) } },
                 label = { Text("TOWERS (${verifiedTowers.size})", fontSize = 10.sp, maxLines = 1, softWrap = false) },
-                modifier = Modifier.minimumInteractiveComponentSize()
+                modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
             )
             FilterChip(
                 selected = mapLayers.showGnssLayer,
                 onClick = { onToggleLayer { it.copy(showGnssLayer = !it.showGnssLayer) } },
                 label = { Text("GNSS", fontSize = 10.sp, maxLines = 1, softWrap = false) },
-                modifier = Modifier.minimumInteractiveComponentSize()
+                modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
             )
             FilterChip(
                 selected = mapLayers.showBleLayer,
                 onClick = { onToggleLayer { it.copy(showBleLayer = !it.showBleLayer) } },
                 label = { Text("BLE", fontSize = 10.sp, maxLines = 1, softWrap = false) },
-                modifier = Modifier.minimumInteractiveComponentSize()
+                modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
             )
             FilterChip(
                 selected = mapLayers.showWifiLayer,
                 onClick = { onToggleLayer { it.copy(showWifiLayer = !it.showWifiLayer) } },
                 label = { Text("WI-FI", fontSize = 10.sp, maxLines = 1, softWrap = false) },
-                modifier = Modifier.minimumInteractiveComponentSize()
+                modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
             )
         }
 
@@ -332,25 +336,25 @@ fun TacticalMapScreen(
                         selected = mapLayers.showNr5g,
                         onClick = { onToggleLayer { it.copy(showNr5g = !it.showNr5g) } },
                         label = { Text("5G NR", fontSize = 10.sp, maxLines = 1, softWrap = false) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                        modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
                     )
                     FilterChip(
                         selected = mapLayers.showLte4g,
                         onClick = { onToggleLayer { it.copy(showLte4g = !it.showLte4g) } },
                         label = { Text("LTE", fontSize = 10.sp, maxLines = 1, softWrap = false) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                        modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
                     )
                     FilterChip(
                         selected = mapLayers.showLegacy2g3g,
                         onClick = { onToggleLayer { it.copy(showLegacy2g3g = !it.showLegacy2g3g) } },
                         label = { Text("2G/3G", fontSize = 10.sp, maxLines = 1, softWrap = false) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                        modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
                     )
                     FilterChip(
                         selected = mapLayers.showGpsAccuracyRing,
                         onClick = { onToggleLayer { it.copy(showGpsAccuracyRing = !it.showGpsAccuracyRing) } },
                         label = { Text("GPS RING", fontSize = 10.sp, maxLines = 1, softWrap = false) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                        modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
                     )
                 }
             }
