@@ -110,10 +110,16 @@ class VpnRepository(
     init {
         loadSavedConfigSummary()
         refreshSystemPermissionAndDns()
+        if (readStoredConfig().isNullOrBlank()) {
+            provisionFreeWireGuardProfile(autoConnectAfter = false)
+        }
     }
 
     fun selectProtocol(protocol: VpnProtocol) {
         _vpnState.update { it.copy(protocol = protocol, errorMessage = null) }
+        if (protocol == VpnProtocol.OPENVPN && _vpnState.value.freeOpenVpnServers.isEmpty()) {
+            fetchFreeOpenVpnDirectory()
+        }
     }
 
     fun getVpnConsentIntent(): Intent? = try {
@@ -398,6 +404,12 @@ class VpnRepository(
 
             result.fold(
                 onSuccess = { conf ->
+                    // Do not overwrite if user or test saved a profile while auto-provisioning ran
+                    val existing = readStoredConfig()
+                    if (!autoConnectAfter && !existing.isNullOrBlank()) {
+                        _vpnState.update { it.copy(isProvisioningWireGuard = false) }
+                        return@fold
+                    }
                     val saved = saveAndValidateWireGuardConfig(conf)
                     _vpnState.update { it.copy(isProvisioningWireGuard = false) }
                     if (saved.isSuccess) {
@@ -417,7 +429,11 @@ class VpnRepository(
                         it.copy(
                             isProvisioningWireGuard = false,
                             connectionStatus = if (autoConnectAfter) VpnConnectionStatus.ERROR else it.connectionStatus,
-                            errorMessage = "Auto-provisioning WireGuard failed: ${err.message ?: err.javaClass.simpleName}. Check internet connectivity or import a .conf manually."
+                            errorMessage = if (autoConnectAfter) {
+                                "Auto-provisioning WireGuard failed: ${err.message ?: err.javaClass.simpleName}. Check internet connectivity or import a .conf manually."
+                            } else {
+                                it.errorMessage
+                            }
                         )
                     }
                     recordVpnAudit("WARP_PROVISION_ERROR", err.message ?: "Registration failed")

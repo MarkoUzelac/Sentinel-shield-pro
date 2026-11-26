@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.EvidenceStatus
@@ -29,7 +28,7 @@ fun VpnSettingsScreen(
     openCellIdConfig: OpenCellIdConfig,
     customSatelliteUrl: String,
     permissionState: PermissionDashboardState,
-    onSaveOpenCellIdKey: (String) -> Unit,
+    onSaveOpenCellIdKey: (String) -> Unit = {},
     onClearTowerCache: () -> Unit,
     onSaveSatelliteUrl: (String) -> Unit,
     onSetRefreshInterval: (Int) -> Unit,
@@ -45,8 +44,6 @@ fun VpnSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
-    var apiKeyInput by remember { mutableStateOf("") }
-    var satUrlInput by remember(customSatelliteUrl) { mutableStateOf(customSatelliteUrl) }
 
     Column(
         modifier = modifier
@@ -124,94 +121,65 @@ fun VpnSettingsScreen(
             }
         }
 
-        // OpenCellID Real Database Key & Cache Management
+        // OpenCellID Real Database Status & Cache Management (configured via Secrets / BuildConfig)
         TacticalCard(
             title = "OpenCellID Tower Registry API",
             icon = Icons.Default.CellTower,
             status = if (openCellIdConfig.apiKeyConfigured) EvidenceStatus.ACTIVE else EvidenceStatus.UNAVAILABLE
         ) {
-            TelemetryRow("API Key Status", if (openCellIdConfig.apiKeyConfigured) "CONFIGURED (LOCAL DATASTORE)" else "NOT CONFIGURED", accentColor = if (openCellIdConfig.apiKeyConfigured) PhosphorSecondaryGreen else PhosphorAmber)
+            TelemetryRow(
+                "API Key Status",
+                if (openCellIdConfig.apiKeyConfigured) "CONFIGURED (BUILD SECRETS)" else "NOT CONFIGURED IN SECRETS",
+                accentColor = if (openCellIdConfig.apiKeyConfigured) PhosphorSecondaryGreen else PhosphorAmber
+            )
             TelemetryRow("Cached Cell Towers", "${openCellIdConfig.cachedTowerCount} towers cached")
             TelemetryRow("Last Lookup Status", openCellIdConfig.lastSyncStatus)
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = apiKeyInput,
-                onValueChange = { apiKeyInput = it },
-                label = { Text("OpenCellID API Key (stored locally)") },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("settings_opencellid_key_input")
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        onSaveOpenCellIdKey(apiKeyInput)
-                        apiKeyInput = ""
-                    },
-                    enabled = apiKeyInput.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = PhosphorPrimary, contentColor = PhosphorBgPrimary),
-                    modifier = Modifier.weight(1f).testTag("settings_save_opencellid_button")
-                ) {
-                    Text("SAVE KEY", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                OutlinedButton(
-                    onClick = onClearTowerCache,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("CLEAR TOWER CACHE", fontSize = 10.sp)
-                }
+            OutlinedButton(
+                onClick = onClearTowerCache,
+                modifier = Modifier.fillMaxWidth().testTag("settings_clear_tower_cache_button")
+            ) {
+                Text("CLEAR TOWER CACHE", fontSize = 10.sp)
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = openCellIdConfig.attribution, fontSize = 9.sp, color = TextMuted)
         }
 
-        // Configurable Satellite Map Tile Endpoint (MapLibre EOX Sentinel-2 active by default)
+        // MapLibre Built-In Satellite Imagery Presets (zero manual URL entry)
         TacticalCard(
             title = "MapLibre Satellite Tile Provider",
-            icon = Icons.Default.Map
+            icon = Icons.Default.Map,
+            status = EvidenceStatus.ACTIVE
         ) {
-            Text(
-                text = "Satellite mode defaults to MapLibre's public EOX Sentinel-2 Cloudless raster layer (no API key required). You may override it below with Esri World Imagery or a custom HTTPS XYZ URL.",
-                style = MaterialTheme.typography.bodySmall,
-                color = PhosphorTextSecondary
+            val esriUrl = com.example.repositories.OpenStreetMapProvider.ESRI_WORLD_IMAGERY_TILE_URL
+            val isEsriSelected = customSatelliteUrl == esriUrl
+            TelemetryRow(
+                "Active Satellite Feed",
+                if (isEsriSelected) "Esri World Imagery" else "EOX Sentinel-2 Cloudless (MapLibre)",
+                accentColor = PhosphorCyan
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        satUrlInput = ""
-                        onSaveSatelliteUrl("")
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("EOX SENTINEL-2 (DEFAULT)", fontSize = 9.sp)
-                }
-                OutlinedButton(
-                    onClick = {
-                        val esri = com.example.repositories.OpenStreetMapProvider.ESRI_WORLD_IMAGERY_TILE_URL
-                        satUrlInput = esri
-                        onSaveSatelliteUrl(esri)
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("ESRI IMAGERY", fontSize = 9.sp)
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            OutlinedTextField(
-                value = satUrlInput,
-                onValueChange = { satUrlInput = it },
-                label = { Text("Custom Satellite Tile URL (https://.../{z}/{x}/{y})") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Button(
-                onClick = { onSaveSatelliteUrl(satUrlInput) },
-                colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorCyan)
-            ) {
-                Text("SAVE TILE TEMPLATE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                FilterChip(
+                    selected = !isEsriSelected,
+                    onClick = { onSaveSatelliteUrl("") },
+                    label = { Text("EOX SENTINEL-2", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PhosphorPrimary.copy(alpha = 0.22f),
+                        selectedLabelColor = PhosphorPrimary
+                    ),
+                    modifier = Modifier.weight(1f).testTag("settings_sat_eox_chip")
+                )
+                FilterChip(
+                    selected = isEsriSelected,
+                    onClick = { onSaveSatelliteUrl(esriUrl) },
+                    label = { Text("ESRI IMAGERY", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PhosphorCyan.copy(alpha = 0.22f),
+                        selectedLabelColor = PhosphorCyan
+                    ),
+                    modifier = Modifier.weight(1f).testTag("settings_sat_esri_chip")
+                )
             }
         }
 

@@ -117,9 +117,29 @@ fun TacticalMapScreen(
     // Load or switch MapLibre style cleanly
     LaunchedEffect(mapLibreRef, styleJson) {
         val map = mapLibreRef ?: return@LaunchedEffect
-        map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
-            ensureOverlaySourcesAndLayers(style)
-            loadedStyleRef = style
+        try {
+            map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
+                if (style.isFullyLoaded) {
+                    ensureOverlaySourcesAndLayers(style)
+                    loadedStyleRef = style
+                    syncOverlayGeoJson(
+                        style = style,
+                        state = state,
+                        verifiedTowers = verifiedTowers,
+                        layers = mapLayers,
+                        selectedCellId = selectedCellEntity?.id
+                    )
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    // Update GeoJSON sources & visibility whenever live telemetry or layer toggles change
+    LaunchedEffect(loadedStyleRef, state.gps, state.cellEntities, verifiedTowers, mapLayers, selectedCellEntity) {
+        val style = loadedStyleRef ?: return@LaunchedEffect
+        if (!style.isFullyLoaded) return@LaunchedEffect
+        try {
             syncOverlayGeoJson(
                 style = style,
                 state = state,
@@ -127,19 +147,8 @@ fun TacticalMapScreen(
                 layers = mapLayers,
                 selectedCellId = selectedCellEntity?.id
             )
+        } catch (_: Exception) {
         }
-    }
-
-    // Update GeoJSON sources & visibility whenever live telemetry or layer toggles change
-    LaunchedEffect(loadedStyleRef, state.gps, state.cellEntities, verifiedTowers, mapLayers, selectedCellEntity) {
-        val style = loadedStyleRef ?: return@LaunchedEffect
-        syncOverlayGeoJson(
-            style = style,
-            state = state,
-            verifiedTowers = verifiedTowers,
-            layers = mapLayers,
-            selectedCellId = selectedCellEntity?.id
-        )
     }
 
     // Radar -> Map Synchronization: smoothly fly camera when user taps a located cell

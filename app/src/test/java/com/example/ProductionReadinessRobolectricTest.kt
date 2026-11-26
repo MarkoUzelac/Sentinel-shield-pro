@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.CellRepository
@@ -368,5 +369,72 @@ class ProductionReadinessRobolectricTest {
         assertEquals("TCP", parsedServers[0].protocol)
         assertEquals("203.0.113.5 443", parsedServers[0].remoteEndpoint)
         assertEquals(listOf("1.1.1.1"), parsedServers[0].dnsOptions)
+    }
+
+    @Test
+    fun vpnSettingsScreen_containsNoApiKeyOrTileUrlTextFields() {
+        composeRule.setContent {
+            MyApplicationTheme {
+                com.example.ui.screens.VpnSettingsScreen(
+                    state = com.example.model.SentinelSystemState(
+                        cellular = com.example.model.CellularSnapshot(
+                            capturedAt = "2026-11-26T00:00:00Z",
+                            status = com.example.model.EvidenceStatus.UNAVAILABLE,
+                            provenance = "unit_test",
+                            freshnessMs = null
+                        ),
+                        gps = com.example.model.GpsEvidence(
+                            capturedAt = "2026-11-26T00:00:00Z",
+                            status = com.example.model.EvidenceStatus.UNAVAILABLE,
+                            provenance = "unit_test",
+                            freshnessMs = null
+                        ),
+                        wifi = com.example.model.WifiEvidence(
+                            capturedAt = "2026-11-26T00:00:00Z",
+                            status = com.example.model.EvidenceStatus.UNAVAILABLE,
+                            provenance = "unit_test",
+                            freshnessMs = null
+                        ),
+                        ble = com.example.model.BleEvidence(
+                            capturedAt = "2026-11-26T00:00:00Z",
+                            status = com.example.model.EvidenceStatus.UNAVAILABLE,
+                            provenance = "unit_test",
+                            freshnessMs = null
+                        ),
+                        network = com.example.model.NetworkEvidence(
+                            capturedAt = "2026-11-26T00:00:00Z",
+                            status = com.example.model.EvidenceStatus.UNAVAILABLE,
+                            provenance = "unit_test",
+                            freshnessMs = null
+                        ),
+                        vpn = com.example.model.VpnEvidence(
+                            capturedAt = "2026-11-26T00:00:00Z",
+                            status = com.example.model.EvidenceStatus.UNAVAILABLE,
+                            provenance = "unit_test",
+                            freshnessMs = null
+                        )
+                    ),
+                    persistedRecordCount = 0,
+                    openCellIdConfig = com.example.model.OpenCellIdConfig(),
+                    customSatelliteUrl = "",
+                    permissionState = com.example.model.PermissionDashboardState(),
+                    onClearTowerCache = {},
+                    onSaveSatelliteUrl = {},
+                    onSetRefreshInterval = {},
+                    onStartService = {},
+                    onStopService = {},
+                    onToggleWorkManager = {},
+                    onOpenPermissionWizard = {},
+                    onOpenNotifications = {},
+                    onOpenEvidenceArchive = {},
+                    onOpenVpnCenter = {},
+                    onRefresh = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("settings_sat_eox_chip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_sat_esri_chip").performScrollTo().assertIsDisplayed()
     }
 }
