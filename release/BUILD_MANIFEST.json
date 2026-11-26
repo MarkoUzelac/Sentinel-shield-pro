@@ -1,0 +1,10 @@
+{
+  "appName": "Sentinel Shield PRO",
+  "packageName": "com.aistudio.sentinelshield.prosec",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "targetSdk": 36,
+  "minSdk": 24,
+  "buildType": "release",
+  "timestamp": "2026-11-25T18:48:34Z"
+}

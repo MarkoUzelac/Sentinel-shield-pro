@@ -1,0 +1,6 @@
+{
+  "name": "Sentinel Shield PRO",
+  "description": "Evidence-first cellular intelligence, cell tower detection, tactical RF radar, and native Android network security platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

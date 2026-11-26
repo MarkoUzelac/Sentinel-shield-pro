@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Sentinel Shield</string>
+    <string name="title_dashboard">Dashboard</string>
+    <string name="title_tactical_map">Tactical Map</string>
+    <string name="title_cell_towers">Cell Towers</string>
+    <string name="title_radar">Radar</string>
+    <string name="title_signal_intel">Signal Intel</string>
+    <string name="title_network_audit">Network Audit</string>
+    <string name="title_security_center">Security Center</string>
+    <string name="title_vpn_settings">VPN &amp; Settings</string>
+</resources>

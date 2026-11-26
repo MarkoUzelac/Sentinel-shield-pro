@@ -1,0 +1,228 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.EvidenceStatus
+import com.example.model.SentinelSystemState
+import com.example.telemetry.evaluateSignalQuality
+import com.example.telemetry.getBandDescription
+import com.example.ui.components.*
+import com.example.ui.theme.*
+
+@Composable
+fun SignalIntelScreen(
+    state: SentinelSystemState,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scrollState = rememberScrollState()
+    val servingCell = state.cellular.servingCell
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "SIGNAL INTELLIGENCE",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "DEEP RF SPECTRUM & PHYSICAL LAYER TELEMETRY",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NeonCyan
+                )
+            }
+
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier.testTag("signal_intel_refresh_button")
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = NeonGreen)
+            }
+        }
+
+        if (servingCell == null) {
+            TacticalCard(
+                title = "RF Physical Layer",
+                icon = Icons.Default.SignalCellularAlt,
+                status = state.cellular.status
+            ) {
+                Text(
+                    text = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
+                        "Cellular radio signal measurements unavailable. Requires ACCESS_FINE_LOCATION and READ_PHONE_STATE permissions."
+                    } else {
+                        "No serving cell currently broadcasting physical layer telemetry to modem."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
+        } else {
+            // Signal Power & Quality Metrics
+            TacticalCard(
+                title = "RF Power & Quality Gauges",
+                icon = Icons.Default.Sensors,
+                status = EvidenceStatus.ACTIVE
+            ) {
+                // Signal dBm & Level
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = evaluateSignalQuality(servingCell.technology, servingCell.signalDbm),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = NeonGreen,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Composite Signal Evaluation",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = servingCell.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = TextTerminalGreen,
+                            fontWeight = FontWeight.Bold
+                        )
+                        SignalStrengthBar(signalDbm = servingCell.signalDbm, signalLevel = servingCell.signalLevel)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = TacticalDarkCardBorder)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Detailed metrics
+                SignalMetricRow(
+                    label = "RSRP (Reference Signal Received Power)",
+                    value = servingCell.rsrp?.let { "$it dBm" } ?: "UNAVAILABLE",
+                    hint = "Optimal: > -80 dBm, Usable: > -105 dBm",
+                    progress = servingCell.rsrp?.let { (it + 140f) / 100f }
+                )
+
+                SignalMetricRow(
+                    label = "RSRQ (Reference Signal Received Quality)",
+                    value = servingCell.rsrq?.let { "$it dB" } ?: "UNAVAILABLE",
+                    hint = "Optimal: > -10 dB, Usable: > -15 dB",
+                    progress = servingCell.rsrq?.let { (it + 20f) / 17f }
+                )
+
+                SignalMetricRow(
+                    label = "SINR (Signal to Interference-plus-Noise)",
+                    value = servingCell.sinr?.let { "$it dB" } ?: "UNAVAILABLE",
+                    hint = "Optimal: > 13 dB, Fair: 0 to 12 dB",
+                    progress = servingCell.sinr?.let { (it + 10f) / 40f }
+                )
+
+                SignalMetricRow(
+                    label = "RSSI (Received Signal Strength Indicator)",
+                    value = servingCell.rssi?.let { "$it dBm" } ?: "UNAVAILABLE",
+                    hint = "Total wideband received power",
+                    progress = servingCell.rssi?.let { (it + 110f) / 60f }
+                )
+            }
+
+            // Frequency Band & Channel Details
+            TacticalCard(
+                title = "Channel & Spectrum Allocation",
+                icon = Icons.Default.Tune
+            ) {
+                servingCell.channelNumber?.let { channel ->
+                    TelemetryRow("Radio Channel (EARFCN/NRARFCN)", channel.toString())
+                    TelemetryRow("Frequency Band Designation", getBandDescription(servingCell.technology, channel))
+                }
+                servingCell.bandwidthKhz?.let {
+                    TelemetryRow("Channel Bandwidth", "${it / 1000} MHz (${it} kHz)")
+                }
+                TelemetryRow("Radio Technology Generation", servingCell.technology)
+                TelemetryRow("Serving State", if (servingCell.registered) "REGISTERED (Serving Traffic)" else "UNREGISTERED")
+
+                EvidenceProvenanceFooter(
+                    source = state.cellular.source,
+                    capturedAt = state.cellular.capturedAt,
+                    provenance = state.cellular.provenance,
+                    freshnessMs = state.cellular.freshnessMs
+                )
+            }
+
+            // SIM Card & Operator Telemetry
+            TacticalCard(
+                title = "SIM & Subscription Intelligence",
+                icon = Icons.Default.SimCard
+            ) {
+                if (state.cellular.subscriptions.isEmpty()) {
+                    Text("No active cellular subscription or SIM card detected.", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+                } else {
+                    state.cellular.subscriptions.forEach { sub ->
+                        TelemetryRow("Carrier Name", sub.carrierName ?: "UNAVAILABLE")
+                        TelemetryRow("Display Name", sub.displayName ?: "UNAVAILABLE")
+                        TelemetryRow("SIM Hardware Slot", "Slot ${sub.simSlotIndex}")
+                        TelemetryRow("Subscription ID", sub.subscriptionId.toString())
+                        TelemetryRow("Country ISO", sub.countryIso ?: "UNAVAILABLE")
+                        TelemetryRow("Roaming Flag", if (sub.isNetworkRoaming) "ROAMING ACTIVE" else "HOME NETWORK")
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SignalMetricRow(
+    label: String,
+    value: String,
+    hint: String,
+    progress: Float? = null,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(text = label, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Text(text = value, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Bold)
+        }
+        if (progress != null) {
+            Spacer(modifier = Modifier.height(4.dp))
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(4.dp),
+                color = NeonCyan,
+                trackColor = TacticalDarkSurfaceVariant
+            )
+        }
+        Text(text = hint, style = MaterialTheme.typography.labelSmall, color = TextMuted, modifier = Modifier.padding(top = 2.dp))
+    }
+}
