@@ -121,7 +121,7 @@ class NotificationRepository(
     fun dispatchEvents(events: List<SecurityEvent>) {
         events.filter { it.severity >= SecuritySeverity.MEDIUM }.forEach { event ->
             val category = mapCategory(event)
-            val key = "${event.category}:${event.title}"
+            val key = event.id
             val nowMs = System.currentTimeMillis()
             val last = cooldownMap[key] ?: 0L
             if (nowMs - last < eventCooldownMs) return@forEach

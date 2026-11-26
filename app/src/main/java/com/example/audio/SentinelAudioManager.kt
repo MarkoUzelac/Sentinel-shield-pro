@@ -28,6 +28,8 @@ class SentinelAudioManager(
 ) : SoundPool.OnLoadCompleteListener {
 
     companion object {
+        private const val MAX_ANOMALY_CACHE_AGE_MS = 7_200_000L
+
         @Volatile
         private var INSTANCE: SentinelAudioManager? = null
 
@@ -122,11 +124,21 @@ class SentinelAudioManager(
      * cannot repeatedly alarm on every telemetry poll.
      */
     fun playAnomaly(effect: SentinelSoundEffect, signature: String, cooldownMs: Long = 60_000L) {
+        if (signature.isBlank() || cooldownMs <= 0L) return
         val now = System.currentTimeMillis()
-        val previous = lastAnomalyPlayback.putIfAbsent(signature, now)
-        if (previous != null) {
-            if (now - previous < cooldownMs) return
-            lastAnomalyPlayback[signature] = now
+        var shouldPlay = false
+        lastAnomalyPlayback.compute(signature) { _, previous ->
+            if (previous == null || now - previous >= cooldownMs) {
+                shouldPlay = true
+                now
+            } else {
+                previous
+            }
+        }
+        if (!shouldPlay) return
+
+        if (lastAnomalyPlayback.size > 256) {
+            lastAnomalyPlayback.entries.removeIf { now - it.value > MAX_ANOMALY_CACHE_AGE_MS }
         }
         playInternal(effect)
     }

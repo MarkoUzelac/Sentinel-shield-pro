@@ -22,6 +22,7 @@ import com.example.audio.*
 import com.example.model.*
 import com.example.repositories.*
 import com.example.telemetry.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,6 +34,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class MapLayerSettings(
     val showCellularLayer: Boolean = true,
@@ -201,6 +203,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
 
     private var autoRefreshJob: Job? = null
     private var manualScanJob: Job? = null
+    private val scanInProgress = AtomicBoolean(false)
 
     init {
         observeReactiveCollectors()
@@ -447,10 +450,9 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
      * only an explicit user initiated scan plays the scan lifecycle cues.
      */
     fun refreshAllTelemetry(manual: Boolean = false) {
-        if (_systemState.value.isRefreshing) return
-        manualScanJob?.cancel()
+        if (!scanInProgress.compareAndSet(false, true)) return
+        _systemState.update { it.copy(isRefreshing = true) }
         manualScanJob = viewModelScope.launch {
-            _systemState.update { it.copy(isRefreshing = true) }
             try {
                 if (manual) audioManager.play(SentinelSoundEffect.SCAN_START)
                 permissionRepository.refresh()
@@ -495,6 +497,8 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
                 if (manual) audioManager.play(SentinelSoundEffect.SCAN_COMPLETE)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (security: SecurityException) {
                 database.evidenceLogDao().insert(
                     EvidenceLogEntity(
@@ -517,6 +521,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                 )
             } finally {
                 _systemState.update { it.copy(isRefreshing = false) }
+                scanInProgress.set(false)
             }
         }
     }
@@ -777,6 +782,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     override fun onCleared() {
         super.onCleared()
         autoRefreshJob?.cancel()
+        manualScanJob?.cancel()
         geminiJob?.cancel()
         compassCollector.stop()
         locationCollector.stopListening()

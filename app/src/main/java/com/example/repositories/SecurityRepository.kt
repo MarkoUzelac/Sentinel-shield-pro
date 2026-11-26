@@ -73,7 +73,7 @@ class SecurityRepository(
                 (serving.technology == "GSM" || serving.technology == "WCDMA")
             ) {
                 events += SecurityEvent(
-                    id = "cell_downgrade_${nowMs}",
+                    id = "cell_downgrade_${prevTech}_${serving.technology}",
                     timestamp = capturedAt,
                     source = "Android TelephonyManager",
                     technicalEvidence = "Transition $prevTech -> ${serving.technology}, CellID=${serving.cellId ?: "?"}, TAC/LAC=${serving.areaCode ?: "?"}",
@@ -145,7 +145,7 @@ class SecurityRepository(
             val dbm = serving.signalDbm
             if (dbm != null && dbm < signalThresholdDbm) {
                 events += SecurityEvent(
-                    id = "signal_drop_${nowMs}",
+                    id = "signal_drop",
                     timestamp = capturedAt,
                     source = "Android TelephonyManager",
                     technicalEvidence = "Serving ${serving.technology} signal strength $dbm dBm is below user threshold $signalThresholdDbm dBm",
