@@ -500,29 +500,41 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (security: SecurityException) {
-                database.evidenceLogDao().insert(
-                    EvidenceLogEntity(
-                        timestamp = System.currentTimeMillis(),
-                        domain = "SYSTEM",
-                        severity = "WARNING",
-                        title = "Permission changed during scan",
-                        description = "A required Android permission was revoked while telemetry was being collected."
-                    )
+                recordScanFailure(
+                    status = "PERMISSION_CHANGED",
+                    measurement = "A required Android permission was revoked during telemetry collection.",
+                    details = security.javaClass.simpleName + ": " + (security.message ?: "No details available")
                 )
             } catch (failure: Exception) {
-                database.evidenceLogDao().insert(
-                    EvidenceLogEntity(
-                        timestamp = System.currentTimeMillis(),
-                        domain = "SYSTEM",
-                        severity = "ERROR",
-                        title = "Telemetry scan failed",
-                        description = failure.javaClass.simpleName + ": " + (failure.message ?: "No details available")
-                    )
+                recordScanFailure(
+                    status = "SCAN_FAILED",
+                    measurement = "Telemetry scan failed: ${failure.javaClass.simpleName}",
+                    details = failure.message ?: "No details available"
                 )
             } finally {
                 _systemState.update { it.copy(isRefreshing = false) }
                 scanInProgress.set(false)
             }
+        }
+    }
+
+    private suspend fun recordScanFailure(status: String, measurement: String, details: String) {
+        try {
+            val now = System.currentTimeMillis()
+            database.evidenceLogDao().insertLog(
+                EvidenceLogEntity(
+                    domain = "SYSTEM",
+                    timestampMs = now,
+                    capturedAt = formatUtcTimestamp(now),
+                    source = "SentinelViewModel",
+                    measurement = measurement,
+                    confidence = "SYSTEM_OBSERVED",
+                    verificationStatus = status,
+                    details = details
+                )
+            )
+        } catch (_: Exception) {
+            // A logging failure must not replace the original telemetry scan result.
         }
     }
 
