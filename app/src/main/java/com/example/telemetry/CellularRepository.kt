@@ -79,7 +79,9 @@ class CellularRepository(private val context: Context) {
             tm.allCellInfo.orEmpty()
         } catch (_: SecurityException) {
             emptyList()
-        } catch (_: Exception) {
+        } catch (_: UnsupportedOperationException) {
+            emptyList()
+        } catch (_: RuntimeException) {
             emptyList()
         }
 
@@ -122,7 +124,13 @@ class CellularRepository(private val context: Context) {
         capturedAt: String = formatUtcTimestamp(System.currentTimeMillis()),
         nowElapsedRealtimeMs: Long = SystemClock.elapsedRealtime()
     ): CellularSnapshot {
-        val cells = rawCellInfos.mapNotNull { mapCellInfo(it) }
+        val cells = rawCellInfos.mapNotNull { info ->
+            try {
+                mapCellInfo(info)
+            } catch (_: RuntimeException) {
+                null
+            }
+        }
         val freshness = calculateCellFreshness(
             hasCells = cells.isNotEmpty(),
             nowElapsedRealtimeMs = nowElapsedRealtimeMs,
