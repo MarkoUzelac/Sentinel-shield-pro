@@ -116,9 +116,9 @@ fun RadarScreen(
             )
         }
 
-        state.ble.devices.forEachIndexed { idx, ble ->
+        state.ble.devices.filter { it.rssi != null }.forEachIndexed { idx, ble ->
             val angle = 95f + ((idx * 27f) % 160f)
-            val dbm = ble.rssi
+            val dbm = ble.rssi ?: return@forEachIndexed
             val normalizedDist = ((-dbm - 40f) / 60f).coerceIn(0.15f, 0.85f)
             list += RadarObservation(
                 id = "ble_${ble.address}",
@@ -131,7 +131,7 @@ fun RadarScreen(
                 distanceNormalized = normalizedDist,
                 isLocationVerified = false,
                 distanceMeters = null,
-                details = "MAC ${ble.address} · ${ble.type}",
+                details = "MAC ${ble.address} · ${ble.type}${if (ble.isRandomizedAddress) " · RANDOMIZED" else ""}",
                 timestamp = state.ble.capturedAt,
                 rawPayload = ble
             )

@@ -106,6 +106,8 @@ class WifiCollector(private val context: Context) {
         val status = if (isConnected || nearbyScans.isNotEmpty()) EvidenceStatus.ACTIVE else EvidenceStatus.ACTIVE_UNVERIFIED
         val provenance = if (isConnected) "device_observed_connected_wifi" else "device_observed_wifi_idle"
 
+        val connectedSecurity = resolveConnectedSecurity(info, bssid, nearbyScans)
+
         return WifiEvidence(
             source = "Android WifiManager",
             capturedAt = capturedAt,
@@ -119,9 +121,45 @@ class WifiCollector(private val context: Context) {
             linkSpeedMbps = linkSpeed,
             ipAddress = ipStr,
             channel = channel,
-            security = if (isConnected) "WPA/WPA2/WPA3" else null,
+            security = connectedSecurity,
             nearbyScans = nearbyScans
         )
+    }
+
+    private fun resolveConnectedSecurity(
+        info: WifiInfo?,
+        bssid: String?,
+        scans: List<WifiScanItem>
+    ): String? {
+        if (info == null && bssid == null) return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info != null) {
+            return when (info.currentSecurityType) {
+                WifiInfo.SECURITY_TYPE_OPEN -> "OPEN"
+                WifiInfo.SECURITY_TYPE_WEP -> "WEP"
+                WifiInfo.SECURITY_TYPE_PSK -> "WPA2-PSK"
+                WifiInfo.SECURITY_TYPE_EAP -> "WPA2-EAP"
+                WifiInfo.SECURITY_TYPE_SAE -> "WPA3-SAE"
+                WifiInfo.SECURITY_TYPE_OWE -> "OWE"
+                WifiInfo.SECURITY_TYPE_WAPI_PSK, WifiInfo.SECURITY_TYPE_WAPI_CERT -> "WAPI"
+                WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE,
+                WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE_192_BIT -> "WPA3-ENTERPRISE"
+                else -> classifyCapabilities(scans.firstOrNull { it.bssid.equals(bssid, ignoreCase = true) }?.capabilities)
+            }
+        }
+        val matchingCap = scans.firstOrNull { it.bssid.equals(bssid, ignoreCase = true) }?.capabilities
+        return classifyCapabilities(matchingCap)
+    }
+
+    private fun classifyCapabilities(cap: String?): String? {
+        if (cap.isNullOrBlank()) return null
+        val upper = cap.uppercase(Locale.US)
+        return when {
+            upper.contains("SAE") || upper.contains("WPA3") -> "WPA3"
+            upper.contains("WPA2") || upper.contains("RSN") -> "WPA2"
+            upper.contains("WPA") -> "WPA"
+            upper.contains("WEP") -> "WEP"
+            else -> "OPEN"
+        }
     }
 
     private fun hasWifiPermission(): Boolean =

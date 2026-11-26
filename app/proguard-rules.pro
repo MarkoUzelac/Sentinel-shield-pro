@@ -59,6 +59,14 @@
 -keep class com.google.android.gms.location.** { *; }
 -dontwarn com.google.android.gms.**
 
+# MapLibre Native Android SDK
+-keep class org.maplibre.** { *; }
+-dontwarn org.maplibre.**
+
+# WireGuard Android Tunnel (GoBackend JNI)
+-keep class com.wireguard.** { *; }
+-dontwarn com.wireguard.**
+
 # Strip verbose, debug, and info logs in release builds for security and performance
 -assumenosideeffects class android.util.Log {
     public static boolean isLoggable(java.lang.String, int);

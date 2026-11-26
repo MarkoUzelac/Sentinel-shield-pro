@@ -6,16 +6,27 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 /**
- * Thread-safe local Room database for Sentinel Shield PRO cellular telemetry logs.
+ * Thread-safe local Room database for Sentinel Shield PRO evidence, cell history,
+ * OpenCellID tower cache, and security notification logs.
  */
 @Database(
-    entities = [CellEntity::class],
-    version = 1,
+    entities = [
+        CellEntity::class,
+        com.example.persistence.CellEntity::class,
+        EvidenceLogEntity::class,
+        CachedCellTowerEntity::class,
+        NotificationLogEntity::class
+    ],
+    version = 3,
     exportSchema = false
 )
 abstract class SentinelDatabase : RoomDatabase() {
 
     abstract fun cellDao(): CellDao
+    abstract fun persistenceCellDao(): com.example.persistence.CellDao
+    abstract fun evidenceLogDao(): EvidenceLogDao
+    abstract fun cachedCellTowerDao(): CachedCellTowerDao
+    abstract fun notificationLogDao(): NotificationLogDao
 
     companion object {
         @Volatile

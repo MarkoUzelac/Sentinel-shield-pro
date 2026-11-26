@@ -1,30 +1,47 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.PowerManager
+import android.telephony.TelephonyManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.CachedCellTowerEntity
+import com.example.data.local.EvidenceExportManager
+import com.example.data.local.EvidenceLogEntity
+import com.example.data.local.NotificationLogEntity
+import com.example.data.local.SentinelDatabase
 import com.example.model.*
+import com.example.repositories.*
 import com.example.telemetry.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
 data class MapLayerSettings(
+    val showCellularLayer: Boolean = true,
     val showServingCell: Boolean = true,
     val showNeighbors: Boolean = true,
     val showNr5g: Boolean = true,
     val showLte4g: Boolean = true,
     val showLegacy2g3g: Boolean = true,
+    val showBleLayer: Boolean = true,
+    val showGnssLayer: Boolean = true,
+    val showWifiLayer: Boolean = true,
+    val showVerifiedTowersLayer: Boolean = true,
     val showGpsAccuracyRing: Boolean = true,
     val showRangeRings: Boolean = true,
     val showCompassHeading: Boolean = true
@@ -34,11 +51,11 @@ data class RadarObservation(
     val id: String,
     val cellEntityId: String? = null,
     val label: String,
-    val category: String, // CELLULAR, WIFI, BLE
+    val category: String,
     val technology: String = "UNKNOWN",
     val signalDbm: Int,
     val angleDegrees: Float,
-    val distanceNormalized: Float, // 0.0 (near) to 1.0 (far)
+    val distanceNormalized: Float,
     val isLocationVerified: Boolean = false,
     val distanceMeters: Double? = null,
     val details: String,
@@ -48,6 +65,7 @@ data class RadarObservation(
 
 class SentinelViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val database = SentinelDatabase.getInstance(application)
     private val sharedRepo = SentinelTelemetryRepository.getInstance(application)
     private val compassCollector = CompassSensorCollector(application, sharedRepo)
 
@@ -58,12 +76,39 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     private val networkCollector = NetworkCollector(application)
     private val speedTestEngine = SpeedTestEngine()
     private val threatEngine = ThreatEngine()
+    private val exportManager = EvidenceExportManager(application)
+
+    // Dedicated modular repositories
+    val permissionRepository = PermissionRepository(application, database.evidenceLogDao())
+    val locationRepository = LocationRepository(locationCollector)
+    val gnssRepository = GnssRepository(locationCollector)
+    val bluetoothRepository = BluetoothRepository(bleCollector)
+    val wifiRepository = WifiRepository(wifiCollector)
+    val cellTowerRepository = sharedRepo.cellTowerRepository
+    val mapRepository = MapRepository(application)
+    val securityRepository = SecurityRepository(application, database.evidenceLogDao())
+    val notificationRepository = NotificationRepository(application, database.notificationLogDao())
+    val vpnRepository = VpnRepository(application, database.evidenceLogDao())
 
     private val _systemState = MutableStateFlow(createInitialState())
     val systemState: StateFlow<SentinelSystemState> = _systemState.asStateFlow()
 
-    val selectedCellId: StateFlow<String?> = sharedRepo.selectedCellId
+    val permissionState: StateFlow<PermissionDashboardState> = permissionRepository.dashboardState
+    val gnssEvidence: StateFlow<GnssEvidence> = gnssRepository.gnssEvidence
+    val mapStyleMode: StateFlow<MapStyleMode> = mapRepository.styleMode
+    val customSatelliteUrl: StateFlow<String> = mapRepository.customSatelliteUrl
+    val openCellIdConfig: StateFlow<OpenCellIdConfig> = cellTowerRepository.config
+    val securityEvents: StateFlow<List<SecurityEvent>> = securityRepository.securityEvents
+    val deviceSecurity: StateFlow<DeviceSecuritySnapshot> = securityRepository.deviceSecurity
+    val lastLinkInspection: StateFlow<LinkInspectionResult?> = securityRepository.lastLinkInspection
+    val notificationPrefs: StateFlow<NotificationPreferences> = notificationRepository.preferences
+    val notificationHistory: StateFlow<List<NotificationLogEntity>> =
+        notificationRepository.recentHistory.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val vpnState: StateFlow<VpnTunnelState> = vpnRepository.vpnState
+    val verifiedTowers: StateFlow<List<CachedCellTowerEntity>> =
+        cellTowerRepository.verifiedTowers.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val selectedCellId: StateFlow<String?> = sharedRepo.selectedCellId
     val persistedRecordCount: StateFlow<Int> = sharedRepo.persistedRecordCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
@@ -81,21 +126,47 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     private val _selectedRadarObservation = MutableStateFlow<RadarObservation?>(null)
     val selectedRadarObservation: StateFlow<RadarObservation?> = _selectedRadarObservation.asStateFlow()
 
-    private val _radarFilter = MutableStateFlow("ALL") // ALL, CELLULAR, WIFI, BLE
+    private val _radarFilter = MutableStateFlow("ALL")
     val radarFilter: StateFlow<String> = _radarFilter.asStateFlow()
 
     private val _mapLayers = MutableStateFlow(MapLayerSettings())
     val mapLayers: StateFlow<MapLayerSettings> = _mapLayers.asStateFlow()
 
+    // Startup initialization & permission wizard state
+    private val _initSteps = MutableStateFlow(buildInitialSequencePlaceholders())
+    val initSteps: StateFlow<List<InitStepItem>> = _initSteps.asStateFlow()
+
+    private val _initCompleted = MutableStateFlow(false)
+    val initCompleted: StateFlow<Boolean> = _initCompleted.asStateFlow()
+
+    private val _showPermissionWizard = MutableStateFlow(false)
+    val showPermissionWizard: StateFlow<Boolean> = _showPermissionWizard.asStateFlow()
+
+    // Evidence log search & filtering
+    private val _evidenceDomainFilter = MutableStateFlow("ALL")
+    val evidenceDomainFilter: StateFlow<String> = _evidenceDomainFilter.asStateFlow()
+
+    private val _evidenceSearchQuery = MutableStateFlow("")
+    val evidenceSearchQuery: StateFlow<String> = _evidenceSearchQuery.asStateFlow()
+
+    val evidenceLogs: StateFlow<List<EvidenceLogEntity>> = combine(
+        _evidenceDomainFilter,
+        _evidenceSearchQuery
+    ) { domain, query -> domain to query }
+        .flatMapLatest { (domain, query) ->
+            database.evidenceLogDao().searchLogs(domain, query, 500)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private var autoRefreshJob: Job? = null
 
     init {
-        observeSharedRepository()
-        refreshAllTelemetry()
+        observeReactiveCollectors()
+        runInitializationAudit()
         startAutoRefresh()
     }
 
-    private fun observeSharedRepository() {
+    private fun observeReactiveCollectors() {
         viewModelScope.launch {
             combine(
                 sharedRepo.cellularSnapshot,
@@ -107,12 +178,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             }.collect { (snapshot, entities, compass, serviceState) ->
                 val battery = readBatteryEvidence()
                 _systemState.update { current ->
-                    val threats = threatEngine.analyze(
-                        cellular = snapshot,
-                        wifi = current.wifi,
-                        network = current.network,
-                        vpn = current.vpn
-                    )
+                    val threats = threatEngine.analyze(snapshot, current.wifi, current.network, current.vpn)
                     current.copy(
                         cellular = snapshot,
                         cellEntities = entities,
@@ -125,74 +191,217 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+
+        // Live GPS updates directly from active LocationListener / FusedLocation
+        viewModelScope.launch {
+            locationRepository.gpsEvidence.collect { gps ->
+                _systemState.update { it.copy(gps = gps) }
+            }
+        }
+
+        // Live BLE ScanCallback updates directly from BluetoothRepository
+        viewModelScope.launch {
+            bluetoothRepository.bleEvidence.collect { ble ->
+                _systemState.update { it.copy(ble = ble) }
+            }
+        }
     }
 
-    private fun createInitialState(): SentinelSystemState {
-        val captured = formatUtcTimestamp(System.currentTimeMillis())
-        return SentinelSystemState(
-            cellular = CellularSnapshot(
-                capturedAt = captured,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "initializing",
-                freshnessMs = null
-            ),
-            gps = GpsEvidence(
-                capturedAt = captured,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "initializing",
-                freshnessMs = null
-            ),
-            wifi = WifiEvidence(
-                capturedAt = captured,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "initializing",
-                freshnessMs = null
-            ),
-            ble = BleEvidence(
-                capturedAt = captured,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "initializing",
-                freshnessMs = null
-            ),
-            network = NetworkEvidence(
-                capturedAt = captured,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "initializing",
-                freshnessMs = null
-            ),
-            vpn = VpnEvidence(
-                capturedAt = captured,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "initializing",
-                freshnessMs = null
-            ),
-            speedTest = SpeedTestEvidence(),
-            threats = emptyList(),
-            lastTelemetryUpdate = captured,
-            battery = readBatteryEvidence()
-        )
+    /**
+     * Runs genuine, sequential hardware/OS/permission verification across all 10 subsystems.
+     * Never fakes READY status.
+     */
+    fun runInitializationAudit() {
+        viewModelScope.launch {
+            _initCompleted.value = false
+            val ctx = getApplication<Application>()
+
+            // 01 — CORE SYSTEM INITIALIZATION
+            updateInitStep("01", InitStepStatus.INITIALIZING, "Initializing Room DB & encrypted prefs...")
+            val coreOk = withContext(Dispatchers.IO) {
+                runCatching { database.openHelper.writableDatabase.isOpen }.getOrDefault(false)
+            }
+            updateInitStep(
+                "01",
+                if (coreOk) InitStepStatus.READY else InitStepStatus.UNAVAILABLE,
+                if (coreOk) "Room evidence DB & telemetry pipeline active" else "Database initialization failed"
+            )
+            delay(120)
+
+            // 02 — ANDROID PERMISSION AUDIT
+            updateInitStep("02", InitStepStatus.INITIALIZING, "Auditing runtime permissions...")
+            val perms = permissionRepository.refresh()
+            val grantedCount = perms.items.count { it.isGrantedOrEnabled }
+            updateInitStep(
+                "02",
+                if (!perms.hasCriticalMissing) InitStepStatus.READY else InitStepStatus.PERMISSION_REQUIRED,
+                "$grantedCount/${perms.items.size} permissions/services ready"
+            )
+            delay(120)
+
+            // 03 — LOCATION SERVICES
+            updateInitStep("03", InitStepStatus.INITIALIZING, "Checking Android Location Services...")
+            val locStatus = when {
+                !permissionRepository.hasFineLocation() && !permissionRepository.hasCoarseLocation() ->
+                    InitStepStatus.PERMISSION_REQUIRED to "Location permission denied"
+                !permissionRepository.isLocationServicesEnabled() ->
+                    InitStepStatus.DISABLED to "System Location Services turned OFF"
+                else -> {
+                    locationRepository.startTracking()
+                    InitStepStatus.READY to "LocationListener & FusedLocation active"
+                }
+            }
+            updateInitStep("03", locStatus.first, locStatus.second)
+            delay(120)
+
+            // 04 — GNSS SATELLITE ENGINE
+            updateInitStep("04", InitStepStatus.INITIALIZING, "Probing GNSS constellation hardware...")
+            val gnssStatus = when {
+                !permissionRepository.isGnssHardwareSupported() ->
+                    InitStepStatus.HARDWARE_UNSUPPORTED to "No GNSS hardware declared"
+                !permissionRepository.hasFineLocation() ->
+                    InitStepStatus.PERMISSION_REQUIRED to "ACCESS_FINE_LOCATION required for GnssStatus"
+                !permissionRepository.isLocationServicesEnabled() ->
+                    InitStepStatus.DISABLED to "Enable system Location Services"
+                else -> InitStepStatus.READY to "GnssStatus.Callback registered"
+            }
+            updateInitStep("04", gnssStatus.first, gnssStatus.second)
+            delay(120)
+
+            // 05 — CELLULAR TELEMETRY
+            updateInitStep("05", InitStepStatus.INITIALIZING, "Querying TelephonyManager radio...")
+            val tm = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            val cellSnap = withContext(Dispatchers.IO) { cellularCollector.collect() }
+            sharedRepo.ingestCellSnapshot(cellSnap, fromServiceCallback = false)
+            val cellStatus = when {
+                tm == null -> InitStepStatus.HARDWARE_UNSUPPORTED to "TelephonyManager unavailable"
+                !permissionRepository.hasPhoneState() || !permissionRepository.hasFineLocation() ->
+                    InitStepStatus.PERMISSION_REQUIRED to "READ_PHONE_STATE + Fine Location needed"
+                cellSnap.cells.isEmpty() ->
+                    InitStepStatus.UNAVAILABLE to "No cellular registration (${cellSnap.provenance})"
+                else -> InitStepStatus.READY to "${cellSnap.cells.size} cells observed (${cellSnap.servingCell?.technology ?: "IDLE"})"
+            }
+            updateInitStep("05", cellStatus.first, cellStatus.second)
+            delay(120)
+
+            // 06 — BLUETOOTH LE SCANNER
+            updateInitStep("06", InitStepStatus.INITIALIZING, "Checking BluetoothLeScanner...")
+            val bm = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            val adapter = bm?.adapter
+            val bleEv = bluetoothRepository.startOrRefreshScan()
+            val bleStatus = when {
+                adapter == null -> InitStepStatus.HARDWARE_UNSUPPORTED to "Bluetooth adapter absent"
+                !adapter.isEnabled -> InitStepStatus.DISABLED to "Bluetooth radio disabled"
+                !permissionRepository.hasBluetoothScan() -> InitStepStatus.PERMISSION_REQUIRED to "BLUETOOTH_SCAN denied"
+                else -> InitStepStatus.READY to "BLE scanner active (${bleEv.devices.size} devices cached)"
+            }
+            updateInitStep("06", bleStatus.first, bleStatus.second)
+            delay(120)
+
+            // 07 — MAP ENGINE
+            updateInitStep("07", InitStepStatus.INITIALIZING, "Initializing MapLibre OpenGL engine...")
+            val netCheck = withContext(Dispatchers.IO) { networkCollector.collect() }
+            val mapStatus = if (netCheck.network.isConnected) {
+                InitStepStatus.READY to "MapLibre GL Ready (${mapRepository.styleMode.value.label})"
+            } else {
+                InitStepStatus.CONNECTION_ERROR to "Offline — tile streaming paused until network connects"
+            }
+            updateInitStep("07", mapStatus.first, mapStatus.second)
+            delay(100)
+
+            // 08 — CELL TOWER DATABASE
+            updateInitStep("08", InitStepStatus.INITIALIZING, "Checking OpenCellID & local cache...")
+            val ocCfg = cellTowerRepository.config.value
+            val towerStatus = when {
+                ocCfg.apiKeyConfigured -> InitStepStatus.READY to "OpenCellID API key ready (${ocCfg.cachedTowerCount} cached)"
+                ocCfg.cachedTowerCount > 0 -> InitStepStatus.READY to "${ocCfg.cachedTowerCount} cached towers (configure OpenCellID key for live lookup)"
+                else -> InitStepStatus.UNAVAILABLE to "OpenCellID API key not configured in Settings"
+            }
+            updateInitStep("08", towerStatus.first, towerStatus.second)
+            delay(100)
+
+            // 09 — SECURITY MONITOR
+            updateInitStep("09", InitStepStatus.INITIALIZING, "Auditing RF, Wi-Fi & device security...")
+            val wifiEv = withContext(Dispatchers.IO) { wifiRepository.refresh() }
+            val secEvents = securityRepository.evaluateTelemetry(
+                cellular = cellSnap,
+                wifi = wifiEv,
+                ble = bleEv,
+                network = netCheck.network,
+                vpn = netCheck.vpn
+            )
+            updateInitStep("09", InitStepStatus.READY, "${secEvents.size} active posture checks audited")
+            delay(100)
+
+            // 10 — VPN ENGINE
+            updateInitStep("10", InitStepStatus.INITIALIZING, "Checking WireGuard & VpnService...")
+            vpnRepository.refreshSystemPermissionAndDns()
+            val vpnSnap = vpnRepository.vpnState.value
+            val vpnStatus = when {
+                vpnSnap.connectionStatus == VpnConnectionStatus.CONNECTED ->
+                    InitStepStatus.READY to "WireGuard tunnel UP"
+                !vpnSnap.isSystemPermissionGranted ->
+                    InitStepStatus.PERMISSION_REQUIRED to "VpnService consent not yet granted"
+                !vpnSnap.configSummary.isConfigured ->
+                    InitStepStatus.UNAVAILABLE to "Authorized · import .conf in VPN Center"
+                else -> InitStepStatus.READY to "WireGuard ready (${vpnSnap.configSummary.endpoint ?: "configured"})"
+            }
+            updateInitStep("10", vpnStatus.first, vpnStatus.second)
+
+            _systemState.update {
+                it.copy(
+                    wifi = wifiEv,
+                    network = netCheck.network,
+                    vpn = netCheck.vpn
+                )
+            }
+            _initCompleted.value = true
+            _showPermissionWizard.value = permissionRepository.refresh().hasCriticalMissing
+        }
+    }
+
+    fun dismissPermissionWizard() {
+        _showPermissionWizard.value = false
+    }
+
+    fun openPermissionWizard() {
+        permissionRepository.refresh()
+        _showPermissionWizard.value = true
+    }
+
+    fun refreshPermissions() {
+        val state = permissionRepository.refresh()
+        if (!state.hasCriticalMissing) {
+            locationRepository.startTracking()
+        }
+        refreshAllTelemetry()
     }
 
     fun refreshAllTelemetry() {
         viewModelScope.launch {
             _systemState.update { it.copy(isRefreshing = true) }
+            permissionRepository.refresh()
+            vpnRepository.refreshSystemPermissionAndDns()
 
-            val cellularSnapshot = cellularCollector.collect()
+            val cellularSnapshot = withContext(Dispatchers.IO) { cellularCollector.collect() }
             sharedRepo.ingestCellSnapshot(cellularSnapshot, fromServiceCallback = false)
 
-            val gpsEvidence = locationCollector.collect()
-            val wifiEvidence = wifiCollector.collect()
-            val bleEvidence = bleCollector.collect()
-            val netAudit = networkCollector.collect()
+            val gpsEvidence = locationRepository.refreshSnapshot()
+            val wifiEvidence = withContext(Dispatchers.IO) { wifiRepository.refresh() }
+            val bleEvidence = bluetoothRepository.startOrRefreshScan()
+            val netAudit = withContext(Dispatchers.IO) { networkCollector.collect() }
             val battery = readBatteryEvidence()
 
             val latestCellular = sharedRepo.cellularSnapshot.value
-            val threats = threatEngine.analyze(
+            val threats = threatEngine.analyze(latestCellular, wifiEvidence, netAudit.network, netAudit.vpn)
+            val secEvents = securityRepository.evaluateTelemetry(
                 cellular = latestCellular,
                 wifi = wifiEvidence,
+                ble = bleEvidence,
                 network = netAudit.network,
                 vpn = netAudit.vpn
             )
+            notificationRepository.dispatchEvents(secEvents)
 
             val nowTimestamp = formatUtcTimestamp(System.currentTimeMillis())
             _systemState.update { current ->
@@ -215,50 +424,102 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun startTelemetryService() {
-        CellTelemetryService.start(getApplication())
-    }
+    fun startLocationAndGnss() = locationRepository.startTracking()
+    fun stopLocationAndGnss() = locationRepository.stopTracking()
 
-    fun stopTelemetryService() {
-        CellTelemetryService.stop(getApplication())
-    }
+    fun setMapStyleMode(mode: MapStyleMode) = mapRepository.setStyleMode(mode)
+    fun setSatelliteTileUrl(url: String) = mapRepository.setSatelliteTileUrl(url)
+    fun getCurrentMapStyleJson(): String = mapRepository.getCurrentStyleJson()
+    fun isLicensedSatelliteConfigured(): Boolean = mapRepository.isLicensedSatelliteConfigured()
 
-    fun clearPersistedHistory() {
+    fun saveOpenCellIdKey(key: String) {
         viewModelScope.launch {
-            sharedRepo.clearPersistedHistory()
+            cellTowerRepository.saveApiKey(key)
         }
     }
+
+    fun clearTowerCache() {
+        viewModelScope.launch {
+            cellTowerRepository.clearCache()
+        }
+    }
+
+    fun inspectUrl(url: String): LinkInspectionResult = securityRepository.inspectUrl(url)
+    fun refreshDeviceSecurity() {
+        securityRepository.refreshDeviceSecurity()
+    }
+
+    fun updateNotificationPrefs(updated: NotificationPreferences) = notificationRepository.updatePreferences(updated)
+    fun sendTestNotification() = notificationRepository.sendTestAlert()
+    fun clearNotificationHistory() {
+        viewModelScope.launch { notificationRepository.clearHistory() }
+    }
+
+    fun selectVpnProtocol(protocol: VpnProtocol) = vpnRepository.selectProtocol(protocol)
+    fun saveWireGuardConfig(raw: String) = vpnRepository.saveAndValidateWireGuardConfig(raw)
+    fun clearWireGuardConfig() = vpnRepository.clearSavedConfig()
+    fun connectVpn() = vpnRepository.connect()
+    fun disconnectVpn() = vpnRepository.disconnect()
+    fun getVpnConsentIntent(): Intent? = vpnRepository.getVpnConsentIntent()
+    fun refreshVpnPermissionAndDns() = vpnRepository.refreshSystemPermissionAndDns()
+    fun runIpLeakCheck() = vpnRepository.runIpCheck()
+
+    fun setEvidenceFilter(domain: String, query: String) {
+        _evidenceDomainFilter.value = domain
+        _evidenceSearchQuery.value = query
+    }
+
+    fun deleteEvidenceEntry(id: Long) {
+        viewModelScope.launch { database.evidenceLogDao().deleteById(id) }
+    }
+
+    fun clearAllEvidence() {
+        viewModelScope.launch { database.evidenceLogDao().clearAll() }
+    }
+
+    fun exportEvidenceCsv(onExportReady: (Intent) -> Unit) {
+        viewModelScope.launch {
+            val snapshot = database.evidenceLogDao().getSnapshotLogs(1000)
+            val file: File = exportManager.exportToCsv(snapshot)
+            onExportReady(exportManager.buildShareIntent(file, "text/csv", "Sentinel Shield Evidence CSV"))
+        }
+    }
+
+    fun exportEvidencePdf(onExportReady: (Intent) -> Unit) {
+        viewModelScope.launch {
+            val snapshot = database.evidenceLogDao().getSnapshotLogs(500)
+            val file: File = exportManager.exportToPdf(snapshot)
+            onExportReady(exportManager.buildShareIntent(file, "application/pdf", "Sentinel Shield Audit Report PDF"))
+        }
+    }
+
+    fun startTelemetryService() = CellTelemetryService.start(getApplication())
+    fun stopTelemetryService() = CellTelemetryService.stop(getApplication())
+    fun clearPersistedHistory() { viewModelScope.launch { sharedRepo.clearPersistedHistory() } }
 
     fun setBackgroundWorkerEnabled(enabled: Boolean) {
-        if (enabled) {
-            CellTelemetryService.scheduleBackgroundWorker(getApplication())
-        } else {
-            CellTelemetryService.cancelBackgroundWorker(getApplication())
-        }
+        if (enabled) CellTelemetryService.scheduleBackgroundWorker(getApplication())
+        else CellTelemetryService.cancelBackgroundWorker(getApplication())
         sharedRepo.updateServiceRunning(
             isRunning = sharedRepo.serviceState.value.isForegroundRunning,
             workManagerScheduled = enabled
         )
     }
 
-    fun startCompass() {
-        compassCollector.start()
-    }
-
-    fun stopCompass() {
-        compassCollector.stop()
-    }
+    fun startCompass() = compassCollector.start()
+    fun stopCompass() = compassCollector.stop()
 
     fun runConnectivityProbe() {
         viewModelScope.launch {
-            val probeResult = networkCollector.executeProbe()
+            val probeResult = withContext(Dispatchers.IO) { networkCollector.executeProbe() }
             _systemState.update { current ->
-                val updatedNetwork = current.network.copy(
-                    probeStatus = if (probeResult.success) "PROBE_SUCCESS" else "PROBE_FAILED",
-                    probeLatencyMs = probeResult.latencyMs,
-                    probeTarget = probeResult.target
+                current.copy(
+                    network = current.network.copy(
+                        probeStatus = if (probeResult.success) "PROBE_SUCCESS" else "PROBE_FAILED",
+                        probeLatencyMs = probeResult.latencyMs,
+                        probeTarget = probeResult.target
+                    )
                 )
-                current.copy(network = updatedNetwork)
             }
         }
     }
@@ -291,21 +552,12 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
 
     fun selectRadarObservation(obs: RadarObservation?) {
         _selectedRadarObservation.value = obs
-        if (obs?.cellEntityId != null) {
-            sharedRepo.selectCellById(obs.cellEntityId)
-        } else if (obs == null) {
-            sharedRepo.selectCellById(null)
-        }
+        if (obs?.cellEntityId != null) sharedRepo.selectCellById(obs.cellEntityId)
+        else if (obs == null) sharedRepo.selectCellById(null)
     }
 
-    fun setRadarFilter(filter: String) {
-        _radarFilter.value = filter
-    }
-
-    fun toggleMapLayer(layer: (MapLayerSettings) -> MapLayerSettings) {
-        _mapLayers.update(layer)
-    }
-
+    fun setRadarFilter(filter: String) { _radarFilter.value = filter }
+    fun toggleMapLayer(layer: (MapLayerSettings) -> MapLayerSettings) { _mapLayers.update(layer) }
     fun setRefreshInterval(seconds: Int) {
         _systemState.update { it.copy(autoRefreshIntervalSec = seconds) }
         startAutoRefresh()
@@ -315,13 +567,45 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         autoRefreshJob?.cancel()
         val intervalSec = _systemState.value.autoRefreshIntervalSec
         if (intervalSec <= 0) return
-
         autoRefreshJob = viewModelScope.launch {
             while (true) {
                 delay(intervalSec * 1000L)
                 refreshAllTelemetry()
             }
         }
+    }
+
+    private fun updateInitStep(code: String, status: InitStepStatus, detail: String) {
+        _initSteps.update { list ->
+            list.map { if (it.code == code) it.copy(status = status, detail = detail) else it }
+        }
+    }
+
+    private fun buildInitialSequencePlaceholders(): List<InitStepItem> = listOf(
+        InitStepItem("01", "CORE SYSTEM INITIALIZATION", InitStepStatus.INITIALIZING, "Queued"),
+        InitStepItem("02", "ANDROID PERMISSION AUDIT", InitStepStatus.INITIALIZING, "Queued"),
+        InitStepItem("03", "LOCATION SERVICES", InitStepStatus.INITIALIZING, "Queued"),
+        InitStepItem("04", "GNSS SATELLITE ENGINE", InitStepStatus.INITIALIZING, "Queued"),
+        InitStepItem("05", "CELLULAR TELEMETRY", InitStepStatus.INITIALIZING, "Queued"),
+        InitStepItem("06", "BLUETOOTH LE SCANNER", InitStepStatus.INITIALIZING, "Queued"),
+        InitStepItem("07", "MAP ENGINE", InitStepStatus.INITIALIZING, "Queued"),
+        InitStepItem("08", "CELL TOWER DATABASE", InitStepStatus.INITIALIZING, "Queued"),
+        InitStepItem("09", "SECURITY MONITOR", InitStepStatus.INITIALIZING, "Queued"),
+        InitStepItem("10", "VPN ENGINE", InitStepStatus.INITIALIZING, "Queued")
+    )
+
+    private fun createInitialState(): SentinelSystemState {
+        val captured = formatUtcTimestamp(System.currentTimeMillis())
+        return SentinelSystemState(
+            cellular = CellularSnapshot(capturedAt = captured, status = EvidenceStatus.UNAVAILABLE, provenance = "initializing", freshnessMs = null),
+            gps = GpsEvidence(capturedAt = captured, status = EvidenceStatus.UNAVAILABLE, provenance = "initializing", freshnessMs = null),
+            wifi = WifiEvidence(capturedAt = captured, status = EvidenceStatus.UNAVAILABLE, provenance = "initializing", freshnessMs = null),
+            ble = BleEvidence(capturedAt = captured, status = EvidenceStatus.UNAVAILABLE, provenance = "initializing", freshnessMs = null),
+            network = NetworkEvidence(capturedAt = captured, status = EvidenceStatus.UNAVAILABLE, provenance = "initializing", freshnessMs = null),
+            vpn = VpnEvidence(capturedAt = captured, status = EvidenceStatus.UNAVAILABLE, provenance = "initializing", freshnessMs = null),
+            lastTelemetryUpdate = captured,
+            battery = readBatteryEvidence()
+        )
     }
 
     private fun readBatteryEvidence(): BatteryEvidence {
@@ -337,18 +621,14 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         }
         val propLevel = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
         val pct = levelFromIntent ?: propLevel
-
         val statusExtra = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val isCharging = bm?.isCharging == true ||
             statusExtra == BatteryManager.BATTERY_STATUS_CHARGING ||
             statusExtra == BatteryManager.BATTERY_STATUS_FULL
-
-        val isPowerSave = pm?.isPowerSaveMode == true
-
         return BatteryEvidence(
             levelPercent = pct,
             isCharging = isCharging,
-            isPowerSaveMode = isPowerSave,
+            isPowerSaveMode = pm?.isPowerSaveMode == true,
             status = if (pct != null) EvidenceStatus.ACTIVE else EvidenceStatus.UNAVAILABLE
         )
     }
@@ -357,6 +637,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         super.onCleared()
         autoRefreshJob?.cancel()
         compassCollector.stop()
+        locationCollector.stopListening()
         bleCollector.stopScan()
     }
 

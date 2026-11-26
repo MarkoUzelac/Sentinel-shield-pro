@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -13,6 +14,9 @@ import androidx.core.content.ContextCompat
 import com.example.model.BleDeviceItem
 import com.example.model.BleEvidence
 import com.example.model.EvidenceStatus
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -20,50 +24,105 @@ import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Native Android Bluetooth & BLE Collector.
- * Extracts authentic paired and active BLE scan discoveries.
+ * Repaired Native Android Bluetooth & BLE Collector.
+ * - Uses reactive StateFlow so ScanCallback discoveries immediately reach UI/repositories.
+ * - Parses ScanRecord service UUIDs, manufacturer IDs, and locally-administered randomized MAC flags.
+ * - Never fabricates RSSI (-60 removed); bonded-only devices without active RF observation retain rssi = null.
  */
 class BleCollector(private val context: Context) {
 
     private val discoveredDevices = ConcurrentHashMap<String, BleDeviceItem>()
+    @Volatile
     private var isCurrentlyScanning = false
+
+    private val _bleEvidence = MutableStateFlow(
+        BleEvidence(
+            source = "Android BluetoothLeScanner",
+            capturedAt = formatUtcTimestamp(System.currentTimeMillis()),
+            status = EvidenceStatus.UNAVAILABLE,
+            provenance = "not_started",
+            freshnessMs = null
+        )
+    )
+    val bleEvidence: StateFlow<BleEvidence> = _bleEvidence.asStateFlow()
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            val device = result.device ?: return
-            val address = device.address ?: return
-            val name = try {
-                if (hasConnectPermission()) device.name else null
-            } catch (_: SecurityException) { null }
-
-            val item = BleDeviceItem(
-                name = name?.takeUnless { it.isEmpty() },
-                address = address,
-                rssi = result.rssi,
-                bondState = getBondStateLabel(device.bondState),
-                type = getDeviceTypeLabel(device.type),
-                timestampMs = System.currentTimeMillis()
-            )
-            discoveredDevices[address] = item
+            processScanResult(result)
+            emitSnapshot()
         }
 
         override fun onBatchScanResults(results: List<ScanResult>) {
-            results.forEach { onScanResult(0, it) }
+            results.forEach { processScanResult(it) }
+            emitSnapshot()
         }
 
         override fun onScanFailed(errorCode: Int) {
             isCurrentlyScanning = false
+            _bleEvidence.value = _bleEvidence.value.copy(
+                status = EvidenceStatus.ERROR,
+                isScanning = false,
+                provenance = "ble_scan_failed_code_$errorCode",
+                capturedAt = formatUtcTimestamp(System.currentTimeMillis())
+            )
         }
+    }
+
+    private fun processScanResult(result: ScanResult) {
+        val device = result.device ?: return
+        val address = device.address ?: return
+        val nowMs = System.currentTimeMillis()
+        val existing = discoveredDevices[address]
+
+        val recordName = result.scanRecord?.deviceName?.takeUnless { it.isBlank() }
+        val deviceName = try {
+            if (hasConnectPermission()) device.name?.takeUnless { it.isBlank() } else null
+        } catch (_: SecurityException) {
+            null
+        }
+        val resolvedName = recordName ?: deviceName ?: existing?.name
+
+        val serviceUuids = result.scanRecord?.serviceUuids
+            ?.map { it.uuid.toString().uppercase(Locale.US) }
+            .orEmpty()
+            .ifEmpty { existing?.serviceUuids.orEmpty() }
+
+        val mfgData = result.scanRecord?.manufacturerSpecificData
+        val manufacturerIds = buildList {
+            if (mfgData != null) {
+                for (i in 0 until mfgData.size()) {
+                    add(mfgData.keyAt(i))
+                }
+            }
+        }.ifEmpty { existing?.manufacturerIds.orEmpty() }
+
+        val history = ((existing?.signalHistory ?: emptyList()) + (nowMs to result.rssi)).takeLast(25)
+        val isRandomized = isRandomizedMac(address)
+        val category = classifyBleDevice(resolvedName, serviceUuids, manufacturerIds)
+
+        discoveredDevices[address] = BleDeviceItem(
+            name = resolvedName,
+            address = address,
+            rssi = result.rssi,
+            bondState = getBondStateLabel(device.bondState),
+            type = getDeviceTypeLabel(device.type),
+            timestampMs = nowMs,
+            firstSeenMs = existing?.firstSeenMs ?: nowMs,
+            isRandomizedAddress = isRandomized,
+            serviceUuids = serviceUuids,
+            manufacturerIds = manufacturerIds,
+            deviceCategory = category,
+            signalHistory = history
+        )
     }
 
     fun collect(): BleEvidence {
         val capturedAt = formatUtcTimestamp(System.currentTimeMillis())
-
         val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter = bm?.adapter
 
         if (adapter == null) {
-            return BleEvidence(
+            val ev = BleEvidence(
                 source = "Android BluetoothAdapter",
                 capturedAt = capturedAt,
                 status = EvidenceStatus.UNAVAILABLE,
@@ -71,10 +130,13 @@ class BleCollector(private val context: Context) {
                 freshnessMs = null,
                 isBluetoothEnabled = false
             )
+            _bleEvidence.value = ev
+            return ev
         }
 
         if (!adapter.isEnabled) {
-            return BleEvidence(
+            isCurrentlyScanning = false
+            val ev = BleEvidence(
                 source = "Android BluetoothAdapter",
                 capturedAt = capturedAt,
                 status = EvidenceStatus.UNAVAILABLE,
@@ -82,10 +144,12 @@ class BleCollector(private val context: Context) {
                 freshnessMs = null,
                 isBluetoothEnabled = false
             )
+            _bleEvidence.value = ev
+            return ev
         }
 
         if (!hasScanPermission()) {
-            return BleEvidence(
+            val ev = BleEvidence(
                 source = "Android BluetoothAdapter",
                 capturedAt = capturedAt,
                 status = EvidenceStatus.UNAVAILABLE,
@@ -93,43 +157,61 @@ class BleCollector(private val context: Context) {
                 freshnessMs = null,
                 isBluetoothEnabled = true
             )
+            _bleEvidence.value = ev
+            return ev
         }
 
-        // Add bonded devices
+        // Add bonded devices WITHOUT fabricating an RSSI when not actively observed over RF
         if (hasConnectPermission()) {
             try {
                 adapter.bondedDevices.orEmpty().forEach { device ->
-                    val address = device.address
+                    val address = device.address ?: return@forEach
                     if (!discoveredDevices.containsKey(address)) {
+                        val nowMs = System.currentTimeMillis()
                         discoveredDevices[address] = BleDeviceItem(
                             name = device.name?.takeUnless { it.isEmpty() },
                             address = address,
-                            rssi = -60, // Nominal paired placeholder
+                            rssi = null,
                             bondState = getBondStateLabel(device.bondState),
                             type = getDeviceTypeLabel(device.type),
-                            timestampMs = System.currentTimeMillis()
+                            timestampMs = nowMs,
+                            firstSeenMs = nowMs,
+                            isRandomizedAddress = isRandomizedMac(address),
+                            deviceCategory = "BONDED_SYSTEM"
                         )
                     }
                 }
-            } catch (_: SecurityException) {}
+            } catch (_: SecurityException) {
+            }
         }
 
-        // Start scanning if not already active
         triggerBleScan(adapter)
+        return emitSnapshot()
+    }
 
-        val devicesList = discoveredDevices.values.sortedByDescending { it.timestampMs }
-        val status = if (devicesList.isNotEmpty()) EvidenceStatus.ACTIVE else EvidenceStatus.ACTIVE_UNVERIFIED
-
-        return BleEvidence(
+    private fun emitSnapshot(): BleEvidence {
+        val nowMs = System.currentTimeMillis()
+        val capturedAt = formatUtcTimestamp(nowMs)
+        val devicesList = discoveredDevices.values
+            .sortedWith(compareByDescending<BleDeviceItem> { it.rssi ?: Int.MIN_VALUE }.thenByDescending { it.timestampMs })
+        val activeCount = devicesList.count { it.rssi != null }
+        val status = when {
+            activeCount > 0 -> EvidenceStatus.ACTIVE
+            devicesList.isNotEmpty() || isCurrentlyScanning -> EvidenceStatus.ACTIVE_UNVERIFIED
+            else -> EvidenceStatus.UNAVAILABLE
+        }
+        val ev = BleEvidence(
             source = "Android BluetoothLeScanner",
             capturedAt = capturedAt,
             status = status,
-            provenance = if (devicesList.isNotEmpty()) "device_observed_ble_signals" else "scanning_active_no_devices",
+            provenance = if (activeCount > 0) "device_observed_ble_signals" else if (isCurrentlyScanning) "scanning_active_awaiting_frames" else "idle",
             freshnessMs = 0L,
             isBluetoothEnabled = true,
             isScanning = isCurrentlyScanning,
             devices = devicesList
         )
+        _bleEvidence.value = ev
+        return ev
     }
 
     private fun triggerBleScan(adapter: BluetoothAdapter) {
@@ -137,8 +219,11 @@ class BleCollector(private val context: Context) {
         val scanner = adapter.bluetoothLeScanner ?: return
         if (!hasScanPermission()) return
 
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .build()
         try {
-            scanner.startScan(scanCallback)
+            scanner.startScan(null, settings, scanCallback)
             isCurrentlyScanning = true
         } catch (_: SecurityException) {
             isCurrentlyScanning = false
@@ -155,26 +240,51 @@ class BleCollector(private val context: Context) {
             if (hasScanPermission()) {
                 scanner.stopScan(scanCallback)
             }
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+        }
         isCurrentlyScanning = false
+        emitSnapshot()
     }
 
-    private fun hasScanPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
-        } else {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH) == PackageManager.PERMISSION_GRANTED &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    fun clearDiscovered() {
+        discoveredDevices.clear()
+        emitSnapshot()
+    }
+
+    private fun isRandomizedMac(address: String): Boolean {
+        val firstOctet = address.split(":").firstOrNull()?.toIntOrNull(16) ?: return false
+        return (firstOctet and 0x02) != 0
+    }
+
+    private fun classifyBleDevice(name: String?, uuids: List<String>, manufacturerIds: List<Int>): String {
+        val uuidJoined = uuids.joinToString(",")
+        return when {
+            uuidJoined.contains("180D") -> "HEART_RATE"
+            uuidJoined.contains("180F") -> "BATTERY_SERVICE"
+            uuidJoined.contains("FEAA") || uuidJoined.contains("FE9F") -> "BEACON"
+            uuidJoined.contains("FD6F") -> "EXPOSURE_BEACON"
+            manufacturerIds.contains(0x004C) -> "APPLE_BLE"
+            manufacturerIds.contains(0x0006) -> "MICROSOFT_BLE"
+            manufacturerIds.contains(0x00E0) -> "GOOGLE_BLE"
+            !name.isNullOrBlank() -> "NAMED_PERIPHERAL"
+            else -> "UNCLASSIFIED"
         }
     }
 
-    private fun hasConnectPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    private fun hasScanPermission(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH) == PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        }
+
+    private fun hasConnectPermission(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         } else {
             true
         }
-    }
 
     private fun getBondStateLabel(state: Int): String = when (state) {
         BluetoothDevice.BOND_BONDED -> "BONDED"

@@ -1,0 +1,310 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PhonelinkLock
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.*
+import com.example.ui.components.TacticalCard
+import com.example.ui.components.TelemetryRow
+import com.example.ui.theme.*
+
+@Composable
+fun ThreatCenterScreen(
+    securityEvents: List<SecurityEvent>,
+    deviceSecurity: DeviceSecuritySnapshot,
+    lastLinkInspection: LinkInspectionResult?,
+    onInspectUrl: (String) -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var urlInput by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "THREAT & MOBILE PROTECTION",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = PhosphorTextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "ROGUE-CELL INDICATORS · PATCH AUDIT · LINK INSPECTOR",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PhosphorPrimary
+                    )
+                }
+                IconButton(onClick = onRefresh, modifier = Modifier.testTag("threat_center_refresh_button")) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh Security Audit", tint = PhosphorPrimary)
+                }
+            }
+        }
+
+        // Evidence-First Rogue Cell & RF Intelligence Feed
+        item {
+            Text(
+                text = "RADIO & TRANSPORT ANOMALY AUDIT (EVIDENCE-FIRST)",
+                style = MaterialTheme.typography.labelSmall,
+                color = PhosphorCyan,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        items(securityEvents, key = { it.id }) { ev ->
+            SecurityEventCard(ev)
+        }
+
+        // Interactive Link Safety Checker
+        item {
+            TacticalCard(
+                title = "Link Safety Inspector",
+                icon = Icons.Default.Link
+            ) {
+                Text(
+                    text = "Inspect suspicious URLs for unencrypted HTTP, raw IP hosts, Punycode IDN homoglyphs, and open redirects before opening.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = urlInput,
+                    onValueChange = { urlInput = it },
+                    label = { Text("Paste URL to analyze") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("link_inspector_input")
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { if (urlInput.isNotBlank()) onInspectUrl(urlInput) },
+                    enabled = urlInput.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = PhosphorPrimary, contentColor = PhosphorBgPrimary),
+                    modifier = Modifier.testTag("link_inspector_button")
+                ) {
+                    Text("INSPECT LINK", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+
+                if (lastLinkInspection != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val color = classificationColor(lastLinkInspection.classification)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(PhosphorBgPrimary)
+                            .border(0.8.dp, color.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "VERDICT: ${lastLinkInspection.classification.name} (${lastLinkInspection.host ?: "invalid"})",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            color = color
+                        )
+                        if (lastLinkInspection.warnings.isEmpty()) {
+                            Text(
+                                text = "HTTPS scheme verified; no IP literal, punycode, or redirect anomalies found.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PhosphorSecondaryGreen
+                            )
+                        } else {
+                            lastLinkInspection.warnings.forEach { w ->
+                                Text(
+                                    text = "• $w",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PhosphorAmber
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Mobile Threat Protection / Device Security Posture
+        item {
+            TacticalCard(
+                title = "Device Security Posture",
+                icon = Icons.Default.PhonelinkLock,
+                action = {
+                    TextButton(
+                        onClick = { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                    ) {
+                        Text("OS SECURITY", fontSize = 10.sp, color = PhosphorCyan)
+                    }
+                }
+            ) {
+                TelemetryRow("Android Release", "Android ${deviceSecurity.androidVersion} (API ${deviceSecurity.apiLevel})")
+                TelemetryRow("Security Patch Level", deviceSecurity.securityPatchLevel, accentColor = PhosphorPrimary)
+                TelemetryRow(
+                    "Hardware Keystore",
+                    if (deviceSecurity.hardwareBackedKeystoreAvailable) "AVAILABLE (TEE/StrongBox)" else "UNAVAILABLE",
+                    accentColor = if (deviceSecurity.hardwareBackedKeystoreAvailable) PhosphorSecondaryGreen else PhosphorAmber
+                )
+                TelemetryRow(
+                    "Developer Options",
+                    when (deviceSecurity.isDeveloperOptionsEnabled) {
+                        true -> "ENABLED (Expanded Attack Surface)"
+                        false -> "DISABLED"
+                        null -> "UNAVAILABLE"
+                    },
+                    accentColor = if (deviceSecurity.isDeveloperOptionsEnabled == true) PhosphorAmber else PhosphorSecondaryGreen
+                )
+                TelemetryRow(
+                    "Unknown App Installs",
+                    when (deviceSecurity.canInstallUnknownPackages) {
+                        true -> "ALLOWED FOR THIS PACKAGE"
+                        false -> "RESTRICTED"
+                        null -> "PRE-OREO"
+                    }
+                )
+            }
+        }
+
+        // Visible Launcher Apps Sensitive Permission Audit (Play-policy compliant)
+        item {
+            TacticalCard(
+                title = "Visible Launcher App Permissions (${deviceSecurity.sensitiveAppsAudit.size})",
+                icon = Icons.Default.VerifiedUser
+            ) {
+                Text(
+                    text = "Audits visible launcher applications granted Location, Camera, Microphone, Phone, Contacts, or SMS permissions (no QUERY_ALL_PACKAGES used).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                deviceSecurity.sensitiveAppsAudit.take(12).forEach { app ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(PhosphorBgPrimary)
+                            .padding(8.dp)
+                    ) {
+                        Text(
+                            text = "${app.appLabel} (${app.packageName})",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PhosphorTextPrimary
+                        )
+                        Text(
+                            text = app.requestedSensitivePermissions.joinToString(", "),
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 9.sp,
+                            color = PhosphorAmber
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecurityEventCard(ev: SecurityEvent) {
+    val badgeColor = classificationColor(ev.classification)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(PhosphorSurface)
+            .border(0.8.dp, badgeColor.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Security, contentDescription = null, tint = badgeColor, modifier = Modifier.size(16.dp))
+                Text(
+                    text = ev.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = PhosphorTextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(badgeColor.copy(alpha = 0.16f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = ev.classification.name,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = badgeColor
+                )
+            }
+        }
+        Text(text = ev.explanation, style = MaterialTheme.typography.bodySmall, color = PhosphorTextSecondary)
+        Text(
+            text = "EVIDENCE: ${ev.technicalEvidence}",
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 9.sp,
+            color = PhosphorCyan
+        )
+        Text(
+            text = "ACTION: ${ev.recommendedAction}",
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 9.sp,
+            color = PhosphorPrimary
+        )
+        Text(
+            text = "${ev.source} · Confidence: ${ev.confidence} · ${ev.timestamp}",
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 8.sp,
+            color = TextMuted
+        )
+    }
+}
+
+private fun classificationColor(c: SecurityClassification) = when (c) {
+    SecurityClassification.NORMAL -> PhosphorSecondaryGreen
+    SecurityClassification.INFORMATIONAL -> PhosphorCyan
+    SecurityClassification.UNUSUAL -> PhosphorAmber
+    SecurityClassification.SUSPICIOUS -> PhosphorAmber
+    SecurityClassification.CRITICAL -> PhosphorRed
+    SecurityClassification.UNVERIFIED -> StatusUnavailable
+}

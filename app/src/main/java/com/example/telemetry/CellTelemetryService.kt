@@ -470,7 +470,10 @@ class CellTelemetryService : Service() {
 
     private fun updateNotification(snapshot: CellularSnapshot) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        nm.notify(NOTIFICATION_ID, buildForegroundNotification(snapshot))
+        try {
+            nm.notify(NOTIFICATION_ID, buildForegroundNotification(snapshot))
+        } catch (_: SecurityException) {
+        }
     }
 
     private fun buildForegroundNotification(snapshot: CellularSnapshot): Notification {

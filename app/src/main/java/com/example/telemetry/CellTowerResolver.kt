@@ -2,64 +2,181 @@ package com.example.telemetry
 
 import com.example.model.CellCoordinates
 import com.example.model.CellEvidence
+import com.example.model.TowerLocationConfidence
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+
+data class TowerLookupOutcome(
+    val coordinates: CellCoordinates?,
+    val confidence: TowerLocationConfidence,
+    val samplesCount: Int?,
+    val statusDetail: String,
+    val attribution: String = "Cell data © OpenCelliD (CC BY-SA 4.0)"
+)
 
 /**
- * Resolves verified geographic coordinates for cell towers using actual radio identifiers.
- * Clearly separates Android device telemetry from externally enriched database coordinates.
- * Never invents tower coordinates.
+ * Resolves verified geographic coordinates for cell towers via OpenCellID REST API v2.
+ * Uses user-configured OpenCellID API key, enforces a 1-second rate limit,
+ * classifies explicit TowerLocationConfidence, and never invents tower coordinates.
  */
 class CellTowerResolver {
 
-    /**
-     * Attempts to resolve verified geographic coordinates for a given cell tower identity.
-     * Uses OpenCellID / public registry endpoints where MCC, MNC, LAC/TAC, and Cell ID exist.
-     * If resolution fails or credentials are unavailable, returns null with explicit provenance.
-     */
-    suspend fun resolveCoordinates(cell: CellEvidence): CellCoordinates? = withContext(Dispatchers.IO) {
-        val mcc = cell.mcc?.toIntOrNull() ?: return@withContext null
-        val mnc = cell.mnc?.toIntOrNull() ?: return@withContext null
-        val lac = cell.areaCode ?: return@withContext null
-        val cellId = cell.cellId ?: return@withContext null
+    private val rateMutex = Mutex()
+    @Volatile
+    private var lastRequestAtMs: Long = 0L
 
-        // OpenCellID community query URL format
-        val queryUrl = "https://opencellid.org/ajax/searchCell.php?mcc=$mcc&mnc=$mnc&lac=$lac&cell_id=$cellId"
+    companion object {
+        fun classifyConfidence(samplesCount: Int?, rangeMeters: Float?): TowerLocationConfidence {
+            if (samplesCount == null && rangeMeters == null) {
+                return TowerLocationConfidence.UNKNOWN_LOCATION
+            }
+            val samples = samplesCount ?: 0
+            val range = rangeMeters ?: Float.MAX_VALUE
+            return if (samples >= 5 && range <= 3000f) {
+                TowerLocationConfidence.VERIFIED_DATABASE_LOCATION
+            } else {
+                TowerLocationConfidence.DATABASE_LOCATION_LIMITED_CONFIDENCE
+            }
+        }
+    }
+
+    suspend fun resolveWithKey(
+        cell: CellEvidence,
+        apiKey: String
+    ): TowerLookupOutcome = withContext(Dispatchers.IO) {
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isEmpty()) {
+            return@withContext TowerLookupOutcome(
+                coordinates = null,
+                confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                samplesCount = null,
+                statusDetail = "API_KEY_NOT_CONFIGURED"
+            )
+        }
+
+        val mcc = cell.mcc?.toIntOrNull() ?: return@withContext TowerLookupOutcome(
+            coordinates = null,
+            confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+            samplesCount = null,
+            statusDetail = "MISSING_MCC"
+        )
+        val mnc = cell.mnc?.toIntOrNull() ?: return@withContext TowerLookupOutcome(
+            coordinates = null,
+            confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+            samplesCount = null,
+            statusDetail = "MISSING_MNC"
+        )
+        val lac = cell.areaCode ?: return@withContext TowerLookupOutcome(
+            coordinates = null,
+            confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+            samplesCount = null,
+            statusDetail = "MISSING_TAC_OR_LAC"
+        )
+        val cellId = cell.cellId ?: return@withContext TowerLookupOutcome(
+            coordinates = null,
+            confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+            samplesCount = null,
+            statusDetail = "MISSING_CELL_ID"
+        )
+
+        val radioParam = when (cell.technology.uppercase()) {
+            "NR" -> "&radio=NR"
+            "LTE" -> "&radio=LTE"
+            "WCDMA", "UMTS" -> "&radio=UMTS"
+            "GSM" -> "&radio=GSM"
+            else -> ""
+        }
+
+        // Enforce 1-second minimum spacing across OpenCellID HTTP requests
+        rateMutex.withLock {
+            val elapsed = System.currentTimeMillis() - lastRequestAtMs
+            if (elapsed < 1000L) {
+                kotlinx.coroutines.delay(1000L - elapsed)
+            }
+            lastRequestAtMs = System.currentTimeMillis()
+        }
+
+        val encodedKey = URLEncoder.encode(trimmedKey, "UTF-8")
+        val queryUrl =
+            "https://opencellid.org/cell/get?key=$encodedKey&mcc=$mcc&mnc=$mnc&lac=$lac&cellid=$cellId$radioParam&format=json"
 
         try {
-            val url = URL(queryUrl)
-            val conn = url.openConnection() as HttpURLConnection
-            conn.connectTimeout = 3000
-            conn.readTimeout = 3000
-            conn.requestMethod = "GET"
-            conn.setRequestProperty("User-Agent", "SentinelShield-PRO/1.0")
+            val conn = (URL(queryUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "SentinelShield-PRO/1.0")
+            }
 
-            if (conn.responseCode == 200) {
-                val responseText = conn.inputStream.bufferedReader().use { it.readText() }
-                conn.disconnect()
-                val json = JSONObject(responseText)
-                if (json.has("lat") && json.has("lon")) {
-                    val lat = json.getDouble("lat")
-                    val lon = json.getDouble("lon")
-                    val range = if (json.has("range")) json.getDouble("range").toFloat() else 1000f
-                    return@withContext CellCoordinates(
+            val code = conn.responseCode
+            val body = if (code in 200..299) {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+            }
+            conn.disconnect()
+
+            if (code != 200 || body.isBlank()) {
+                return@withContext TowerLookupOutcome(
+                    coordinates = null,
+                    confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                    samplesCount = null,
+                    statusDetail = "HTTP_$code"
+                )
+            }
+
+            val json = JSONObject(body)
+            if (json.has("error")) {
+                return@withContext TowerLookupOutcome(
+                    coordinates = null,
+                    confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                    samplesCount = null,
+                    statusDetail = json.optString("error", "OPENCELLID_ERROR")
+                )
+            }
+
+            if (json.has("lat") && json.has("lon")) {
+                val lat = json.getDouble("lat")
+                val lon = json.getDouble("lon")
+                val range = json.optDouble("range", 1500.0).toFloat()
+                val samples = if (json.has("samples")) json.optInt("samples") else null
+                val confidence = classifyConfidence(samples, range)
+                return@withContext TowerLookupOutcome(
+                    coordinates = CellCoordinates(
                         latitude = lat,
                         longitude = lon,
                         accuracyMeters = range,
-                        provenance = "externally_resolved_opencellid",
-                        source = "OpenCellID Public Registry"
-                    )
-                }
-            } else {
-                conn.disconnect()
+                        provenance = "opencellid_${confidence.name.lowercase()}",
+                        source = "OpenCellID API"
+                    ),
+                    confidence = confidence,
+                    samplesCount = samples,
+                    statusDetail = "VERIFIED_HTTP_200"
+                )
             }
-        } catch (_: Exception) {
-            // Network failure or registry lookup timeout
-        }
 
-        null
+            TowerLookupOutcome(
+                coordinates = null,
+                confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                samplesCount = null,
+                statusDetail = "CELL_NOT_IN_OPENCELLID"
+            )
+        } catch (e: Exception) {
+            TowerLookupOutcome(
+                coordinates = null,
+                confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                samplesCount = null,
+                statusDetail = "NETWORK_ERROR: ${e.javaClass.simpleName}"
+            )
+        }
     }
+
+    // Legacy no-key signature kept for compatibility; strictly declines unauthenticated lookup
+    suspend fun resolveCoordinates(cell: CellEvidence): CellCoordinates? = null
 }

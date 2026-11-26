@@ -137,14 +137,21 @@ data class WifiEvidence(
 
 /**
  * Discovered Bluetooth / BLE device item.
+ * Never fabricates RSSI for bonded-only entries; keeps rssi = null when not actively observed.
  */
 data class BleDeviceItem(
     val name: String?,
     val address: String,
-    val rssi: Int,
+    val rssi: Int?,
     val bondState: String,
     val type: String,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val firstSeenMs: Long = timestampMs,
+    val isRandomizedAddress: Boolean = false,
+    val serviceUuids: List<String> = emptyList(),
+    val manufacturerIds: List<Int> = emptyList(),
+    val deviceCategory: String = "UNCLASSIFIED",
+    val signalHistory: List<Pair<Long, Int>> = emptyList()
 )
 
 /**

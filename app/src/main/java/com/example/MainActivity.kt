@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -7,7 +8,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.EvidenceStatus
+import com.example.repositories.NotificationRepository
 import com.example.ui.screens.*
 import com.example.ui.theme.*
 import com.example.viewmodel.SentinelViewModel
@@ -39,55 +43,155 @@ enum class SentinelTab(
     RADAR("Radar", Icons.Default.Radar, "nav_radar"),
     MAP("Map", Icons.Default.Map, "nav_map"),
     INTELLIGENCE("Intel", Icons.Default.CellTower, "nav_intelligence"),
-    SETTINGS("Settings", Icons.Default.Settings, "nav_settings")
+    SETTINGS("Command", Icons.Default.Shield, "nav_settings")
 }
 
 enum class IntelligenceSubTab(val label: String) {
     TOWERS("TOWERS"),
+    GNSS("GNSS"),
+    BLE("BLE"),
+    WIFI("WI-FI"),
     SIGNAL("SIGNAL"),
-    NETWORK("NETWORK"),
-    SECURITY("SECURITY")
+    NETWORK("NET"),
+    THREATS("SECURITY")
+}
+
+enum class CommandSubTab(val label: String) {
+    SETTINGS("SYSTEM"),
+    VPN("VPN"),
+    EVIDENCE("EVIDENCE"),
+    ALERTS("ALERTS"),
+    PERMISSIONS("PERMS")
 }
 
 class MainActivity : ComponentActivity() {
+    private val deepLinkTarget = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        deepLinkTarget.value = intent?.getStringExtra(NotificationRepository.EXTRA_TARGET_SCREEN)
         setContent {
             MyApplicationTheme {
-                SentinelMainApp()
+                SentinelMainApp(
+                    deepLinkScreen = deepLinkTarget.value,
+                    onConsumeDeepLink = { deepLinkTarget.value = null }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        deepLinkTarget.value = intent.getStringExtra(NotificationRepository.EXTRA_TARGET_SCREEN)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SentinelMainApp(
+    deepLinkScreen: String? = null,
+    onConsumeDeepLink: () -> Unit = {},
     viewModel: SentinelViewModel = viewModel()
 ) {
     val state by viewModel.systemState.collectAsStateWithLifecycle()
+    val gnssEvidence by viewModel.gnssEvidence.collectAsStateWithLifecycle()
+    val permissionState by viewModel.permissionState.collectAsStateWithLifecycle()
+    val initSteps by viewModel.initSteps.collectAsStateWithLifecycle()
+    val initCompleted by viewModel.initCompleted.collectAsStateWithLifecycle()
+    val showWizard by viewModel.showPermissionWizard.collectAsStateWithLifecycle()
+
     val selectedCell by viewModel.selectedCell.collectAsStateWithLifecycle()
     val selectedCellEntity by viewModel.selectedCellEntity.collectAsStateWithLifecycle()
     val selectedObservation by viewModel.selectedRadarObservation.collectAsStateWithLifecycle()
     val radarFilter by viewModel.radarFilter.collectAsStateWithLifecycle()
     val mapLayers by viewModel.mapLayers.collectAsStateWithLifecycle()
+    val mapStyleMode by viewModel.mapStyleMode.collectAsStateWithLifecycle()
+    val customSatelliteUrl by viewModel.customSatelliteUrl.collectAsStateWithLifecycle()
+    val openCellIdConfig by viewModel.openCellIdConfig.collectAsStateWithLifecycle()
+    val verifiedTowers by viewModel.verifiedTowers.collectAsStateWithLifecycle()
+
+    val securityEvents by viewModel.securityEvents.collectAsStateWithLifecycle()
+    val deviceSecurity by viewModel.deviceSecurity.collectAsStateWithLifecycle()
+    val lastLinkInspection by viewModel.lastLinkInspection.collectAsStateWithLifecycle()
+    val notificationPrefs by viewModel.notificationPrefs.collectAsStateWithLifecycle()
+    val notificationHistory by viewModel.notificationHistory.collectAsStateWithLifecycle()
+    val vpnState by viewModel.vpnState.collectAsStateWithLifecycle()
+
+    val evidenceLogs by viewModel.evidenceLogs.collectAsStateWithLifecycle()
+    val evidenceDomain by viewModel.evidenceDomainFilter.collectAsStateWithLifecycle()
+    val evidenceQuery by viewModel.evidenceSearchQuery.collectAsStateWithLifecycle()
     val persistedRecordCount by viewModel.persistedRecordCount.collectAsStateWithLifecycle()
 
+    var showStartupSplash by remember { mutableStateOf(true) }
     var currentTab by remember { mutableStateOf(SentinelTab.DASHBOARD) }
     var intelSubTab by remember { mutableStateOf(IntelligenceSubTab.TOWERS) }
+    var commandSubTab by remember { mutableStateOf(CommandSubTab.SETTINGS) }
 
-    // Lifecycle-aware Smart Compass: run only when Radar or Map is active to conserve battery
-    DisposableEffect(currentTab) {
-        val needsCompass = currentTab == SentinelTab.RADAR || currentTab == SentinelTab.MAP
-        if (needsCompass) {
-            viewModel.startCompass()
-        }
-        onDispose {
-            if (needsCompass) {
-                viewModel.stopCompass()
+    // Handle deep links from Security Notifications
+    LaunchedEffect(deepLinkScreen) {
+        if (deepLinkScreen != null) {
+            showStartupSplash = false
+            viewModel.dismissPermissionWizard()
+            when (deepLinkScreen) {
+                "THREAT_CENTER", "DEVICE_PROTECTION" -> {
+                    currentTab = SentinelTab.INTELLIGENCE
+                    intelSubTab = IntelligenceSubTab.THREATS
+                }
+                "SIGNAL" -> {
+                    currentTab = SentinelTab.INTELLIGENCE
+                    intelSubTab = IntelligenceSubTab.SIGNAL
+                }
+                "BLE_DISCOVERY" -> {
+                    currentTab = SentinelTab.INTELLIGENCE
+                    intelSubTab = IntelligenceSubTab.BLE
+                }
+                "VPN_CENTER" -> {
+                    currentTab = SentinelTab.SETTINGS
+                    commandSubTab = CommandSubTab.VPN
+                }
+                "PERMISSIONS" -> {
+                    currentTab = SentinelTab.SETTINGS
+                    commandSubTab = CommandSubTab.PERMISSIONS
+                }
             }
+            onConsumeDeepLink()
         }
+    }
+
+    // Lifecycle-aware Smart Compass & GNSS/Location tracking
+    DisposableEffect(currentTab, showStartupSplash) {
+        val needsCompass = !showStartupSplash && (currentTab == SentinelTab.RADAR || currentTab == SentinelTab.MAP)
+        if (needsCompass) viewModel.startCompass()
+        onDispose { if (needsCompass) viewModel.stopCompass() }
+    }
+
+    if (showStartupSplash) {
+        InitializationScreen(
+            steps = initSteps,
+            initCompleted = initCompleted,
+            hasMissingCriticalPermissions = permissionState.hasCriticalMissing,
+            onContinueToDashboard = {
+                viewModel.dismissPermissionWizard()
+                showStartupSplash = false
+            },
+            onOpenPermissionWizard = {
+                showStartupSplash = false
+            }
+        )
+        return
+    }
+
+    if (showWizard) {
+        PermissionSetupWizard(
+            permissionState = permissionState,
+            vpnConsentIntent = viewModel.getVpnConsentIntent(),
+            onPermissionsUpdated = { viewModel.refreshPermissions() },
+            onContinue = { viewModel.dismissPermissionWizard() },
+            isWizardModal = true
+        )
+        return
     }
 
     BackHandler(enabled = currentTab != SentinelTab.DASHBOARD) {
@@ -136,6 +240,9 @@ fun SentinelMainApp(
                                     append(if (state.serviceState.isForegroundRunning) "FGS LIVE" else "STANDBY")
                                     append(" · ")
                                     append(servingTech)
+                                    if (vpnState.connectionStatus == com.example.model.VpnConnectionStatus.CONNECTED) {
+                                        append(" · WG VPN")
+                                    }
                                 },
                                 fontSize = 10.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
@@ -145,7 +252,6 @@ fun SentinelMainApp(
                     }
                 },
                 actions = {
-                    // Real Battery % Indicator
                     if (batteryPct != null) {
                         Row(
                             modifier = Modifier
@@ -177,40 +283,27 @@ fun SentinelMainApp(
                         modifier = Modifier.testTag("appbar_refresh_action")
                     ) {
                         if (state.isRefreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = PhosphorPrimary,
-                                strokeWidth = 2.dp
-                            )
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = PhosphorPrimary, strokeWidth = 2.dp)
                         } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Refresh Telemetry",
-                                tint = PhosphorPrimary
-                            )
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh Telemetry", tint = PhosphorPrimary)
                         }
                     }
 
                     IconButton(
-                        onClick = { currentTab = SentinelTab.SETTINGS },
+                        onClick = {
+                            commandSubTab = CommandSubTab.SETTINGS
+                            currentTab = SentinelTab.SETTINGS
+                        },
                         modifier = Modifier.testTag("appbar_settings_shortcut")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Settings Shortcut",
-                            tint = PhosphorCyan
-                        )
+                        Icon(Icons.Default.Settings, contentDescription = "Settings Shortcut", tint = PhosphorCyan)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = PhosphorBgSecondary,
                     titleContentColor = PhosphorTextPrimary
                 ),
-                modifier = Modifier.border(
-                    width = 0.5.dp,
-                    color = PhosphorBorder,
-                    shape = RectangleShape
-                )
+                modifier = Modifier.border(0.5.dp, PhosphorBorder, RectangleShape)
             )
         },
         bottomBar = {
@@ -219,24 +312,14 @@ fun SentinelMainApp(
                 contentColor = PhosphorTextSecondary,
                 tonalElevation = 0.dp,
                 windowInsets = WindowInsets.navigationBars,
-                modifier = Modifier.border(
-                    width = 0.5.dp,
-                    color = PhosphorBorder,
-                    shape = RectangleShape
-                )
+                modifier = Modifier.border(0.5.dp, PhosphorBorder, RectangleShape)
             ) {
                 SentinelTab.entries.forEach { tab ->
                     val isSelected = currentTab == tab
                     NavigationBarItem(
                         selected = isSelected,
                         onClick = { currentTab = tab },
-                        icon = {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.title,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        },
+                        icon = { Icon(tab.icon, contentDescription = tab.title, modifier = Modifier.size(21.dp)) },
                         label = {
                             Text(
                                 text = tab.title,
@@ -280,7 +363,7 @@ fun SentinelMainApp(
                         currentTab = SentinelTab.INTELLIGENCE
                     },
                     onNavigateToSecurity = {
-                        intelSubTab = IntelligenceSubTab.SECURITY
+                        intelSubTab = IntelligenceSubTab.THREATS
                         currentTab = SentinelTab.INTELLIGENCE
                     }
                 )
@@ -297,18 +380,25 @@ fun SentinelMainApp(
                 )
                 SentinelTab.MAP -> TacticalMapScreen(
                     state = state,
+                    gnss = gnssEvidence,
                     mapLayers = mapLayers,
+                    mapStyleMode = mapStyleMode,
+                    styleJson = remember(mapStyleMode, customSatelliteUrl) { viewModel.getCurrentMapStyleJson() },
+                    openCellIdConfig = openCellIdConfig,
+                    verifiedTowers = verifiedTowers,
                     selectedCellEntity = selectedCellEntity,
                     onSelectCellEntity = { viewModel.selectCellEntity(it) },
                     onToggleLayer = { viewModel.toggleMapLayer(it) },
+                    onSelectMapStyle = { viewModel.setMapStyleMode(it) },
                     onNavigateToRadar = { currentTab = SentinelTab.RADAR },
                     onRefresh = { viewModel.refreshAllTelemetry() }
                 )
                 SentinelTab.INTELLIGENCE -> Column(modifier = Modifier.fillMaxSize()) {
-                    TabRow(
+                    ScrollableTabRow(
                         selectedTabIndex = intelSubTab.ordinal,
                         containerColor = PhosphorBgSecondary,
-                        contentColor = PhosphorPrimary
+                        contentColor = PhosphorPrimary,
+                        edgePadding = 8.dp
                     ) {
                         IntelligenceSubTab.entries.forEach { sub ->
                             Tab(
@@ -334,6 +424,24 @@ fun SentinelMainApp(
                                 onSelectCell = { viewModel.selectCell(it) },
                                 onRefresh = { viewModel.refreshAllTelemetry() }
                             )
+                            IntelligenceSubTab.GNSS -> GnssMonitorScreen(
+                                gps = state.gps,
+                                gnss = gnssEvidence,
+                                onRefresh = {
+                                    viewModel.startLocationAndGnss()
+                                    viewModel.refreshAllTelemetry()
+                                }
+                            )
+                            IntelligenceSubTab.BLE -> BleDiscoveryScreen(
+                                ble = state.ble,
+                                onStartOrRefreshScan = { viewModel.bluetoothRepository.startOrRefreshScan() },
+                                onStopScan = { viewModel.bluetoothRepository.stopScan() },
+                                onClearDiscovered = { viewModel.bluetoothRepository.clearHistory() }
+                            )
+                            IntelligenceSubTab.WIFI -> WifiAnalysisScreen(
+                                wifi = state.wifi,
+                                onRefresh = { viewModel.refreshAllTelemetry() }
+                            )
                             IntelligenceSubTab.SIGNAL -> SignalIntelScreen(
                                 state = state,
                                 onRefresh = { viewModel.refreshAllTelemetry() }
@@ -344,23 +452,101 @@ fun SentinelMainApp(
                                 onRunSpeedTest = { viewModel.runSpeedTest() },
                                 onRefresh = { viewModel.refreshAllTelemetry() }
                             )
-                            IntelligenceSubTab.SECURITY -> SecurityCenterScreen(
-                                state = state,
-                                onRefresh = { viewModel.refreshAllTelemetry() }
+                            IntelligenceSubTab.THREATS -> ThreatCenterScreen(
+                                securityEvents = securityEvents,
+                                deviceSecurity = deviceSecurity,
+                                lastLinkInspection = lastLinkInspection,
+                                onInspectUrl = { viewModel.inspectUrl(it) },
+                                onRefresh = {
+                                    viewModel.refreshDeviceSecurity()
+                                    viewModel.refreshAllTelemetry()
+                                }
                             )
                         }
                     }
                 }
-                SentinelTab.SETTINGS -> VpnSettingsScreen(
-                    state = state,
-                    persistedRecordCount = persistedRecordCount,
-                    onSetRefreshInterval = { viewModel.setRefreshInterval(it) },
-                    onStartService = { viewModel.startTelemetryService() },
-                    onStopService = { viewModel.stopTelemetryService() },
-                    onToggleWorkManager = { viewModel.setBackgroundWorkerEnabled(it) },
-                    onClearHistory = { viewModel.clearPersistedHistory() },
-                    onRefresh = { viewModel.refreshAllTelemetry() }
-                )
+                SentinelTab.SETTINGS -> Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(PhosphorBgSecondary)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CommandSubTab.entries.forEach { sub ->
+                            FilterChip(
+                                selected = commandSubTab == sub,
+                                onClick = { commandSubTab = sub },
+                                label = { Text(sub.label, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PhosphorPrimary.copy(alpha = 0.22f),
+                                    selectedLabelColor = PhosphorPrimary
+                                ),
+                                modifier = Modifier.testTag("cmd_subtab_${sub.name.lowercase()}")
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        when (commandSubTab) {
+                            CommandSubTab.SETTINGS -> VpnSettingsScreen(
+                                state = state,
+                                persistedRecordCount = persistedRecordCount,
+                                openCellIdConfig = openCellIdConfig,
+                                customSatelliteUrl = customSatelliteUrl,
+                                permissionState = permissionState,
+                                onSaveOpenCellIdKey = { viewModel.saveOpenCellIdKey(it) },
+                                onClearTowerCache = { viewModel.clearTowerCache() },
+                                onSaveSatelliteUrl = { viewModel.setSatelliteTileUrl(it) },
+                                onSetRefreshInterval = { viewModel.setRefreshInterval(it) },
+                                onStartService = { viewModel.startTelemetryService() },
+                                onStopService = { viewModel.stopTelemetryService() },
+                                onToggleWorkManager = { viewModel.setBackgroundWorkerEnabled(it) },
+                                onClearHistory = { viewModel.clearPersistedHistory() },
+                                onOpenPermissionWizard = { commandSubTab = CommandSubTab.PERMISSIONS },
+                                onOpenNotifications = { commandSubTab = CommandSubTab.ALERTS },
+                                onOpenEvidenceArchive = { commandSubTab = CommandSubTab.EVIDENCE },
+                                onOpenVpnCenter = { commandSubTab = CommandSubTab.VPN },
+                                onRefresh = { viewModel.refreshAllTelemetry() }
+                            )
+                            CommandSubTab.VPN -> VpnCenterScreen(
+                                vpnState = vpnState,
+                                getConsentIntent = { viewModel.getVpnConsentIntent() },
+                                onSelectProtocol = { viewModel.selectVpnProtocol(it) },
+                                onSaveWireGuardConfig = { viewModel.saveWireGuardConfig(it) },
+                                onClearConfig = { viewModel.clearWireGuardConfig() },
+                                onConnect = { viewModel.connectVpn() },
+                                onDisconnect = { viewModel.disconnectVpn() },
+                                onRefreshPermissionAndDns = { viewModel.refreshVpnPermissionAndDns() },
+                                onRunIpLeakCheck = { viewModel.runIpLeakCheck() }
+                            )
+                            CommandSubTab.EVIDENCE -> EvidenceReportsScreen(
+                                logs = evidenceLogs,
+                                activeDomain = evidenceDomain,
+                                searchQuery = evidenceQuery,
+                                onFilterChanged = { dom, q -> viewModel.setEvidenceFilter(dom, q) },
+                                onDeleteLog = { viewModel.deleteEvidenceEntry(it) },
+                                onClearAll = { viewModel.clearAllEvidence() },
+                                onExportCsv = { cb -> viewModel.exportEvidenceCsv(cb) },
+                                onExportPdf = { cb -> viewModel.exportEvidencePdf(cb) }
+                            )
+                            CommandSubTab.ALERTS -> NotificationSettingsScreen(
+                                prefs = notificationPrefs,
+                                history = notificationHistory,
+                                onUpdatePrefs = { viewModel.updateNotificationPrefs(it) },
+                                onSendTestAlert = { viewModel.sendTestNotification() },
+                                onClearHistory = { viewModel.clearNotificationHistory() }
+                            )
+                            CommandSubTab.PERMISSIONS -> PermissionSetupWizard(
+                                permissionState = permissionState,
+                                vpnConsentIntent = viewModel.getVpnConsentIntent(),
+                                onPermissionsUpdated = { viewModel.refreshPermissions() },
+                                onContinue = { commandSubTab = CommandSubTab.SETTINGS },
+                                isWizardModal = false
+                            )
+                        }
+                    }
+                }
             }
         }
     }

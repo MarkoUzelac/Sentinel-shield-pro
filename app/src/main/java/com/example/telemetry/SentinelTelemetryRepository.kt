@@ -35,9 +35,17 @@ import java.util.concurrent.ConcurrentHashMap
 class SentinelTelemetryRepository private constructor(private val appContext: Context) {
 
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val resolver = CellTowerResolver()
+    private val database: SentinelDatabase by lazy { SentinelDatabase.getInstance(appContext) }
+    val cellTowerRepository: com.example.repositories.CellTowerRepository by lazy {
+        com.example.repositories.CellTowerRepository(
+            context = appContext,
+            cachedTowerDao = database.cachedCellTowerDao(),
+            evidenceLogDao = database.evidenceLogDao(),
+            resolver = CellTowerResolver()
+        )
+    }
     private val cellHistoryRepository: CellHistoryRepository by lazy {
-        CellHistoryRepository(SentinelDatabase.getInstance(appContext).cellDao())
+        CellHistoryRepository(database.cellDao())
     }
 
     // Cache of verified OpenCellID coordinates + negative-lookup cooldowns (never fabricate coordinates)
@@ -112,9 +120,6 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
         _cellularSnapshot.value = finalSnapshot
         _cellEntities.value = mergedEntities
 
-        // Keep selectedCellId valid or clear only if explicitly absent? Preserve user selection unless deselected,
-        // or if nothing selected yet, don't force-select silently.
-
         if (fromServiceCallback) {
             val activeTechs = mergedEntities.map { it.technology }.distinct()
             _serviceState.update { state ->
@@ -134,6 +139,35 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
             repoScope.launch {
                 try {
                     cellHistoryRepository.recordSnapshot(mergedEntities, timestampMs = wallTimeMs)
+                    database.persistenceCellDao().insertAll(
+                        mergedEntities.map { cell ->
+                            com.example.persistence.CellEntity(
+                                cellId = cell.cellId,
+                                mcc = cell.mcc,
+                                mnc = cell.mnc,
+                                technology = cell.technology,
+                                signalStrength = cell.signalDbm ?: cell.rsrp,
+                                timestamp = wallTimeMs,
+                                areaCode = cell.areaCode,
+                                pci = cell.pci,
+                                registered = cell.registered,
+                                capturedAt = finalSnapshot.capturedAt
+                            )
+                        }
+                    )
+                    val serving = mergedEntities.firstOrNull { it.registered } ?: mergedEntities.first()
+                    database.evidenceLogDao().insertLog(
+                        com.example.data.local.EvidenceLogEntity(
+                            domain = "CELLULAR",
+                            timestampMs = wallTimeMs,
+                            capturedAt = finalSnapshot.capturedAt,
+                            source = if (fromServiceCallback) "CellTelemetryService" else "CellularCollector",
+                            measurement = "${serving.technology} CI=${serving.cellId ?: "?"} ${serving.signalDbm ?: "--"} dBm",
+                            confidence = serving.confidenceLabel,
+                            verificationStatus = finalSnapshot.status.name,
+                            details = "MCC=${serving.mcc ?: "--"} MNC=${serving.mnc ?: "--"} TAC=${serving.areaCode ?: "--"} PCI=${serving.pci ?: "--"} Neighbors=${mergedEntities.count { !it.registered }}"
+                        )
+                    )
                 } catch (_: Exception) {
                 }
             }
@@ -157,7 +191,7 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
             lookupTimestamps[cell.id] = now
 
             repoScope.launch {
-                val resolved = resolver.resolveCoordinates(cell.toCellEvidence())
+                val resolved = cellTowerRepository.resolveAndCache(cell.id, cell.toCellEvidence())
                 if (resolved != null) {
                     coordinateCache[cell.id] = resolved
                     _cellEntities.update { list ->
