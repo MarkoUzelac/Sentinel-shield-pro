@@ -52,8 +52,9 @@ Download the latest verified Android APK directly from official GitHub Releases 
 
 ## Security Research & Threat Landscape
 
-The expanded threat landscape, specialist forensic references, cellular-surveillance indicators, OSINT resources, privacy considerations, and jurisdiction-aware legal references are being maintained as a separate research appendix. This repository documentation does not claim that Sentinel Shield PRO detects every spyware family, IMSI catcher, SS7/Diameter attack, or state-surveillance capability.
+For the extended threat model, specialist forensic references, cellular-surveillance indicators, OSINT resources, privacy considerations, and jurisdiction-aware legal references, see the [Mobile Security Threat Landscape & Defensive Research Appendix](docs/SECURITY_THREAT_LANDSCAPE.md).
 
+This appendix distinguishes directly observed Android telemetry from heuristic indicators and external forensic methods. It does not claim that Sentinel Shield PRO detects every spyware family, IMSI catcher, SS7/Diameter attack, or state-surveillance capability.
 ---
 
 ## A. Product Overview
