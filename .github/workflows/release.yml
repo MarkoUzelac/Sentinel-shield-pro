@@ -195,6 +195,18 @@ jobs:
           printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
           test -s app/google-services.json
           grep -q '"project_info"' app/google-services.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("app/google-services.json").read_text())
+          expected = "com.aistudio.sentinelshield.prosec"
+          packages = [
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in config.get("client", [])
+          ]
+          if expected not in packages:
+              raise SystemExit(f"google-services.json does not contain Android package {expected}")
+          PY
 
       - name: Build signed release APK and Android App Bundle
         env:
