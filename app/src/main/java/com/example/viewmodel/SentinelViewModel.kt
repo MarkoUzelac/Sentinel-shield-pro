@@ -281,7 +281,8 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     fun runInitializationAudit() {
         viewModelScope.launch {
             _initCompleted.value = false
-            val ctx = getApplication<Application>()
+            try {
+                val ctx = getApplication<Application>()
 
             // 01 — CORE SYSTEM INITIALIZATION
             updateInitStep("01", InitStepStatus.INITIALIZING, "Initializing Room DB & encrypted prefs...")
@@ -423,8 +424,31 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                     vpn = netCheck.vpn
                 )
             }
-            _initCompleted.value = true
             _showPermissionWizard.value = permissionRepository.refresh().hasCriticalMissing
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                val detail = "Initialization interrupted: ${failure.javaClass.simpleName}"
+                _initSteps.update { steps ->
+                    steps.map { step ->
+                        if (step.status == InitStepStatus.INITIALIZING) {
+                            step.copy(status = InitStepStatus.UNAVAILABLE, detail = detail)
+                        } else {
+                            step
+                        }
+                    }
+                }
+                recordScanFailure(
+                    status = "INITIALIZATION_FAILED",
+                    measurement = detail,
+                    details = failure.message ?: "No details available"
+                )
+            } finally {
+                _initCompleted.value = true
+                _showPermissionWizard.value = runCatching {
+                    permissionRepository.refresh().hasCriticalMissing
+                }.getOrDefault(true)
+            }
         }
     }
 
