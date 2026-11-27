@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.BatteryManager
 import android.os.Build
+import android.util.Log
 import android.os.IBinder
 import android.os.PowerManager
 import android.telephony.CellInfo
@@ -168,7 +169,8 @@ class CellTelemetryService : Service() {
         return try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
             true
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            Log.e("CellTelemetryService", "Unable to start the location foreground service", failure)
             false
         }
     }
