@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -200,11 +201,12 @@ class UiAccessibilityAndStateTest {
 
     @Test
     fun bleDiscoveryScreen_enforcesTouchTargets_andRendersLoadingAndEmptyStates() {
+        val refreshing = mutableStateOf(true)
         composeRule.setContent {
             MyApplicationTheme {
                 BleDiscoveryScreen(
                     ble = emptySystemState().ble.copy(isBluetoothEnabled = true, isScanning = false),
-                    isRefreshing = true,
+                    isRefreshing = refreshing.value,
                     onStartOrRefreshScan = {},
                     onStopScan = {},
                     onClearDiscovered = {}
@@ -220,6 +222,10 @@ class UiAccessibilityAndStateTest {
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
         composeRule.onNodeWithTag("ble_loading_state").assertIsDisplayed()
+
+        // Loading and empty are mutually exclusive UI states; verify the empty state after refresh ends.
+        refreshing.value = false
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("ble_empty_state").assertIsDisplayed()
     }
 
