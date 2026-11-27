@@ -4,6 +4,7 @@ import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
@@ -81,7 +82,11 @@ class BleCollector(private val context: Context) {
 
     private fun processScanResult(result: ScanResult) {
         val device = result.device ?: return
-        val address = device.address ?: return
+        val address = try {
+            device.address
+        } catch (_: SecurityException) {
+            null
+        } ?: return
         val nowMs = System.currentTimeMillis()
         val existing = discoveredDevices[address]
 
@@ -115,8 +120,8 @@ class BleCollector(private val context: Context) {
             name = resolvedName,
             address = address,
             rssi = result.rssi,
-            bondState = getBondStateLabel(device.bondState),
-            type = getDeviceTypeLabel(device.type),
+            bondState = getBondStateLabel(safeBondState(device)),
+            type = getDeviceTypeLabel(safeDeviceType(device)),
             timestampMs = nowMs,
             firstSeenMs = existing?.firstSeenMs ?: nowMs,
             isRandomizedAddress = isRandomized,
@@ -171,13 +176,13 @@ class BleCollector(private val context: Context) {
             return ev
         }
 
-        if (!adapter.isEnabled) {
+        if (!hasScanPermission()) {
             isCurrentlyScanning = false
             val ev = BleEvidence(
-                source = "Android BluetoothAdapter",
+                source = "Android BluetoothLeScanner",
                 capturedAt = capturedAt,
                 status = EvidenceStatus.UNAVAILABLE,
-                provenance = "bluetooth_adapter_disabled",
+                provenance = "runtime_permission_missing",
                 freshnessMs = null,
                 isBluetoothEnabled = false
             )
@@ -185,14 +190,21 @@ class BleCollector(private val context: Context) {
             return ev
         }
 
-        if (!hasScanPermission()) {
+        // BluetoothAdapter.isEnabled requires BLUETOOTH_CONNECT on Android 12+.
+        // Use the scanner capability instead so scan-only permission remains sufficient.
+        val scanner = try {
+            adapter.bluetoothLeScanner
+        } catch (_: SecurityException) {
+            null
+        } ?: run {
+            isCurrentlyScanning = false
             val ev = BleEvidence(
-                source = "Android BluetoothAdapter",
+                source = "Android BluetoothLeScanner",
                 capturedAt = capturedAt,
                 status = EvidenceStatus.UNAVAILABLE,
-                provenance = "runtime_permission_missing",
+                provenance = "bluetooth_scanner_unavailable_or_radio_disabled",
                 freshnessMs = null,
-                isBluetoothEnabled = true
+                isBluetoothEnabled = false
             )
             _bleEvidence.value = ev
             return ev
@@ -206,11 +218,11 @@ class BleCollector(private val context: Context) {
                     if (!discoveredDevices.containsKey(address)) {
                         val nowMs = System.currentTimeMillis()
                         discoveredDevices[address] = BleDeviceItem(
-                            name = device.name?.takeUnless { it.isEmpty() },
+                            name = try { device.name?.takeUnless { it.isEmpty() } } catch (_: SecurityException) { null },
                             address = address,
                             rssi = null,
-                            bondState = getBondStateLabel(device.bondState),
-                            type = getDeviceTypeLabel(device.type),
+                            bondState = getBondStateLabel(safeBondState(device)),
+                            type = getDeviceTypeLabel(safeDeviceType(device)),
                             timestampMs = nowMs,
                             firstSeenMs = nowMs,
                             isRandomizedAddress = isRandomizedMac(address),
@@ -222,7 +234,7 @@ class BleCollector(private val context: Context) {
             }
         }
 
-        triggerBleScan(adapter)
+        triggerBleScan(scanner)
         return emitSnapshot()
     }
 
@@ -251,10 +263,8 @@ class BleCollector(private val context: Context) {
         return ev
     }
 
-    private fun triggerBleScan(adapter: BluetoothAdapter) {
-        if (isCurrentlyScanning) return
-        val scanner = try { adapter.bluetoothLeScanner } catch (_: SecurityException) { null } ?: return
-        if (!hasScanPermission()) return
+    private fun triggerBleScan(scanner: BluetoothLeScanner) {
+        if (isCurrentlyScanning || !hasScanPermission()) return
 
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
@@ -350,6 +360,18 @@ class BleCollector(private val context: Context) {
         } else {
             true
         }
+
+    private fun safeBondState(device: BluetoothDevice): Int = try {
+        device.bondState
+    } catch (_: SecurityException) {
+        BluetoothDevice.BOND_NONE
+    }
+
+    private fun safeDeviceType(device: BluetoothDevice): Int = try {
+        device.type
+    } catch (_: SecurityException) {
+        BluetoothDevice.DEVICE_TYPE_UNKNOWN
+    }
 
     private fun getBondStateLabel(state: Int): String = when (state) {
         BluetoothDevice.BOND_BONDED -> "BONDED"
