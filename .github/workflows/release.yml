@@ -7,12 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Release tag (for example v1.0.0)
+        description: Release version tag (for example v1.0.0)
         required: true
         default: v1.0.0
         type: string
       publish_release:
-        description: Publish a GitHub Release after a successful build
+        description: Build and publish a signed production release (requires owner secrets)
         required: true
         default: false
         type: boolean
@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build, test and package
+    name: Build, test and package debug validation artifact
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -106,7 +106,7 @@ jobs:
       - name: Run Android lint
         run: gradle :app:lintDebug --no-daemon --stacktrace
 
-      - name: Package debug APK and checksum
+      - name: Package debug validation artifact and checksum
         shell: bash
         run: |
           set -euo pipefail
@@ -118,10 +118,10 @@ jobs:
           sha256sum *.apk > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
 
-      - name: Upload build artifacts
+      - name: Upload debug validation artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sentinel-shield-${{ steps.version.outputs.tag }}
+          name: sentinel-shield-debug-${{ steps.version.outputs.tag }}
           path: |
             dist/*
             app/build/reports/
@@ -129,35 +129,113 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  publish:
-    name: Publish verified GitHub Release
+  release:
+    name: Build and publish signed production APK and AAB
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.publish_release
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: sentinel-shield-${{ needs.build.outputs.tag }}
-          path: dist
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Publish debug artifact with explicit labeling (manual opt-in only)
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --licenses </dev/null
+          sdkmanager --install "platform-tools"
+          sdkmanager --install "platforms;android-36.1"
+          sdkmanager --install "build-tools;36.0.0"
+
+      - name: Validate owner configuration and materialize private files
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
+          FIREBASE_RECAPTCHA_SITE_KEY: ${{ secrets.FIREBASE_RECAPTCHA_SITE_KEY }}
+        run: |
+          set -euo pipefail
+          required=(ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD FIREBASE_GOOGLE_SERVICES_JSON_BASE64 FIREBASE_RECAPTCHA_SITE_KEY)
+          for name in "${required[@]}"; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing required repository secret: ${name}"
+              exit 1
+            fi
+          done
+
+          mkdir -p "$RUNNER_TEMP/sentinel-signing"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/sentinel-signing/upload.jks"
+          test -s "$RUNNER_TEMP/sentinel-signing/upload.jks"
+          keytool -list -keystore "$RUNNER_TEMP/sentinel-signing/upload.jks" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+
+          printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          test -s app/google-services.json
+          grep -q '"project_info"' app/google-services.json
+
+      - name: Build signed release APK and Android App Bundle
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/sentinel-signing/upload.jks
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          FIREBASE_RECAPTCHA_SITE_KEY: ${{ secrets.FIREBASE_RECAPTCHA_SITE_KEY }}
+        run: gradle :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
+
+      - name: Verify signatures and package production artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          AAB_PATH="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$APK_PATH"
+          test -s "$AAB_PATH"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK_PATH"
+          jarsigner -verify "$AAB_PATH" >/dev/null
+
+          mkdir -p dist
+          cp "$APK_PATH" "dist/SentinelShieldPRO-${{ needs.build.outputs.version }}-release.apk"
+          cp "$AAB_PATH" "dist/SentinelShieldPRO-${{ needs.build.outputs.version }}.aab"
+          cd dist
+          sha256sum *.apk *.aab > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Publish signed production release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build.outputs.tag }}
-          name: Sentinel Shield PRO ${{ needs.build.outputs.tag }} - CI Debug Build
+          name: Sentinel Shield PRO ${{ needs.build.outputs.tag }}
           body: |
             ## Sentinel Shield PRO ${{ needs.build.outputs.tag }}
 
-            This is a CI-verified **debug APK**, not a Google Play production-signed release.
+            This release contains an owner-keystore-signed Android APK and Android App Bundle (AAB).
+            The build passed the repository's Android compile, unit-test and lint workflow before signing.
+            APK and AAB signatures were verified in CI. Verify downloaded files with SHA-256SUMS.txt.
 
-            The artifact was assembled with Gradle and passed the configured unit-test and lint jobs.
-
-            A production release requires a separately configured, owner-controlled upload keystore and signed Android App Bundle (AAB), followed by physical-device validation and Play Console review.
-
-            Verify the downloaded APK using the accompanying SHA-256 checksum.
+            Device-specific telephony behavior still depends on Android version, OEM, carrier and granted permissions.
           files: |
             dist/*.apk
+            dist/*.aab
             dist/SHA256SUMS.txt
           draft: false
-          prerelease: true
+          prerelease: false
