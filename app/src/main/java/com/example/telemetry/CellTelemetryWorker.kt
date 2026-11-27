@@ -1,7 +1,6 @@
 package com.example.telemetry
 
 import android.content.Context
-import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -20,7 +19,7 @@ import java.util.concurrent.TimeUnit
  *
  * Enforces `requiresDeviceIdle = true`, `requiresBatteryNotLow = true`, and
  * `NetworkType.CONNECTED` so cellular snapshots are persisted to Room and resolved
- * against OpenCellID only while the device is idle with minimal battery impact.
+ * against OpenCellID only when the user has explicitly enabled external lookups.
  */
 class CellTelemetryWorker(
     appContext: Context,
