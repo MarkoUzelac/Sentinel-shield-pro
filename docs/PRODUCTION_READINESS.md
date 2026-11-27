@@ -45,12 +45,15 @@ This document is a source-level implementation inventory, not proof of productio
 | Blocker / Item | Status | Action Required |
 |---|---|---|
 | **Android build, unit tests and lint** | **PENDING BRANCH CI** | Run Android SDK 36.1 with a JDK 21 test runner (Robolectric API 36 requires Java 21); app source/target bytecode remains Java 17. All build/test/lint steps and APK artifact upload must pass. |
-| **Upload Keystore (`my-upload-key.jks`)** | **NOT PROVIDED — REQUIRED FOR PRODUCTION AAB** | Owner must configure a private upload keystore and CI secrets. Never commit the keystore or passwords. |
+| **Upload Keystore (`my-upload-key.jks`)** | **NOT PROVIDED — REQUIRED FOR PRODUCTION APK/AAB** | Configure repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Never commit the keystore or passwords. |
 | **Physical Device Validation** | **NOT VERIFIED — REQUIRED** | Validate cellular telemetry, permissions, Start Scan, monitoring lifecycle, audio cooldown, VPN and offline/unavailable states on a supported physical Android device. |
 | **External data processing disclosure** | **IMPLEMENTED — VERIFY IN RELEASE BUILD** | Confirm OpenCellID remains disabled by default and Gemini displays the per-request consent dialog. Confirm privacy policy describes external providers. |
-| **Firebase project / App Check production configuration** | **NOT PROVIDED IN REPOSITORY OR CI** | Owner must supply the Firebase project configuration and production App Check site key through protected build secrets/files. `google-services.json` and the `recaptcha_site_key` resource are intentionally not committed; until configured, Firebase AI analysis is not production-verified. |
+| **Firebase project / App Check production configuration** | **NOT PROVIDED IN REPOSITORY OR CI** | Configure `FIREBASE_GOOGLE_SERVICES_JSON_BASE64` and `FIREBASE_RECAPTCHA_SITE_KEY` repository secrets. CI materializes the ignored `app/google-services.json` and injects the site key as a generated string resource; until configured, Firebase AI analysis is not production-verified. |
 
 ---
+
+### Production release automation
+The `release.yml` workflow always builds and tests a debug validation artifact. A signed production release is a separate manual opt-in (`workflow_dispatch` with `publish_release=true`) and fails closed unless all six signing/Firebase repository secrets above are present. It verifies the APK and AAB signatures and publishes both artifacts with SHA-256 checksums. CI-generated debug keystores are never used for production signing.
 
 ## 5. Final Readiness Decision
 **NOT VERIFIED — NOT READY FOR PRODUCTION RELEASE.** No production-signed APK/AAB is approved until branch CI, device validation, owner signing configuration and release checks pass.
