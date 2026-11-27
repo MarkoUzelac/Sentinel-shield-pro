@@ -98,6 +98,9 @@ jobs:
           test -s debug.keystore
 
       - name: Build debug APK
+        env:
+          APP_VERSION_NAME: ${{ steps.version.outputs.value }}
+          APP_VERSION_CODE: ${{ github.run_number }}
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Run unit tests
@@ -200,7 +203,9 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           FIREBASE_RECAPTCHA_SITE_KEY: ${{ secrets.FIREBASE_RECAPTCHA_SITE_KEY }}
-        run: gradle :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
+          APP_VERSION_NAME: ${{ needs.build.outputs.version }}
+          APP_VERSION_CODE: ${{ github.run_number }}
+        run: gradle :app:assembleRelease :app:bundleRelease :app:lintRelease --no-daemon --stacktrace
 
       - name: Verify signatures and package production artifacts
         shell: bash
