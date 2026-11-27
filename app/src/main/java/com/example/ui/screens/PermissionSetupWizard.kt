@@ -101,29 +101,17 @@ fun PermissionSetupWizard(
         }
     )
 
-    // 2. Accompanist MultiplePermissionsState for Telephony (READ_PHONE_STATE + READ_PHONE_NUMBERS on API 26+)
-    val phonePermissionsList = remember {
-        buildList {
-            add(Manifest.permission.READ_PHONE_STATE)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                add(Manifest.permission.READ_PHONE_NUMBERS)
-            }
-        }
-    }
+    // 2. Telephony access requires READ_PHONE_STATE; line-number access is not used by this app.
+    val phonePermissionsList = remember { listOf(Manifest.permission.READ_PHONE_STATE) }
     val phonePermissionsState = rememberMultiplePermissionsState(
         permissions = phonePermissionsList,
         onPermissionsResult = { resultMap ->
             hasRequestedPhone = true
             val stateGranted = resultMap[Manifest.permission.READ_PHONE_STATE] == true
-            val numbersGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                resultMap[Manifest.permission.READ_PHONE_NUMBERS] == true
+            feedbackBanner = if (stateGranted) {
+                "Cellular Phone State permission granted."
             } else {
-                stateGranted
-            }
-            feedbackBanner = when {
-                stateGranted && numbersGranted -> "Cellular Phone State & SIM Subscription permissions granted."
-                stateGranted -> "Phone State granted; SIM line number access remains limited."
-                else -> "Phone State denied. Carrier subscription details and cellular radio downgrade alerts are restricted."
+                "Phone State denied. Cellular radio telemetry and downgrade alerts remain unavailable."
             }
             onPermissionsUpdated()
         }
@@ -169,15 +157,12 @@ fun PermissionSetupWizard(
         )
     } else null
 
-    // Combined Accompanist state for all core runtime permissions (Location + Phone State/Numbers + Notifications)
+    // Combined Accompanist state for all core runtime permissions (Location + Phone State + Notifications)
     val corePermissionsList = remember {
         buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
             add(Manifest.permission.READ_PHONE_STATE)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                add(Manifest.permission.READ_PHONE_NUMBERS)
-            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
