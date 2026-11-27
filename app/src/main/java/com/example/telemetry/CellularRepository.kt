@@ -30,30 +30,14 @@ class CellularRepository(private val context: Context) {
         val nowElapsedRealtimeMs = SystemClock.elapsedRealtime()
 
         if (!hasFineLocationPermission() || !hasPhoneStatePermission()) {
-            return CellularSnapshot(
-                source = "Android TelephonyManager/SubscriptionManager",
-                capturedAt = capturedAt,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "runtime_permission_missing",
-                freshnessMs = null,
-                subscriptions = emptyList(),
-                cells = emptyList()
-            )
+            return unavailableSnapshot(capturedAt, "runtime_permission_missing")
         }
 
         val tm = context.getSystemService(TelephonyManager::class.java)
         val sm = context.getSystemService(SubscriptionManager::class.java)
 
         if (tm == null) {
-            return CellularSnapshot(
-                source = "Android TelephonyManager",
-                capturedAt = capturedAt,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "telephony_service_unavailable",
-                freshnessMs = null,
-                subscriptions = emptyList(),
-                cells = emptyList()
-            )
+            return unavailableSnapshot(capturedAt, "telephony_service_unavailable")
         }
 
         val subscriptions = try {
@@ -78,11 +62,11 @@ class CellularRepository(private val context: Context) {
         val rawCellInfos = try {
             tm.allCellInfo.orEmpty()
         } catch (_: SecurityException) {
-            emptyList()
+            return unavailableSnapshot(capturedAt, "runtime_permission_revoked")
         } catch (_: UnsupportedOperationException) {
-            emptyList()
+            return unavailableSnapshot(capturedAt, "cell_info_unsupported")
         } catch (_: RuntimeException) {
-            emptyList()
+            return unavailableSnapshot(capturedAt, "cell_info_read_failed")
         }
 
         return buildSnapshotFromRawCellInfos(
@@ -93,6 +77,17 @@ class CellularRepository(private val context: Context) {
             nowElapsedRealtimeMs = nowElapsedRealtimeMs
         )
     }
+
+    private fun unavailableSnapshot(capturedAt: String, provenance: String): CellularSnapshot =
+        CellularSnapshot(
+            source = "Android TelephonyManager/SubscriptionManager",
+            capturedAt = capturedAt,
+            status = EvidenceStatus.UNAVAILABLE,
+            provenance = provenance,
+            freshnessMs = null,
+            subscriptions = emptyList(),
+            cells = emptyList()
+        )
 
     fun getActiveSubscriptions(): List<SubscriptionEvidence> {
         if (!hasPhoneStatePermission()) return emptyList()
@@ -151,8 +146,7 @@ class CellularRepository(private val context: Context) {
     }
 
     fun hasFineLocationPermission(): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     fun hasPhoneStatePermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
