@@ -340,32 +340,32 @@ The CI runner provisions Android SDK platform 36.1 and Build Tools 36.0.0, creat
 
 ---
 
-## Q. Troubleshooting
+## R. Troubleshooting
 - **Missing Cell ID:** Ensure Location Permission (`ACCESS_FINE_LOCATION`) is granted and device Location Services (GPS) are turned on. Android requires location permission to read cellular tower identifiers.
 - **Wi-Fi Scan Empty:** Android throttles background Wi-Fi scans. Ensure Wi-Fi is enabled and location permissions are active.
 - **VPN Connection Fails:** Verify internet connectivity or switch VPN protocols in the VPN Center settings.
 
 ---
 
-## R. Frequently Asked Questions
+## S. Frequently Asked Questions
 - **Does Sentinel Shield PRO require root?** No. It operates entirely within standard non-root Android APIs.
 - **Does it work offline?** Yes, local cellular intelligence, radar, and local map caches function offline. Map tile streaming and AI analysis require internet access.
 - **Does it send information to external services?** Most device telemetry is collected and stored locally by default. If you explicitly enable OpenCellID lookups, the app sends MCC, MNC, TAC/LAC, Cell ID and radio technology to OpenCellID to resolve tower coordinates. If you confirm an AI analysis, a redacted summary containing Android security posture, radio technology/signal level, and event categories/severity/classification is sent to Firebase AI Logic. Raw cell identifiers, SIM identifiers, SSID/BSSID, precise coordinates and raw technical evidence are excluded from the AI prompt. Map tiles, network probes, speed tests and VPN provisioning/directory features also contact their configured external providers and those providers receive normal connection metadata such as IP address and request time. Review each feature's disclosure before enabling or using it.
 
 ---
 
-## S. Limitations and Responsible Use
+## T. Limitations and Responsible Use
 Sentinel Shield PRO is an advanced security-awareness tool. It cannot prevent hardware-level baseband exploits or guarantee 100% detection of sophisticated IMSI catchers without specialized federal radio interception hardware.
 
 ---
 
-## T. Support and Access Requests
+## U. Support and Access Requests
 For bug reports, feature requests, or documentation inquiries, please open an issue in the official GitHub repository:
 - **Repository:** [https://github.com/MarkoUzelac/Sentinel-shield-pro](https://github.com/MarkoUzelac/Sentinel-shield-pro)
 
 ---
 
-## U. Version and Release Information
+## V. Version and Release Information
 - **Application Version:** 1.0 (project version; published APK release pending CI verification)
 - **Supported Android Versions:** Android 7.0 (API 24) through Android 16 (API 36)
 - **License:** Open Source / MIT (Documentation & Client Suite)
