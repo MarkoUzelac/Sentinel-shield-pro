@@ -88,6 +88,7 @@ class ProductionReadinessRobolectricTest {
         assertTrue(Manifest.permission.ACCESS_FINE_LOCATION in requested)
         assertTrue(Manifest.permission.ACCESS_COARSE_LOCATION in requested)
         assertTrue(Manifest.permission.READ_PHONE_STATE in requested)
+        assertFalse(Manifest.permission.READ_PHONE_NUMBERS in requested)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE in requested)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE_LOCATION in requested)
         assertFalse(Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC in requested)
@@ -104,6 +105,21 @@ class ProductionReadinessRobolectricTest {
         assertTrue(
             (serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) == 0
         )
+    }
+
+    @Test
+    fun cellularIdentityCollection_requiresPreciseLocation_notCoarseOnly() {
+        shadowApp.grantPermissions(
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.READ_PHONE_STATE
+        )
+        shadowApp.denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+
+        val repository = com.example.telemetry.CellularRepository(context)
+        val snapshot = repository.getCellularSnapshot()
+
+        assertEquals(com.example.model.EvidenceStatus.UNAVAILABLE, snapshot.status)
+        assertEquals("runtime_permission_missing", snapshot.provenance)
     }
 
     @Test
