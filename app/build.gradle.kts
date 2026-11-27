@@ -12,6 +12,11 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  buildFeatures {
+    // AGP 9 disables generated resource values unless explicitly enabled.
+    resValues = true
+  }
+
   defaultConfig {
     applicationId = "com.aistudio.sentinelshield.prosec"
     minSdk = 24
