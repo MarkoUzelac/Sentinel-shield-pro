@@ -96,11 +96,7 @@ class CellTelemetryWorker(
                 TimeUnit.MINUTES
             )
                 .setConstraints(buildIdleSyncConstraints())
-                .setBackoffCriteria(
-                    BackoffPolicy.EXPONENTIAL,
-                    BACKOFF_DELAY_SECONDS,
-                    TimeUnit.SECONDS
-                )
+                // Do not set explicit backoff criteria: WorkManager rejects them for idle-mode jobs.
                 .addTag(WORK_TAG)
                 .build()
 
