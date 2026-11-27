@@ -211,7 +211,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 Sentinel Shield PRO extracts radio telemetry across supported cellular generations: **5G NR (New Radio)**, **LTE (4G)**, **WCDMA (3G)**, **GSM (2G)**, and **CDMA**.
 
 ### Field Reference & Interpretation
-- **MCC (Mobile Country Code):** 3-digit code identifying the country of the mobile network operator (e.g., `219` for Croatia, `310` for USA). *Note: Test MCCs like `001` or `999` are flagged as critical anomalies.*
+- **MCC (Mobile Country Code):** 3-digit code identifying the country of the mobile network operator (e.g., `219` for Croatia, `310` for USA). *Note: Reserved/test MCC indicators such as `001`, `000` or `999` produce elevated-risk heuristics, not proof of a rogue cell or interception. MCC `901` is international/shared and is not automatically malicious.*
 - **MNC (Mobile Network Code):** 2 or 3-digit code identifying the specific mobile network operator within a country.
 - **Cell ID (CI / NCI):** Unique numeric identifier of the specific cellular antenna sector handling the device connection.
 - **TAC / LAC (Tracking Area Code / Location Area Code):** Identifies a group of base stations forming a tracking area. Frequent tracking area mutations on the same Cell ID indicate potential rogue base station cloning.
@@ -312,7 +312,27 @@ Local Android telemetry is collected on-device. External lookups and cloud AI ar
 
 ---
 
-## P. Installation and First Launch
+## P. Local Build and CI Validation
+
+The repository pins Android Gradle Plugin 9.1.1 with Gradle 9.3.1 and uses JDK 21 in CI. The Gradle wrapper bootstrap files are generated locally because they are not currently committed.
+
+Bootstrap the wrapper from an installed Gradle CLI:
+
+```bash
+bash scripts/bootstrap-gradle-wrapper.sh
+```
+
+Then run the same validation tasks used by CI:
+
+```bash
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+./gradlew :app:lintDebug
+```
+
+The CI runner provisions Android SDK platform 36.1 and Build Tools 36.0.0, creates an ephemeral debug keystore, builds the debug APK, runs unit tests and lint, and uploads the reports. A CI debug APK is not a production-signed Play Store artifact.
+
+## Q. Installation and First Launch
 1. When a verified build is published, download the APK from the official [GitHub Releases](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases) page. No APK is currently available.
 2. Sideload the APK on an Android device (API 24–36).
 3. Complete the **Permission Setup Wizard** on first launch.
