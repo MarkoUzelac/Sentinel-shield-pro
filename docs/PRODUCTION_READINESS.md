@@ -15,6 +15,7 @@ This document is a source-level implementation inventory, not proof of productio
 | **GPS / GNSS** | `LocationCollector.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | `LocationManager` providers, latitude, longitude, accuracy radius |
 | **Wi-Fi Intelligence** | `WifiCollector.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | `WifiManager` connected SSID, BSSID, RSSI, frequency, scan results |
 | **Bluetooth / BLE** | `BleCollector.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | `BluetoothLeScanner` discovery and bonded device extraction |
+| **Background Telemetry Service** | `CellTelemetryService.kt`, `CellTelemetryWorker.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | Location-only foreground service gated by fine-location and phone-state permissions; periodic idle work remains in WorkManager |
 | **Network & Speed Test** | `NetworkCollector.kt`, `SpeedTestEngine.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | Active transports, DNS servers, real HTTP socket transfer benchmark |
 | **Sentinel Radar** | `RadarScreen.kt`, `ThreatEngine.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | 360-degree phosphor sweep radar, evidence-linked anomaly engine |
 | **UI/UX Design System** | `MainActivity.kt`, `CommonComponents.kt` | **IMPLEMENTED — NOT RUNTIME VERIFIED** | Phosphor grid dark graphite interface across 8 primary tactical tabs |
@@ -45,6 +46,7 @@ This document is a source-level implementation inventory, not proof of productio
 | Blocker / Item | Status | Action Required |
 |---|---|---|
 | **Android build, unit tests and lint** | **PENDING BRANCH CI** | Run Android SDK 36.1 with a JDK 21 test runner (Robolectric API 36 requires Java 21); app source/target bytecode remains Java 17. All build/test/lint steps and APK artifact upload must pass. |
+| **Permission minimization** | **IMPLEMENTED — VERIFY IN RELEASE BUILD** | `READ_PHONE_NUMBERS` was removed because no app feature reads phone-line numbers. Cellular identity collection requires precise location and `READ_PHONE_STATE`. |
 | **Upload Keystore (`my-upload-key.jks`)** | **NOT PROVIDED — REQUIRED FOR PRODUCTION APK/AAB** | Configure repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Never commit the keystore or passwords. |
 | **Physical Device Validation** | **NOT VERIFIED — REQUIRED** | Validate cellular telemetry, permissions, Start Scan, monitoring lifecycle, audio cooldown, VPN and offline/unavailable states on a supported physical Android device. |
 | **External data processing disclosure** | **IMPLEMENTED — VERIFY IN RELEASE BUILD** | Confirm OpenCellID remains disabled by default and Gemini displays the per-request consent dialog. Confirm privacy policy describes external providers. |
