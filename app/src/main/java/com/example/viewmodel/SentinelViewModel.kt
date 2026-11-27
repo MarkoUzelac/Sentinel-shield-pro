@@ -670,7 +670,26 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun startTelemetryService() = CellTelemetryService.start(getApplication())
+    fun startTelemetryService() {
+        permissionRepository.refresh()
+        if (!permissionRepository.hasFineLocation() || !permissionRepository.hasPhoneState()) {
+            _showPermissionWizard.value = true
+            return
+        }
+
+        try {
+            CellTelemetryService.start(getApplication())
+        } catch (failure: Exception) {
+            viewModelScope.launch {
+                recordScanFailure(
+                    status = "FOREGROUND_SERVICE_START_FAILED",
+                    measurement = "Cellular foreground service could not be started",
+                    details = failure.message ?: failure.javaClass.simpleName
+                )
+            }
+        }
+    }
+
     fun stopTelemetryService() = CellTelemetryService.stop(getApplication())
     fun clearPersistedHistory() { viewModelScope.launch { sharedRepo.clearPersistedHistory() } }
 
