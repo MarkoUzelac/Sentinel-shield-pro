@@ -97,12 +97,21 @@ class CellTelemetryService : Service() {
             }
         }
 
+        if (!cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission()) {
+            sharedRepository.updateServiceRunning(isRunning = false)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
         val initialSnapshot = cellularRepository.getCellularSnapshot()
+        val notification = buildForegroundNotification(initialSnapshot)
+        if (!startForegroundCompat(notification)) {
+            stopSelfAndCleanup()
+            return START_NOT_STICKY
+        }
+
         sharedRepository.ingestCellSnapshot(initialSnapshot, fromServiceCallback = false)
         persistSnapshotToRoom(initialSnapshot)
-
-        val notification = buildForegroundNotification(initialSnapshot)
-        startForegroundCompat(notification)
 
         if (!isStarted) {
             isStarted = true
@@ -151,36 +160,18 @@ class CellTelemetryService : Service() {
         stopSelf()
     }
 
-    private fun startForegroundCompat(notification: Notification) {
-        val hasLocationPermission =
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-        val serviceType = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
-                if (hasLocationPermission) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                } else {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                }
-            }
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                if (hasLocationPermission) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
-            }
-            else -> 0
+    private fun startForegroundCompat(notification: Notification): Boolean {
+        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        } else {
+            0
         }
 
-        try {
+        return try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
-        } catch (_: SecurityException) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceCompat.startForeground(
-                    this,
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            }
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
