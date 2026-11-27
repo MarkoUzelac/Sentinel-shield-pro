@@ -11,9 +11,11 @@ import android.speech.tts.TextToSpeech
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Sentinel Shield PRO Native Audio, Voice Synthesizer, and Haptic Feedback Manager.
@@ -40,6 +42,12 @@ class SentinelAudioManager(
                 }
             }
         }
+
+        private fun clearInstance(instance: SentinelAudioManager) {
+            synchronized(this) {
+                if (INSTANCE === instance) INSTANCE = null
+            }
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -48,6 +56,7 @@ class SentinelAudioManager(
     private val loadedSounds = ConcurrentHashMap.newKeySet<Int>()
     private val cooldownMap = ConcurrentHashMap<SentinelSoundEffect, Long>()
     private val lastAnomalyPlayback = ConcurrentHashMap<String, Long>()
+    private val released = AtomicBoolean(false)
 
     private val vibrator: Vibrator? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -116,7 +125,7 @@ class SentinelAudioManager(
      * category toggles, cooldown deduplication, and volume configuration.
      */
     fun play(effect: SentinelSoundEffect) {
-        playInternal(effect)
+        if (!released.get()) playInternal(effect)
     }
 
     /**
@@ -124,7 +133,7 @@ class SentinelAudioManager(
      * cannot repeatedly alarm on every telemetry poll.
      */
     fun playAnomaly(effect: SentinelSoundEffect, signature: String, cooldownMs: Long = 60_000L) {
-        if (signature.isBlank() || cooldownMs <= 0L) return
+        if (released.get() || signature.isBlank() || cooldownMs <= 0L) return
         val now = System.currentTimeMillis()
         var shouldPlay = false
         lastAnomalyPlayback.compute(signature) { _, previous ->
@@ -144,6 +153,7 @@ class SentinelAudioManager(
     }
 
     private fun playInternal(effect: SentinelSoundEffect) {
+        if (released.get()) return
         val prefs = preferencesRepository.preferences.value
 
         // Check master audio or critical alarm override
@@ -249,11 +259,21 @@ class SentinelAudioManager(
      * Clean release of SoundPool and TTS resources.
      */
     fun release() {
+        if (!released.compareAndSet(false, true)) return
+        clearInstance(this)
+        scope.cancel()
         try {
+            soundPool.setOnLoadCompleteListener(null)
             soundPool.release()
+        } catch (_: Exception) {
+        }
+        try {
             tts?.stop()
             tts?.shutdown()
         } catch (_: Exception) {
+        } finally {
+            tts = null
+            isTtsReady = false
         }
     }
 }
