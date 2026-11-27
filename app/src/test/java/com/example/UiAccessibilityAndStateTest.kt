@@ -119,10 +119,11 @@ class UiAccessibilityAndStateTest {
 
     @Test
     fun radarScreen_enforcesTouchTargets_andRendersLoadingAndEmptyStates() {
+        val refreshing = mutableStateOf(true)
         composeRule.setContent {
             MyApplicationTheme {
                 RadarScreen(
-                    state = emptySystemState(isRefreshing = true),
+                    state = emptySystemState(isRefreshing = refreshing.value),
                     selectedCellEntity = null,
                     selectedObservation = null,
                     activeFilter = "ALL",
@@ -148,6 +149,11 @@ class UiAccessibilityAndStateTest {
                 .assertWidthIsAtLeast(48.dp)
         }
         composeRule.onNodeWithTag("radar_loading_state").assertIsDisplayed()
+
+        // Loading and empty states are mutually exclusive. Verify the empty state
+        // after the scan finishes, matching the actual RadarScreen state contract.
+        refreshing.value = false
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("radar_empty_state").assertIsDisplayed()
     }
 
