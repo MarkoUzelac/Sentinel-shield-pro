@@ -357,11 +357,20 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             val bm = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
             val adapter = bm?.adapter
             val bleEv = bluetoothRepository.startOrRefreshScan()
+            val hasBleScanPermission = permissionRepository.hasBluetoothScan()
+            val adapterEnabled = try {
+                adapter?.isEnabled
+            } catch (_: SecurityException) {
+                null
+            }
             val bleStatus = when {
                 adapter == null -> InitStepStatus.HARDWARE_UNSUPPORTED to "Bluetooth adapter absent"
-                !adapter.isEnabled -> InitStepStatus.DISABLED to "Bluetooth radio disabled"
-                !permissionRepository.hasBluetoothScan() -> InitStepStatus.PERMISSION_REQUIRED to "BLUETOOTH_SCAN denied"
-                else -> InitStepStatus.READY to "BLE scanner active (${bleEv.devices.size} devices cached)"
+                !hasBleScanPermission -> InitStepStatus.PERMISSION_REQUIRED to "BLUETOOTH_SCAN denied"
+                adapterEnabled == false -> InitStepStatus.DISABLED to "Bluetooth radio disabled"
+                bleEv.isScanning -> InitStepStatus.READY to "BLE scanner active (${bleEv.devices.size} devices cached)"
+                adapterEnabled == null && !permissionRepository.hasBluetoothConnect() ->
+                    InitStepStatus.UNAVAILABLE to "Bluetooth radio state unavailable without BLUETOOTH_CONNECT"
+                else -> InitStepStatus.READY to "BLE scanner ready (${bleEv.devices.size} devices cached)"
             }
             updateInitStep("06", bleStatus.first, bleStatus.second)
             delay(120)
