@@ -132,7 +132,7 @@ jobs:
   release:
     name: Build and publish signed production APK and AAB
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
