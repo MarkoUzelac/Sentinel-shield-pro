@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -212,7 +213,7 @@ class CellTelemetryService : Service() {
                 sharedRepository.updateCellularRadioState(
                     serviceStateLabel = mapServiceState(serviceState.state),
                     isRoaming = serviceState.roaming,
-                    operatorAlpha = serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
+                    operatorAlpha = safeOperatorAlpha(serviceState)
                 )
                 requestModemCellInfoUpdate()
             }
@@ -264,7 +265,7 @@ class CellTelemetryService : Service() {
                     sharedRepository.updateCellularRadioState(
                         serviceStateLabel = mapServiceState(serviceState.state),
                         isRoaming = serviceState.roaming,
-                        operatorAlpha = serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
+                        operatorAlpha = safeOperatorAlpha(serviceState)
                     )
                 }
             }
@@ -425,6 +426,21 @@ class CellTelemetryService : Service() {
                 )
                 else -> null
             }
+        }
+    }
+
+    /**
+     * Reads the carrier label only while READ_PHONE_STATE remains granted.
+     * Android may revoke permission while the callback is active, so the API access
+     * is additionally guarded against SecurityException.
+     */
+    @SuppressLint("MissingPermission")
+    private fun safeOperatorAlpha(serviceState: ServiceState): String? {
+        if (!cellularRepository.hasPhoneStatePermission()) return null
+        return try {
+            serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
+        } catch (_: SecurityException) {
+            null
         }
     }
 

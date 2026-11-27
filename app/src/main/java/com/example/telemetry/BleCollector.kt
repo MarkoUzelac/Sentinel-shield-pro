@@ -1,6 +1,7 @@
 package com.example.telemetry
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -145,8 +146,8 @@ class BleCollector(private val context: Context) {
                             rssi = result.rssi,
                             timestampMs = nowMs,
                             capturedAt = capturedAtUtc,
-                            deviceType = getDeviceTypeLabel(device.type),
-                            bondState = getBondStateLabel(device.bondState),
+                            deviceType = getDeviceTypeLabel(safeDeviceType(device)),
+                            bondState = getBondStateLabel(safeBondState(device)),
                             category = category,
                             isRandomized = isRandomized,
                             serviceUuids = if (serviceUuids.isNotEmpty()) serviceUuids.joinToString(",") else null
@@ -299,6 +300,8 @@ class BleCollector(private val context: Context) {
         }
     }
 
+    // Runtime permission is checked before the platform call; revocation is handled below.
+    @SuppressLint("MissingPermission")
     fun stopScan() {
         if (!isCurrentlyScanning) return
         val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
