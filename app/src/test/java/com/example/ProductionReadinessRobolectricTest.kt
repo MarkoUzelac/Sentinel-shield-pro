@@ -109,6 +109,7 @@ class ProductionReadinessRobolectricTest {
 
     @Test
     fun cellularIdentityCollection_requiresPreciseLocation_notCoarseOnly() {
+        val shadowApp = shadowOf(context as Application)
         shadowApp.grantPermissions(
             Manifest.permission.ACCESS_COARSE_LOCATION,
             Manifest.permission.READ_PHONE_STATE
