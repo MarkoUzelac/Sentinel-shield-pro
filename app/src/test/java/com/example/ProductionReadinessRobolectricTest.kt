@@ -288,7 +288,10 @@ class ProductionReadinessRobolectricTest {
             deviceSecurity = deviceSnap,
             servingSummary = "LTE, signal dBm=-88"
         )
-        assertTrue(prompt.contains("LTE CI=101"))
+        assertTrue(prompt.contains("LTE, signal dBm=-88"))
+        assertFalse(prompt.contains("CI=101"))
+        assertFalse(prompt.contains("MCC="))
+        assertFalse(prompt.contains("MNC="))
 
         // Instantiate CellTelemetryService via Robolectric ServiceController
         val controller = Robolectric.buildService(
