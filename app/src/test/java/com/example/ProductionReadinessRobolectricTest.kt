@@ -107,6 +107,17 @@ class ProductionReadinessRobolectricTest {
     }
 
     @Test
+    fun cellularForegroundService_stopsWhenRequiredRuntimePermissionsAreMissing() {
+        val controller = Robolectric.buildService(CellTelemetryService::class.java).create()
+        val service = controller.get()
+
+        val result = service.onStartCommand(Intent(), 0, 1)
+
+        assertEquals(android.app.Service.START_NOT_STICKY, result)
+        controller.destroy()
+    }
+
+    @Test
     fun appDatabaseAndSentinelDatabase_executeRealRoomCrudAndReactiveFlows() = runBlocking {
         val repo = CellRepository.fromDatabase(appDatabase)
 
