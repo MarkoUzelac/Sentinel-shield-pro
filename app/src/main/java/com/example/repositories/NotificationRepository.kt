@@ -135,7 +135,7 @@ class NotificationRepository(
 
             var posted = false
             if (shouldPost) {
-                posted = postSystemNotification(category, event, nowMs.toInt())
+                posted = postSystemNotification(category, event, stableNotificationId(category, event))
             }
 
             scope.launch {
@@ -237,6 +237,11 @@ class NotificationRepository(
             "A security or privacy indicator was identified. Additional investigation is required to determine whether the device is affected."
     }
 
+    private fun stableNotificationId(category: NotificationCategory, event: SecurityEvent): Int {
+        val id = "${category.name}:${event.id}".hashCode()
+        return if (id == 0) 1 else id
+    }
+
     private fun postSystemNotification(
         category: NotificationCategory,
         event: SecurityEvent,
@@ -265,6 +270,7 @@ class NotificationRepository(
                         NotificationCompat.PRIORITY_DEFAULT
                     }
                 )
+                .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
