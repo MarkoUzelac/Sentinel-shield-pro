@@ -56,7 +56,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null
+          # Accept licenses without `yes |` so pipefail does not turn sdkmanager's early exit into a failure.
+          sdkmanager --licenses </dev/null || true
           sdkmanager --install "platform-tools"
           sdkmanager --install "platforms;android-36"
           sdkmanager --install "platforms;android-36.1"
