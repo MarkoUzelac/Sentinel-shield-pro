@@ -28,7 +28,7 @@ import java.security.GeneralSecurityException
 import javax.crypto.AEADBadTagException
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [34])
 class VpnRepositoryTest {
 
     private lateinit var context: Context
