@@ -305,6 +305,51 @@ class ProductionReadinessRobolectricTest {
     }
 
     @Test
+    fun cellTelemetryService_rapidStartAndImmediateStop_entersForegroundBeforeStoppingAndNeverCrashes() {
+        val startIntent = Intent(context, CellTelemetryService::class.java).apply {
+            action = CellTelemetryService.ACTION_START_SERVICE
+        }
+        val stopIntent = Intent(context, CellTelemetryService::class.java).apply {
+            action = CellTelemetryService.ACTION_STOP_SERVICE
+        }
+
+        val controller = Robolectric.buildService(CellTelemetryService::class.java, startIntent).create()
+        val service = controller.get()
+
+        // Simulate rapid Start -> Stop
+        service.onStartCommand(startIntent, 0, 1)
+        service.onStartCommand(stopIntent, 0, 2)
+        assertFalse(com.example.telemetry.SentinelTelemetryRepository.getInstance(context).serviceState.value.isForegroundRunning)
+
+        // Simulate direct ACTION_STOP_SERVICE delivery on a newly created foreground service instance
+        val stopOnlyController = Robolectric.buildService(CellTelemetryService::class.java, stopIntent).create()
+        val stopOnlyService = stopOnlyController.get()
+        val stopOnlyResult = stopOnlyService.onStartCommand(stopIntent, 0, 1)
+        assertEquals(android.app.Service.START_NOT_STICKY, stopOnlyResult)
+        val stopShadow = shadowOf(stopOnlyService)
+        assertTrue(stopShadow.isForegroundStopped)
+        assertTrue(stopShadow.isStoppedBySelf)
+        assertEquals(CellTelemetryService.NOTIFICATION_ID, stopShadow.lastForegroundNotificationId)
+        controller.destroy()
+        stopOnlyController.destroy()
+    }
+
+    @Test
+    fun audioPreferences_defaultToSilentMasterAndUiSounds_andAudioManagerIsCrashSafe() {
+        val defaults = com.example.audio.AudioPreferences()
+        assertFalse(defaults.masterAudioEnabled)
+        assertFalse(defaults.uiSoundsEnabled)
+        assertFalse(defaults.criticalAlarmOverride)
+
+        val repo = com.example.audio.AudioPreferencesRepository(context)
+        val manager = com.example.audio.SentinelAudioManager(context, repo)
+        manager.play(com.example.audio.SentinelSoundEffect.UI_CLICK)
+        manager.play(com.example.audio.SentinelSoundEffect.SCAN_START)
+        manager.playAnomaly(com.example.audio.SentinelSoundEffect.CELLULAR_ANOMALY, "test_sig")
+        manager.release()
+    }
+
+    @Test
     fun vpnRepository_neverWritesPlaintextFallbackAndReportsOpenVpnUnavailable() {
         // Seed a legacy plaintext fallback file and ensure VpnRepository deletes it on access
         context.getSharedPreferences("sentinel_wg_fallback", Context.MODE_PRIVATE)
@@ -450,5 +495,6 @@ class ProductionReadinessRobolectricTest {
         assertEquals(0, composeRule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("settings_sat_eox_chip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_sat_esri_chip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_battery_optimization_button").performScrollTo().assertIsDisplayed()
     }
 }

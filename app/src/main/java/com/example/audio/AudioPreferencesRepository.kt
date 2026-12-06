@@ -42,14 +42,14 @@ class AudioPreferencesRepository(private val context: Context) {
         scope.launch {
             val p = context.audioDataStore.data.first()
             _preferences.value = AudioPreferences(
-                masterAudioEnabled = p[masterKey] ?: true,
-                uiSoundsEnabled = p[uiKey] ?: true,
+                masterAudioEnabled = p[masterKey] ?: false,
+                uiSoundsEnabled = p[uiKey] ?: false,
                 detectionSoundsEnabled = p[detectionKey] ?: true,
                 cellularAlertsEnabled = p[cellularKey] ?: true,
                 networkAlertsEnabled = p[networkKey] ?: true,
                 bluetoothAlertsEnabled = p[bleKey] ?: true,
                 privacyAlertsEnabled = p[privacyKey] ?: true,
-                criticalAlarmOverride = p[criticalKey] ?: true,
+                criticalAlarmOverride = p[criticalKey] ?: false,
                 voiceAlertsEnabled = p[voiceKey] ?: false,
                 vibrationEnabled = p[vibrationKey] ?: true,
                 volumeLevel = p[volumeKey] ?: 0.85f

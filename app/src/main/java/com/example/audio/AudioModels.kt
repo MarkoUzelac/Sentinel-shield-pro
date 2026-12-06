@@ -57,14 +57,14 @@ enum class AudioCategory(val displayName: String) {
  * Persistent user audio preferences.
  */
 data class AudioPreferences(
-    val masterAudioEnabled: Boolean = true,
-    val uiSoundsEnabled: Boolean = true,
+    val masterAudioEnabled: Boolean = false,
+    val uiSoundsEnabled: Boolean = false,
     val detectionSoundsEnabled: Boolean = true,
     val cellularAlertsEnabled: Boolean = true,
     val networkAlertsEnabled: Boolean = true,
     val bluetoothAlertsEnabled: Boolean = true,
     val privacyAlertsEnabled: Boolean = true,
-    val criticalAlarmOverride: Boolean = true,
+    val criticalAlarmOverride: Boolean = false,
     val voiceAlertsEnabled: Boolean = false,
     val vibrationEnabled: Boolean = true,
     val volumeLevel: Float = 0.85f

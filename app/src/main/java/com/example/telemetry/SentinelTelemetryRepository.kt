@@ -82,6 +82,14 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
     private val _cellularRadioState = MutableStateFlow(CellularRadioState())
     val cellularRadioState: StateFlow<CellularRadioState> = _cellularRadioState.asStateFlow()
 
+    private val _rfBandScanSummary = MutableStateFlow(RfBandScanSummary())
+    val rfBandScanSummary: StateFlow<RfBandScanSummary> = _rfBandScanSummary.asStateFlow()
+
+    @Volatile
+    private var lastWifiEvidence: WifiEvidence? = null
+    @Volatile
+    private var lastBleEvidence: BleEvidence? = null
+
     val persistedRecordCount: Flow<Int>
         get() = cellHistoryRepository.totalRecordedCount
 
@@ -187,6 +195,18 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
 
         _cellularSnapshot.value = finalSnapshot
         _cellEntities.value = mergedEntities
+
+        val currentBandSummary = _rfBandScanSummary.value
+        _rfBandScanSummary.value = RfBandSpectrumAnalyzer.analyze(
+            cellular = finalSnapshot,
+            wifi = lastWifiEvidence,
+            ble = lastBleEvidence,
+            cumulativeEntities = mergedEntities,
+            scanCount = currentBandSummary.scanCount,
+            isScanning = currentBandSummary.isScanning,
+            source = if (fromServiceCallback) "CellTelemetryService + RfBandSpectrumAnalyzer" else currentBandSummary.source,
+            diagnosticNote = currentBandSummary.diagnosticNote
+        )
 
         if (fromServiceCallback) {
             val activeTechs = mergedEntities.map { it.technology }.distinct()
@@ -333,6 +353,41 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
 
     fun updateCompass(compass: CompassEvidence) {
         _compassEvidence.value = compass
+    }
+
+    fun setRfBandScanning(isScanning: Boolean, diagnosticNote: String? = null) {
+        _rfBandScanSummary.update { current ->
+            current.copy(
+                isScanning = isScanning,
+                diagnosticNote = diagnosticNote ?: current.diagnosticNote
+            )
+        }
+    }
+
+    fun updateRfBandScanSummary(
+        cellular: CellularSnapshot = _cellularSnapshot.value,
+        wifi: WifiEvidence? = lastWifiEvidence,
+        ble: BleEvidence? = lastBleEvidence,
+        isScanning: Boolean = false,
+        incrementScanCount: Boolean = false,
+        source: String = "RfBandScannerService",
+        diagnosticNote: String? = null
+    ): RfBandScanSummary {
+        if (wifi != null) lastWifiEvidence = wifi
+        if (ble != null) lastBleEvidence = ble
+        val nextCount = if (incrementScanCount) _rfBandScanSummary.value.scanCount + 1L else _rfBandScanSummary.value.scanCount
+        val summary = RfBandSpectrumAnalyzer.analyze(
+            cellular = cellular,
+            wifi = wifi ?: lastWifiEvidence,
+            ble = ble ?: lastBleEvidence,
+            cumulativeEntities = _cellEntities.value,
+            scanCount = nextCount,
+            isScanning = isScanning,
+            source = source,
+            diagnosticNote = diagnosticNote
+        )
+        _rfBandScanSummary.value = summary
+        return summary
     }
 
     private fun formatUtcTimestamp(millis: Long): String {

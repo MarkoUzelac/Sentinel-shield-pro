@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +51,11 @@ fun VpnSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
+    val context = LocalContext.current
+    val powerManager = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
+    val isBatteryUnrestricted = remember(context, state.serviceState.isForegroundRunning) {
+        powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -323,6 +334,54 @@ fun VpnSettingsScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("CLEAR LOCAL CELL LOGS", fontSize = 10.sp)
                     }
+                }
+            }
+
+            // Battery Management Guide Card
+            TacticalCard(
+                title = "Battery Management Guide",
+                icon = Icons.Default.BatterySaver,
+                status = if (isBatteryUnrestricted) EvidenceStatus.ACTIVE else EvidenceStatus.ACTIVE_UNVERIFIED
+            ) {
+                TelemetryRow(
+                    "Android Optimization Status",
+                    if (isBatteryUnrestricted) "UNRESTRICTED (EXEMPTED)" else "OPTIMIZED (SYSTEM MANAGED)",
+                    accentColor = if (isBatteryUnrestricted) PhosphorSecondaryGreen else PhosphorAmber
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "To prevent Android Doze or OEM battery savers from pausing the background cellular telemetry listener during long field sessions:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "1. Open Settings > Apps > Sentinel Shield > Battery.\n2. Select \"Unrestricted\" (or Disable Battery Optimization).\n3. Keep the foreground notification active while monitoring.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PhosphorTextPrimary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        val optIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        val fallbackIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching { context.startActivity(optIntent) }
+                            .onFailure { runCatching { context.startActivity(fallbackIntent) } }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_battery_optimization_button")
+                ) {
+                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("CONFIGURE BATTERY OPTIMIZATION", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
 

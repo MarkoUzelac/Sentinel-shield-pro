@@ -25,6 +25,8 @@ import com.example.ui.theme.*
 fun SignalIntelScreen(
     state: SentinelSystemState,
     onRefresh: () -> Unit,
+    onStartRfBandScan: () -> Unit = {},
+    onStopRfBandScan: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -103,6 +105,17 @@ fun SignalIntelScreen(
                     onAction = onRefresh,
                     modifier = Modifier.testTag("signal_intel_empty_state")
                 )
+
+                RealTimeSignalChartCard(
+                    samples = state.signalTimeline,
+                    isLiveActive = state.serviceState.isForegroundRunning || state.isRefreshing
+                )
+
+                RfBandScannerCard(
+                    summary = state.rfBandScan,
+                    onStartScan = onStartRfBandScan,
+                    onStopScan = onStopRfBandScan
+                )
             } else {
                 // Signal Power & Quality Metrics
                 TacticalCard(
@@ -180,6 +193,19 @@ fun SignalIntelScreen(
                         progress = servingCell.rssi?.let { (it + 110f) / 60f }
                     )
                 }
+
+                // Real-Time Signal Strength Telemetry Chart
+                RealTimeSignalChartCard(
+                    samples = state.signalTimeline,
+                    isLiveActive = state.serviceState.isForegroundRunning || state.isRefreshing
+                )
+
+                // Local RF Frequency Bands & Detected Tower Count
+                RfBandScannerCard(
+                    summary = state.rfBandScan,
+                    onStartScan = onStartRfBandScan,
+                    onStopScan = onStopRfBandScan
+                )
 
                 // Frequency Band & Channel Details
                 TacticalCard(

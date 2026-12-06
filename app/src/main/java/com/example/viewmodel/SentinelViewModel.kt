@@ -102,16 +102,16 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             when (finding.riskLevel) {
                 CellAnomalyRiskLevel.CRITICAL_ANOMALY -> {
                     if (finding.type == CellAnomalyType.TAC_MUTATION_SAME_CELL) {
-                        audioManager.playAnomaly(SentinelSoundEffect.IMSI_WARNING, finding.type.name + finding.details.hashCode())
+                        audioManager.playAnomaly(SentinelSoundEffect.IMSI_WARNING, finding.type.name + finding.technicalEvidence.hashCode())
                     } else {
-                        audioManager.playAnomaly(SentinelSoundEffect.DETECTION_CRITICAL, finding.type.name + finding.details.hashCode())
+                        audioManager.playAnomaly(SentinelSoundEffect.DETECTION_CRITICAL, finding.type.name + finding.technicalEvidence.hashCode())
                     }
                 }
                 CellAnomalyRiskLevel.HIGH_ANOMALY -> {
-                    audioManager.playAnomaly(SentinelSoundEffect.CELLULAR_ANOMALY, finding.type.name + finding.details.hashCode())
+                    audioManager.playAnomaly(SentinelSoundEffect.CELLULAR_ANOMALY, finding.type.name + finding.technicalEvidence.hashCode())
                 }
                 else -> {
-                    audioManager.playAnomaly(SentinelSoundEffect.DETECTION_LOW, finding.type.name + finding.details.hashCode(), cooldownMs = 120_000L)
+                    audioManager.playAnomaly(SentinelSoundEffect.DETECTION_LOW, finding.type.name + finding.technicalEvidence.hashCode(), cooldownMs = 120_000L)
                 }
             }
         }
@@ -496,23 +496,31 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                 }
                 if (manual) audioManager.play(SentinelSoundEffect.SCAN_COMPLETE)
             } catch (security: SecurityException) {
-                database.evidenceLogDao().insert(
+                val nowMs = System.currentTimeMillis()
+                database.evidenceLogDao().insertLog(
                     EvidenceLogEntity(
-                        timestamp = System.currentTimeMillis(),
                         domain = "SYSTEM",
-                        severity = "WARNING",
-                        title = "Permission changed during scan",
-                        description = "A required Android permission was revoked while telemetry was being collected."
+                        timestampMs = nowMs,
+                        capturedAt = formatUtcTimestamp(nowMs),
+                        source = "SentinelViewModel",
+                        measurement = "PERMISSION_REVOKED",
+                        confidence = "SYSTEM_VERIFIED",
+                        verificationStatus = "WARNING",
+                        details = "Permission changed during scan: A required Android permission was revoked while telemetry was being collected (${security.message ?: "SecurityException"})."
                     )
                 )
             } catch (failure: Exception) {
-                database.evidenceLogDao().insert(
+                val nowMs = System.currentTimeMillis()
+                database.evidenceLogDao().insertLog(
                     EvidenceLogEntity(
-                        timestamp = System.currentTimeMillis(),
                         domain = "SYSTEM",
-                        severity = "ERROR",
-                        title = "Telemetry scan failed",
-                        description = failure.javaClass.simpleName + ": " + (failure.message ?: "No details available")
+                        timestampMs = nowMs,
+                        capturedAt = formatUtcTimestamp(nowMs),
+                        source = "SentinelViewModel",
+                        measurement = "TELEMETRY_SCAN_FAILED",
+                        confidence = "SYSTEM_VERIFIED",
+                        verificationStatus = "ERROR",
+                        details = failure.javaClass.simpleName + ": " + (failure.message ?: "No details available")
                     )
                 )
             } finally {

@@ -3,8 +3,17 @@
   "packageName": "com.aistudio.sentinelshield.prosec",
   "versionName": "1.0.0",
   "versionCode": 1,
-  "targetSdk": 36,
   "minSdk": 24,
-  "buildType": "release",
-  "timestamp": "2026-11-25T18:48:34Z"
+  "targetSdk": 36,
+  "compileSdk": "36.1",
+  "buildType": "debug",
+  "artifact": "release/SentinelShieldPRO-v1.0.0-debug.apk",
+  "sha256": "c12013f61a8f49949a01e514387c695d5d43586faaa4778c5891d405b3a02df4",
+  "signing": "debugConfig (production Play Store signing requires owner-controlled KEYSTORE_PATH, STORE_PASSWORD, and KEY_PASSWORD)",
+  "verification": {
+    "assembleDebug": "PASSED",
+    "testDebugUnitTest": "72/72 PASSED across 13 test suites",
+    "lintDebug": "0 errors"
+  },
+  "timestamp": "2026-12-06T20:38:28Z"
 }

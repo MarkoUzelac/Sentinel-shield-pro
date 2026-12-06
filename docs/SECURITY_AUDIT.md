@@ -1,7 +1,9 @@
 # Sentinel Shield PRO — Security & Privacy Audit
 
 ## Security Architecture
-1. **Evidence-First Doctrine:** Zero synthetic telemetry or `Math.random()` fallbacks. Unreachable or restricted hardware states explicitly report `UNAVAILABLE` or `ACTIVE_UNVERIFIED`.
-2. **Runtime Permissions:** Explicitly checks and requests `ACCESS_FINE_LOCATION`, `READ_PHONE_STATE`, `ACCESS_WIFI_STATE`, `BLUETOOTH_SCAN`, and `BLUETOOTH_CONNECT`.
-3. **Data Minimization:** No sensitive telemetry is uploaded to external servers. Local storage uses secure encrypted preferences where applicable.
-4. **Network Security:** Strict HTTPS enforcement for connectivity probes and throughput benchmarks.
+1. **Evidence-First Doctrine:** Zero synthetic telemetry or fabricated RF metrics. Unreachable or restricted hardware states explicitly report `UNAVAILABLE` or `ACTIVE_UNVERIFIED`.
+2. **Runtime Permissions & Least Privilege:** Explicitly checks and requests `ACCESS_FINE_LOCATION`, `READ_PHONE_STATE`, `ACCESS_WIFI_STATE`, `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, and `POST_NOTIFICATIONS`. Launcher app auditing uses Android 11+ `<queries>` for `ACTION_MAIN` / `CATEGORY_LAUNCHER` instead of `QUERY_ALL_PACKAGES`.
+3. **Encrypted Vault & Keystore Hygiene:** WireGuard private configuration is stored in `EncryptedSharedPreferences` (stable `androidx.security:security-crypto:1.1.0`) with volatile-memory quarantine if the Android Keystore key is invalidated—never falling back to unencrypted disk storage.
+4. **Export & FileProvider Hardening:** Evidence CSV/PDF exports (`EvidenceExportManager`) neutralize spreadsheet formula prefixes (`=`, `+`, `-`, `@`, `\t`), guarantee `PdfDocument.close()` cleanup, and share strictly through `FileProvider` (`file_paths.xml`). OpenVPN `.ovpn` relay exports sanitize untrusted remote country/IP metadata and enforce canonical directory confinement.
+5. **Network Security & Non-Blocking Analysis:** Network probes validate HTTPS schemes and disconnect `HttpURLConnection` instances in `finally` blocks across `VpnRepository`, `CellTowerResolver`, `NetworkCollector`, and `SpeedTestEngine`. URL inspection (`SecurityRepository.inspectUrl`) performs offline non-blocking IPv4/IPv6 literal detection without triggering synchronous DNS lookups.
+6. **API Compatibility & Lifecycle Safety:** Android API-level guards protect `CellInfo.UNAVAILABLE` (API 29+), `FEATURE_STRONGBOX_KEYSTORE` (API 28+), `FEATURE_HARDWARE_KEYSTORE` (API 31+), and `ACCESS_BACKGROUND_LOCATION` (API 29+) across Android 7.0–16 (`minSdk = 24`, `targetSdk = 36`).

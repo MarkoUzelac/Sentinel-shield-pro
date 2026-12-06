@@ -269,12 +269,12 @@ class LocationCollector(private val context: Context) {
         if (!isListening) return
         val lm = locationManager
         try {
-            lm?.removeUpdates(lmListener)
-            lm?.unregisterGnssStatusCallback(gnssStatusCallback)
-            fusedClient?.removeLocationUpdates(fusedCallback)
-        } catch (_: Exception) {
+            runCatching { lm?.removeUpdates(lmListener) }
+            runCatching { lm?.unregisterGnssStatusCallback(gnssStatusCallback) }
+            runCatching { fusedClient?.removeLocationUpdates(fusedCallback) }
+        } finally {
+            isListening = false
         }
-        isListening = false
     }
 
     fun collect(): GpsEvidence {

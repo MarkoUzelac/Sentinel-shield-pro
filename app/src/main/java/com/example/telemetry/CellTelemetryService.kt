@@ -42,6 +42,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -60,6 +63,7 @@ class CellTelemetryService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val telephonyExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val stateMutex = Mutex()
 
     private lateinit var cellularRepository: CellularRepository
     private lateinit var sharedRepository: SentinelTelemetryRepository
@@ -70,7 +74,12 @@ class CellTelemetryService : Service() {
     @Suppress("DEPRECATION")
     private var legacyPhoneStateListener: PhoneStateListener? = null
     private var adaptiveRefreshJob: Job? = null
+    @Volatile
     private var isStarted = false
+    @Volatile
+    private var isStopping = false
+    @Volatile
+    private var activeStartId = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -82,54 +91,107 @@ class CellTelemetryService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP_SERVICE -> {
-                stopSelfAndCleanup()
-                return START_NOT_STICKY
-            }
-            ACTION_DISABLE_WORKMANAGER -> {
-                cancelBackgroundWorker(applicationContext)
-                sharedRepository.updateServiceRunning(
-                    isRunning = isStarted,
-                    workManagerScheduled = false
-                )
-                return if (isStarted) START_STICKY else START_NOT_STICKY
-            }
-        }
-
-        val initialSnapshot = cellularRepository.getCellularSnapshot()
-        sharedRepository.ingestCellSnapshot(initialSnapshot, fromServiceCallback = false)
-        persistSnapshotToRoom(initialSnapshot)
-
-        val notification = buildForegroundNotification(initialSnapshot)
-        startForegroundCompat(notification)
-
-        if (!isStarted) {
-            isStarted = true
-            registerTelephonyListeners()
-            startAdaptiveBatteryAwareUpdates()
-            scheduleBackgroundWorker(applicationContext)
-        }
-
-        sharedRepository.updateServiceRunning(
-            isRunning = true,
-            batteryMode = resolveBatteryModeLabel(),
-            workManagerScheduled = true
+        // Always enter foreground immediately BEFORE any logic, intent branching, or locking
+        // to prevent ForegroundServiceDidNotStartInTimeException on rapid Start -> Stop taps.
+        val fgStarted = startForegroundCompat(
+            buildForegroundNotification(snapshot = null, fastPlaceholder = true)
         )
-        broadcastTelemetryUpdate(initialSnapshot)
 
-        return START_STICKY
+        val action = intent?.action
+        val startResult = runBlocking {
+            stateMutex.withLock {
+                when (action) {
+                    ACTION_STOP_SERVICE -> {
+                        isStopping = true
+                        if (isStarted) {
+                            stopActiveMonitoringLocked()
+                        } else {
+                            adaptiveRefreshJob?.cancel()
+                            adaptiveRefreshJob = null
+                            sharedRepository.updateServiceRunning(isRunning = false)
+                        }
+                        runCatching {
+                            ServiceCompat.stopForeground(
+                                this@CellTelemetryService,
+                                ServiceCompat.STOP_FOREGROUND_REMOVE
+                            )
+                        }
+                        runCatching { stopSelf() }
+                        return@withLock START_NOT_STICKY
+                    }
+                    ACTION_DISABLE_WORKMANAGER -> {
+                        runCatching { cancelBackgroundWorker(applicationContext) }
+                        val currentlyRunning = isStarted && !isStopping
+                        sharedRepository.updateServiceRunning(
+                            isRunning = currentlyRunning,
+                            workManagerScheduled = false
+                        )
+                        if (!currentlyRunning) {
+                            isStopping = true
+                            runCatching {
+                                ServiceCompat.stopForeground(
+                                    this@CellTelemetryService,
+                                    ServiceCompat.STOP_FOREGROUND_REMOVE
+                                )
+                            }
+                            runCatching { stopSelf() }
+                        }
+                        return@withLock if (currentlyRunning) START_STICKY else START_NOT_STICKY
+                    }
+                }
+
+                if (!fgStarted) {
+                    isStopping = true
+                    stopActiveMonitoringLocked()
+                    runCatching {
+                        ServiceCompat.stopForeground(
+                            this@CellTelemetryService,
+                            ServiceCompat.STOP_FOREGROUND_REMOVE
+                        )
+                    }
+                    runCatching { stopSelf() }
+                    return@withLock START_NOT_STICKY
+                }
+
+                isStopping = false
+                activeStartId = startId
+                if (!isStarted) {
+                    isStarted = true
+                    runCatching { registerTelephonyListeners() }
+                    startAdaptiveBatteryAwareUpdates()
+                    runCatching { scheduleBackgroundWorker(applicationContext) }
+                }
+
+                sharedRepository.updateServiceRunning(
+                    isRunning = true,
+                    batteryMode = resolveBatteryModeLabel(),
+                    workManagerScheduled = runCatching {
+                        CellTelemetryWorker.isIdleSyncEnabled(applicationContext)
+                    }.getOrDefault(false)
+                )
+                START_STICKY
+            }
+        }
+
+        if (startResult == START_STICKY && action != ACTION_DISABLE_WORKMANAGER) {
+            launchInitialSnapshotCapture(startId)
+        }
+        return startResult
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        unregisterTelephonyListeners()
-        adaptiveRefreshJob?.cancel()
+        runCatching {
+            runBlocking {
+                stateMutex.withLock {
+                    isStopping = true
+                    stopActiveMonitoringLocked()
+                }
+            }
+        }
         serviceScope.cancel()
-        telephonyExecutor.shutdownNow()
-        isStarted = false
-        sharedRepository.updateServiceRunning(isRunning = false)
+        runCatching { telephonyExecutor.shutdownNow() }
         super.onDestroy()
     }
 
@@ -143,15 +205,54 @@ class CellTelemetryService : Service() {
     }
 
     private fun stopSelfAndCleanup() {
-        unregisterTelephonyListeners()
-        adaptiveRefreshJob?.cancel()
-        isStarted = false
-        sharedRepository.updateServiceRunning(isRunning = false)
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        runCatching {
+            runBlocking {
+                stateMutex.withLock {
+                    isStopping = true
+                    stopActiveMonitoringLocked()
+                    runCatching {
+                        ServiceCompat.stopForeground(
+                            this@CellTelemetryService,
+                            ServiceCompat.STOP_FOREGROUND_REMOVE
+                        )
+                    }
+                    runCatching { stopSelf() }
+                }
+            }
+        }
     }
 
-    private fun startForegroundCompat(notification: Notification) {
+    private fun stopActiveMonitoringLocked() {
+        runCatching { unregisterTelephonyListeners() }
+        adaptiveRefreshJob?.cancel()
+        adaptiveRefreshJob = null
+        isStarted = false
+        sharedRepository.updateServiceRunning(isRunning = false)
+    }
+
+    private fun launchInitialSnapshotCapture(requestStartId: Int) {
+        serviceScope.launch {
+            val initialSnapshot = runCatching { cellularRepository.getCellularSnapshot() }
+                .getOrElse {
+                    CellularSnapshot(
+                        capturedAt = "UNAVAILABLE",
+                        status = com.example.model.EvidenceStatus.UNAVAILABLE,
+                        provenance = "telephony_error",
+                        freshnessMs = null
+                    )
+                }
+            val shouldPublish = stateMutex.withLock {
+                isStarted && !isStopping && activeStartId == requestStartId
+            }
+            if (!shouldPublish) return@launch
+            sharedRepository.ingestCellSnapshot(initialSnapshot, fromServiceCallback = false)
+            persistSnapshotToRoom(initialSnapshot)
+            updateNotification(initialSnapshot)
+            runCatching { broadcastTelemetryUpdate(initialSnapshot) }
+        }
+    }
+
+    private fun startForegroundCompat(notification: Notification): Boolean {
         val hasLocationPermission =
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -170,17 +271,27 @@ class CellTelemetryService : Service() {
             else -> 0
         }
 
-        try {
+        return try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
+            true
         } catch (_: SecurityException) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceCompat.startForeground(
-                    this,
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
+                try {
+                    ServiceCompat.startForeground(
+                        this,
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                    )
+                    true
+                } catch (_: Throwable) {
+                    false
+                }
+            } else {
+                false
             }
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -218,10 +329,19 @@ class CellTelemetryService : Service() {
             }
 
             override fun onServiceStateChanged(serviceState: ServiceState) {
+                val operatorAlpha = try {
+                    if (cellularRepository.hasFineLocationPermission() || cellularRepository.hasPhoneStatePermission()) {
+                        serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    }
+                } catch (_: SecurityException) {
+                    null
+                }
                 sharedRepository.updateCellularRadioState(
                     serviceStateLabel = mapServiceState(serviceState.state),
                     isRoaming = serviceState.roaming,
-                    operatorAlpha = serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
+                    operatorAlpha = operatorAlpha
                 )
                 requestModemCellInfoUpdate()
             }
@@ -270,10 +390,19 @@ class CellTelemetryService : Service() {
             @Suppress("OVERRIDE_DEPRECATION")
             override fun onServiceStateChanged(serviceState: ServiceState?) {
                 if (serviceState != null) {
+                    val operatorAlpha = try {
+                        if (cellularRepository.hasFineLocationPermission() || cellularRepository.hasPhoneStatePermission()) {
+                            serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
+                        } else {
+                            null
+                        }
+                    } catch (_: SecurityException) {
+                        null
+                    }
                     sharedRepository.updateCellularRadioState(
                         serviceStateLabel = mapServiceState(serviceState.state),
                         isRoaming = serviceState.roaming,
-                        operatorAlpha = serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
+                        operatorAlpha = operatorAlpha
                     )
                 }
             }
@@ -327,10 +456,18 @@ class CellTelemetryService : Service() {
         adaptiveRefreshJob = serviceScope.launch {
             while (isActive) {
                 val intervalMs = computeAdaptiveIntervalMs()
-                sharedRepository.updateServiceRunning(
-                    isRunning = true,
-                    batteryMode = resolveBatteryModeLabel()
-                )
+                val shouldRun = stateMutex.withLock {
+                    if (!isStarted || isStopping) {
+                        false
+                    } else {
+                        sharedRepository.updateServiceRunning(
+                            isRunning = true,
+                            batteryMode = resolveBatteryModeLabel()
+                        )
+                        true
+                    }
+                }
+                if (!shouldRun) break
                 requestModemCellInfoUpdate()
                 delay(intervalMs)
             }
@@ -338,6 +475,7 @@ class CellTelemetryService : Service() {
     }
 
     private fun requestModemCellInfoUpdate() {
+        if (!isStarted || isStopping) return
         val tm = telephonyManager ?: return
         if (!cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission()) {
             return
@@ -373,6 +511,7 @@ class CellTelemetryService : Service() {
     }
 
     private fun handleSnapshotUpdate(snapshot: CellularSnapshot) {
+        if (!isStarted || isStopping) return
         sharedRepository.ingestCellSnapshot(snapshot, fromServiceCallback = true)
         persistSnapshotToRoom(snapshot)
         updateNotification(snapshot)
@@ -455,6 +594,7 @@ class CellTelemetryService : Service() {
     }
 
     private fun broadcastTelemetryUpdate(snapshot: CellularSnapshot) {
+        if (!isStarted || isStopping) return
         val serving = snapshot.servingCell
         val activeTechs = snapshot.cells.map { it.technology }.distinct().toTypedArray()
         val broadcastIntent = Intent(ACTION_CELL_TELEMETRY_UPDATED).apply {
@@ -468,7 +608,7 @@ class CellTelemetryService : Service() {
         }
         sendBroadcast(broadcastIntent)
         sharedRepository.updateServiceRunning(
-            isRunning = isStarted,
+            isRunning = isStarted && !isStopping,
             lastBroadcastTimestamp = snapshot.capturedAt
         )
     }
@@ -507,6 +647,7 @@ class CellTelemetryService : Service() {
     }
 
     private fun updateNotification(snapshot: CellularSnapshot) {
+        if (!isStarted || isStopping) return
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         try {
             nm.notify(NOTIFICATION_ID, buildForegroundNotification(snapshot))
@@ -514,7 +655,10 @@ class CellTelemetryService : Service() {
         }
     }
 
-    private fun buildForegroundNotification(snapshot: CellularSnapshot): Notification {
+    private fun buildForegroundNotification(
+        snapshot: CellularSnapshot?,
+        fastPlaceholder: Boolean = false
+    ): Notification {
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -535,7 +679,7 @@ class CellTelemetryService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val serving = snapshot.servingCell
+        val serving = snapshot?.servingCell
         val title = if (serving != null) {
             "Sentinel Shield · ${serving.technology} Active"
         } else {
@@ -545,6 +689,8 @@ class CellTelemetryService : Service() {
             val dbm = serving.signalDbm?.let { "$it dBm" } ?: "N/A"
             val cid = serving.cellId?.toString() ?: "N/A"
             "Serving ID: $cid ($dbm) · ${snapshot.cells.size} cells observed"
+        } else if (fastPlaceholder) {
+            "Initializing cellular RF telemetry monitor..."
         } else {
             "Listening for cellular CellInfo updates (${resolveBatteryModeLabel()})"
         }
@@ -582,6 +728,7 @@ class CellTelemetryService : Service() {
 
         const val ACTION_START_SERVICE = "com.example.telemetry.action.START_CELL_TELEMETRY"
         const val ACTION_STOP_SERVICE = "com.example.telemetry.action.STOP_CELL_TELEMETRY"
+        const val ACTION_STOP = ACTION_STOP_SERVICE
         const val ACTION_DISABLE_WORKMANAGER = "com.example.telemetry.action.DISABLE_WORKMANAGER"
         const val ACTION_CELL_TELEMETRY_UPDATED = "com.example.telemetry.CELL_TELEMETRY_UPDATED"
 
@@ -596,14 +743,30 @@ class CellTelemetryService : Service() {
             val intent = Intent(context, CellTelemetryService::class.java).apply {
                 action = ACTION_START_SERVICE
             }
-            ContextCompat.startForegroundService(context, intent)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (_: SecurityException) {
+                SentinelTelemetryRepository.getInstance(context).updateServiceRunning(isRunning = false)
+            } catch (_: IllegalStateException) {
+                SentinelTelemetryRepository.getInstance(context).updateServiceRunning(isRunning = false)
+            } catch (_: Exception) {
+                SentinelTelemetryRepository.getInstance(context).updateServiceRunning(isRunning = false)
+            }
         }
 
         fun stop(context: Context) {
             val intent = Intent(context, CellTelemetryService::class.java).apply {
                 action = ACTION_STOP_SERVICE
             }
-            context.startService(intent)
+            try {
+                context.startService(intent)
+            } catch (_: IllegalStateException) {
+                runCatching { context.stopService(Intent(context, CellTelemetryService::class.java)) }
+                SentinelTelemetryRepository.getInstance(context).updateServiceRunning(isRunning = false)
+            } catch (_: Exception) {
+                runCatching { context.stopService(Intent(context, CellTelemetryService::class.java)) }
+                SentinelTelemetryRepository.getInstance(context).updateServiceRunning(isRunning = false)
+            }
         }
 
         fun scheduleBackgroundWorker(context: Context) {

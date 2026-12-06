@@ -36,6 +36,7 @@ fun NotificationCenterScreen(
     onDeleteNotification: (Long) -> Unit,
     onClearHistory: () -> Unit,
     onNavigateToTarget: (String) -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var selectedFilter by remember { mutableStateOf("ALL") }
@@ -72,28 +73,48 @@ fun NotificationCenterScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
                         Text(
                             text = "NOTIFICATION CENTER",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Black,
                             fontFamily = JetBrainsMonoFontFamily,
-                            color = PhosphorPrimary
+                            color = PhosphorPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Audio alert history, source modules & forensic verification status",
+                            text = "Alert history, source modules & verification status",
                             fontSize = 11.sp,
                             color = TextMuted,
-                            fontFamily = JetBrainsMonoFontFamily
+                            fontFamily = JetBrainsMonoFontFamily,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (onOpenSettings != null) {
+                            IconButton(
+                                onClick = onOpenSettings,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("notification_settings_btn")
+                            ) {
+                                Icon(Icons.Default.Tune, contentDescription = "Notification Channel Settings", tint = PhosphorCyan)
+                            }
+                        }
                         Button(
                             onClick = onMarkAllAsRead,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = PhosphorSurfaceElevated,
                                 contentColor = PhosphorPrimary
                             ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -110,6 +131,7 @@ fun NotificationCenterScreen(
                                 containerColor = PhosphorRed.copy(alpha = 0.15f),
                                 contentColor = PhosphorRed
                             ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()

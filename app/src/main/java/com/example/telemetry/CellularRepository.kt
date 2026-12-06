@@ -189,13 +189,19 @@ class CellularRepository(private val context: Context) {
         val id = info.cellIdentity
         val sig = info.cellSignalStrength
 
-        val earfcn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            id.earfcn.takeUnless { it == CellInfo.UNAVAILABLE }
-        } else null
+        val earfcn = id.earfcn.takeUnless { it == CELL_UNAVAILABLE }
 
         val bw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            id.bandwidth.takeUnless { it == CellInfo.UNAVAILABLE }
+            id.bandwidth.takeUnless { it == CELL_UNAVAILABLE }
         } else null
+
+        val hardwareBands = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                id.bands.toList().filter { it > 0 }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else emptyList()
 
         val rsrp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             sig.rsrp.takeUnless { it == CellInfo.UNAVAILABLE }
@@ -218,10 +224,10 @@ class CellularRepository(private val context: Context) {
             registered = info.isRegistered,
             mcc = mcc(id),
             mnc = mnc(id),
-            cellId = id.ci.takeUnless { it == CellInfo.UNAVAILABLE }?.toLong(),
-            areaCode = id.tac.takeUnless { it == CellInfo.UNAVAILABLE },
-            pci = id.pci.takeUnless { it == CellInfo.UNAVAILABLE },
-            signalDbm = sig.dbm.takeUnless { it == CellInfo.UNAVAILABLE },
+            cellId = id.ci.takeUnless { it == CELL_UNAVAILABLE }?.toLong(),
+            areaCode = id.tac.takeUnless { it == CELL_UNAVAILABLE },
+            pci = id.pci.takeUnless { it == CELL_UNAVAILABLE },
+            signalDbm = sig.dbm.takeUnless { it == CELL_UNAVAILABLE },
             signalLevel = sig.level.takeUnless { it == 0 },
             rsrp = rsrp,
             rsrq = rsrq,
@@ -229,6 +235,7 @@ class CellularRepository(private val context: Context) {
             rssi = rssi,
             channelNumber = earfcn,
             bandwidthKhz = bw,
+            hardwareBands = hardwareBands,
             timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
         )
     }
@@ -241,6 +248,13 @@ class CellularRepository(private val context: Context) {
         val tac = id?.tac ?: CellInfo.UNAVAILABLE
         val nrarfcn = id?.nrarfcn ?: CellInfo.UNAVAILABLE
         val mappedFields = mapNrIdentityFields(tac, nrarfcn, CellInfo.UNAVAILABLE)
+        val hardwareBands = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                id?.bands?.toList()?.filter { it > 0 }.orEmpty()
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else emptyList()
 
         return CellEvidence(
             technology = "NR",
@@ -256,6 +270,7 @@ class CellularRepository(private val context: Context) {
             rsrq = sig?.ssRsrq?.takeUnless { it == CellInfo.UNAVAILABLE },
             sinr = sig?.ssSinr?.takeUnless { it == CellInfo.UNAVAILABLE },
             channelNumber = mappedFields.channelNumber,
+            hardwareBands = hardwareBands,
             timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
         )
     }
@@ -264,19 +279,17 @@ class CellularRepository(private val context: Context) {
         val id = info.cellIdentity
         val sig = info.cellSignalStrength
 
-        val uarfcn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            id.uarfcn.takeUnless { it == CellInfo.UNAVAILABLE }
-        } else null
+        val uarfcn = id.uarfcn.takeUnless { it == CELL_UNAVAILABLE }
 
         return CellEvidence(
             technology = "WCDMA",
             registered = info.isRegistered,
             mcc = mcc(id),
             mnc = mnc(id),
-            cellId = id.cid.takeUnless { it == CellInfo.UNAVAILABLE }?.toLong(),
-            areaCode = id.lac.takeUnless { it == CellInfo.UNAVAILABLE },
-            pci = id.psc.takeUnless { it == CellInfo.UNAVAILABLE },
-            signalDbm = sig.dbm.takeUnless { it == CellInfo.UNAVAILABLE },
+            cellId = id.cid.takeUnless { it == CELL_UNAVAILABLE }?.toLong(),
+            areaCode = id.lac.takeUnless { it == CELL_UNAVAILABLE },
+            pci = id.psc.takeUnless { it == CELL_UNAVAILABLE },
+            signalDbm = sig.dbm.takeUnless { it == CELL_UNAVAILABLE },
             signalLevel = sig.level.takeUnless { it == 0 },
             channelNumber = uarfcn,
             timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
@@ -287,19 +300,17 @@ class CellularRepository(private val context: Context) {
         val id = info.cellIdentity
         val sig = info.cellSignalStrength
 
-        val arfcn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            id.arfcn.takeUnless { it == CellInfo.UNAVAILABLE }
-        } else null
+        val arfcn = id.arfcn.takeUnless { it == CELL_UNAVAILABLE }
 
         return CellEvidence(
             technology = "GSM",
             registered = info.isRegistered,
             mcc = mcc(id),
             mnc = mnc(id),
-            cellId = id.cid.takeUnless { it == CellInfo.UNAVAILABLE }?.toLong(),
-            areaCode = id.lac.takeUnless { it == CellInfo.UNAVAILABLE },
-            pci = id.bsic.takeUnless { it == CellInfo.UNAVAILABLE },
-            signalDbm = sig.dbm.takeUnless { it == CellInfo.UNAVAILABLE },
+            cellId = id.cid.takeUnless { it == CELL_UNAVAILABLE }?.toLong(),
+            areaCode = id.lac.takeUnless { it == CELL_UNAVAILABLE },
+            pci = id.bsic.takeUnless { it == CELL_UNAVAILABLE },
+            signalDbm = sig.dbm.takeUnless { it == CELL_UNAVAILABLE },
             signalLevel = sig.level.takeUnless { it == 0 },
             channelNumber = arfcn,
             timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
@@ -334,10 +345,10 @@ class CellularRepository(private val context: Context) {
             registered = info.isRegistered,
             mcc = null,
             mnc = null,
-            cellId = id.basestationId.takeUnless { it == CellInfo.UNAVAILABLE }?.toLong(),
-            areaCode = id.networkId.takeUnless { it == CellInfo.UNAVAILABLE },
+            cellId = id.basestationId.takeUnless { it == CELL_UNAVAILABLE }?.toLong(),
+            areaCode = id.networkId.takeUnless { it == CELL_UNAVAILABLE },
             pci = null,
-            signalDbm = sig.dbm.takeUnless { it == CellInfo.UNAVAILABLE },
+            signalDbm = sig.dbm.takeUnless { it == CELL_UNAVAILABLE },
             signalLevel = sig.level.takeUnless { it == 0 },
             timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
         )
@@ -354,31 +365,36 @@ class CellularRepository(private val context: Context) {
 
     private fun mcc(id: CellIdentityLte): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) id.mccString
-        else id.mcc.takeUnless { it == CellInfo.UNAVAILABLE }?.toString()
+        else id.mcc.takeUnless { it == CELL_UNAVAILABLE }?.toString()
 
     private fun mnc(id: CellIdentityLte): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) id.mncString
-        else id.mnc.takeUnless { it == CellInfo.UNAVAILABLE }?.toString()
+        else id.mnc.takeUnless { it == CELL_UNAVAILABLE }?.toString()
 
     private fun mcc(id: CellIdentityWcdma): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) id.mccString
-        else id.mcc.takeUnless { it == CellInfo.UNAVAILABLE }?.toString()
+        else id.mcc.takeUnless { it == CELL_UNAVAILABLE }?.toString()
 
     private fun mnc(id: CellIdentityWcdma): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) id.mncString
-        else id.mnc.takeUnless { it == CellInfo.UNAVAILABLE }?.toString()
+        else id.mnc.takeUnless { it == CELL_UNAVAILABLE }?.toString()
 
     private fun mcc(id: CellIdentityGsm): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) id.mccString
-        else id.mcc.takeUnless { it == CellInfo.UNAVAILABLE }?.toString()
+        else id.mcc.takeUnless { it == CELL_UNAVAILABLE }?.toString()
 
     private fun mnc(id: CellIdentityGsm): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) id.mncString
-        else id.mnc.takeUnless { it == CellInfo.UNAVAILABLE }?.toString()
+        else id.mnc.takeUnless { it == CELL_UNAVAILABLE }?.toString()
 
     private fun formatUtcTimestamp(millis: Long): String {
         val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
         sdf.timeZone = TimeZone.getTimeZone("UTC")
         return sdf.format(Date(millis))
+    }
+
+    private companion object {
+        // Matches CellInfo.UNAVAILABLE (Int.MAX_VALUE) safely on API 24-28 without referencing Q+ field.
+        private const val CELL_UNAVAILABLE = Int.MAX_VALUE
     }
 }

@@ -110,9 +110,19 @@ class NetworkCollector(private val context: Context) {
      */
     suspend fun executeProbe(targetUrl: String = "https://www.google.com/generate_204"): ProbeResult = withContext(Dispatchers.IO) {
         val startNs = System.nanoTime()
+        var connection: HttpURLConnection? = null
         try {
             val url = URL(targetUrl)
-            val connection = url.openConnection() as HttpURLConnection
+            if (!url.protocol.equals("https", ignoreCase = true)) {
+                return@withContext ProbeResult(
+                    success = false,
+                    latencyMs = 0L,
+                    responseCode = null,
+                    target = targetUrl,
+                    error = "Only HTTPS probe targets are permitted"
+                )
+            }
+            connection = url.openConnection() as HttpURLConnection
             connection.connectTimeout = 4000
             connection.readTimeout = 4000
             connection.instanceFollowRedirects = false
@@ -121,7 +131,6 @@ class NetworkCollector(private val context: Context) {
 
             val responseCode = connection.responseCode
             val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
-            connection.disconnect()
 
             ProbeResult(
                 success = responseCode in 200..399,
@@ -139,6 +148,8 @@ class NetworkCollector(private val context: Context) {
                 target = targetUrl,
                 error = e.localizedMessage ?: "Connection probe failed"
             )
+        } finally {
+            connection?.disconnect()
         }
     }
 

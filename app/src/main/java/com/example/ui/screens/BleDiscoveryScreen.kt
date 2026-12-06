@@ -182,7 +182,7 @@ fun BleDiscoveryScreen(
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .heightIn(min = 48.dp)
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("ble_filter_${key.lowercase()}")
                         )
                     }
@@ -196,7 +196,9 @@ fun BleDiscoveryScreen(
                         modifier = Modifier.testTag("ble_loading_state")
                     )
                 }
-            } else if (filteredDevices.isEmpty()) {
+            }
+
+            if (filteredDevices.isEmpty()) {
                 item {
                     TacticalEmptyState(
                         title = "No Matching BLE Devices",

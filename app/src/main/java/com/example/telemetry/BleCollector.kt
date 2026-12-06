@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import androidx.core.util.size
 import com.example.data.local.NearbyDeviceEntity
 import com.example.data.local.SentinelDatabase
 import com.example.model.BleDeviceItem
@@ -101,7 +102,7 @@ class BleCollector(private val context: Context) {
         val mfgData = result.scanRecord?.manufacturerSpecificData
         val manufacturerIds = buildList {
             if (mfgData != null) {
-                for (i in 0 until mfgData.size()) {
+                for (i in 0 until mfgData.size) {
                     add(mfgData.keyAt(i))
                 }
             }
@@ -111,12 +112,23 @@ class BleCollector(private val context: Context) {
         val isRandomized = isRandomizedMac(address)
         val category = classifyBleDevice(resolvedName, serviceUuids, manufacturerIds)
 
+        val bondStateLabel = try {
+            if (hasConnectPermission()) getBondStateLabel(device.bondState) else "UNKNOWN"
+        } catch (_: SecurityException) {
+            "UNKNOWN"
+        }
+        val deviceTypeLabel = try {
+            if (hasConnectPermission()) getDeviceTypeLabel(device.type) else "BLE"
+        } catch (_: SecurityException) {
+            "BLE"
+        }
+
         discoveredDevices[address] = BleDeviceItem(
             name = resolvedName,
             address = address,
             rssi = result.rssi,
-            bondState = getBondStateLabel(device.bondState),
-            type = getDeviceTypeLabel(device.type),
+            bondState = bondStateLabel,
+            type = deviceTypeLabel,
             timestampMs = nowMs,
             firstSeenMs = existing?.firstSeenMs ?: nowMs,
             isRandomizedAddress = isRandomized,
@@ -140,8 +152,8 @@ class BleCollector(private val context: Context) {
                             rssi = result.rssi,
                             timestampMs = nowMs,
                             capturedAt = capturedAtUtc,
-                            deviceType = getDeviceTypeLabel(device.type),
-                            bondState = getBondStateLabel(device.bondState),
+                            deviceType = deviceTypeLabel,
+                            bondState = bondStateLabel,
                             category = category,
                             isRandomized = isRandomized,
                             serviceUuids = if (serviceUuids.isNotEmpty()) serviceUuids.joinToString(",") else null
@@ -305,6 +317,7 @@ class BleCollector(private val context: Context) {
             if (hasScanPermission()) {
                 scanner.stopScan(scanCallback)
             }
+        } catch (_: SecurityException) {
         } catch (_: Exception) {
         }
         isCurrentlyScanning = false

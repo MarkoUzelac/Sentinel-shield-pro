@@ -106,8 +106,9 @@ class CellTowerResolver {
         val queryUrl =
             "https://opencellid.org/cell/get?key=$encodedKey&mcc=$mcc&mnc=$mnc&lac=$lac&cellid=$cellId$radioParam&format=json"
 
+        var conn: HttpURLConnection? = null
         try {
-            val conn = (URL(queryUrl).openConnection() as HttpURLConnection).apply {
+            conn = (URL(queryUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5000
                 readTimeout = 5000
                 requestMethod = "GET"
@@ -120,7 +121,6 @@ class CellTowerResolver {
             } else {
                 conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
             }
-            conn.disconnect()
 
             if (code != 200 || body.isBlank()) {
                 return@withContext TowerLookupOutcome(
@@ -174,6 +174,8 @@ class CellTowerResolver {
                 samplesCount = null,
                 statusDetail = "NETWORK_ERROR: ${e.javaClass.simpleName}"
             )
+        } finally {
+            conn?.disconnect()
         }
     }
 }

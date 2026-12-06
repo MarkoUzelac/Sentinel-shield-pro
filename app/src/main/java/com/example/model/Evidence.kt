@@ -65,6 +65,7 @@ data class CellEvidence(
     val rssi: Int? = null,
     val channelNumber: Int? = null, // EARFCN or NRARFCN
     val bandwidthKhz: Int? = null,
+    val hardwareBands: List<Int> = emptyList(),
     val timestampElapsedRealtimeMs: Long? = null,
     val coordinates: CellCoordinates? = null
 )
@@ -378,6 +379,54 @@ data class TelemetryServiceState(
 )
 
 /**
+ * Real-time multi-domain RF signal observation captured from native Android collectors.
+ * Null values indicate an unavailable or disconnected radio interface.
+ */
+data class SignalTelemetrySample(
+    val timestampMs: Long,
+    val capturedAt: String,
+    val cellularDbm: Int? = null,
+    val wifiRssi: Int? = null,
+    val blePeakRssi: Int? = null,
+    val technology: String = "UNAVAILABLE"
+)
+
+/**
+ * Observed RF frequency band summary aggregated from real Cellular, Wi-Fi, or BLE telemetry.
+ */
+data class RfFrequencyBandSummary(
+    val bandId: String,
+    val domain: String, // CELLULAR, WIFI, BLE
+    val bandName: String,
+    val frequencyLabel: String,
+    val technology: String,
+    val channelNumber: Int? = null,
+    val bandwidthKhz: Int? = null,
+    val detectedCount: Int = 0, // Distinct towers for cellular; APs/devices for Wi-Fi/BLE
+    val peakSignalDbm: Int? = null,
+    val hasServingCell: Boolean = false
+)
+
+/**
+ * Output of RfBandScannerService / RfBandSpectrumAnalyzer leveraging existing telemetry collectors.
+ */
+data class RfBandScanSummary(
+    val status: EvidenceStatus = EvidenceStatus.UNAVAILABLE,
+    val isScanning: Boolean = false,
+    val detectedTowerCount: Int = 0,
+    val totalObservedCells: Int = 0,
+    val cumulativeObservedTowers: Int = 0,
+    val servingBandLabel: String? = null,
+    val activeBandCount: Int = 0,
+    val bands: List<RfFrequencyBandSummary> = emptyList(),
+    val lastScanAt: String? = null,
+    val scanCount: Long = 0L,
+    val source: String = "RfBandScannerService",
+    val provenance: String = "not_scanned",
+    val diagnosticNote: String? = null
+)
+
+/**
  * Unified device state aggregating all evidence domains.
  */
 data class SentinelSystemState(
@@ -395,5 +444,7 @@ data class SentinelSystemState(
     val cellEntities: List<CellEntity> = emptyList(),
     val compass: CompassEvidence = CompassEvidence(),
     val battery: BatteryEvidence = BatteryEvidence(),
-    val serviceState: TelemetryServiceState = TelemetryServiceState()
+    val serviceState: TelemetryServiceState = TelemetryServiceState(),
+    val signalTimeline: List<SignalTelemetrySample> = emptyList(),
+    val rfBandScan: RfBandScanSummary = RfBandScanSummary()
 )

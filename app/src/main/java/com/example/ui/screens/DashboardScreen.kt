@@ -46,6 +46,8 @@ fun DashboardScreen(
     onNavigateToMap: () -> Unit,
     onNavigateToNetwork: () -> Unit,
     onNavigateToSecurity: () -> Unit,
+    onStartRfBandScan: () -> Unit = {},
+    onStopRfBandScan: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -393,6 +395,19 @@ fun DashboardScreen(
                     )
                 }
             }
+
+            // Real-Time Signal Strength Telemetry Chart
+            RealTimeSignalChartCard(
+                samples = state.signalTimeline,
+                isLiveActive = state.serviceState.isForegroundRunning || state.isRefreshing
+            )
+
+            // RF Frequency Band & Detected Tower Scanner Service Card
+            RfBandScannerCard(
+                summary = state.rfBandScan,
+                onStartScan = onStartRfBandScan,
+                onStopScan = onStopRfBandScan
+            )
 
             // Threat & Anomaly Summary Card
             val anomalyCount = state.threats.count { it.classification == ThreatClassification.POTENTIAL_ANOMALY }

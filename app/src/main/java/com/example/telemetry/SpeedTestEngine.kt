@@ -29,17 +29,19 @@ class SpeedTestEngine {
 
         // 1. Measure real latency
         val latencyStart = System.nanoTime()
+        var pingConn: HttpURLConnection? = null
         val latencyMs = try {
-            val pingConn = URL(pingUrl).openConnection() as HttpURLConnection
-            pingConn.connectTimeout = 4000
-            pingConn.readTimeout = 4000
-            pingConn.requestMethod = "GET"
+            pingConn = (URL(pingUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4000
+                readTimeout = 4000
+                requestMethod = "GET"
+            }
             pingConn.responseCode
-            val elapsed = (System.nanoTime() - latencyStart) / 1_000_000L
-            pingConn.disconnect()
-            elapsed
+            (System.nanoTime() - latencyStart) / 1_000_000L
         } catch (_: Exception) {
             null
+        } finally {
+            pingConn?.disconnect()
         }
 
         // 2. Measure actual download throughput
@@ -49,27 +51,30 @@ class SpeedTestEngine {
         var failureReason: String? = null
 
         val dlStart = System.nanoTime()
+        var dlConn: HttpURLConnection? = null
         try {
-            val dlConn = URL(downloadUrl).openConnection() as HttpURLConnection
-            dlConn.connectTimeout = 6000
-            dlConn.readTimeout = 10000
-            dlConn.useCaches = false
-            dlConn.requestMethod = "GET"
-
-            val stream: InputStream = dlConn.inputStream
-            val buffer = ByteArray(8192)
-            var bytesRead: Int
-            while (stream.read(buffer).also { bytesRead = it } != -1) {
-                totalBytesRead += bytesRead
-                // Cap maximum duration to 10 seconds
-                if ((System.nanoTime() - dlStart) > 10_000_000_000L) break
+            dlConn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 10000
+                useCaches = false
+                requestMethod = "GET"
             }
-            stream.close()
-            dlConn.disconnect()
+
+            dlConn.inputStream.use { stream: InputStream ->
+                val buffer = ByteArray(8192)
+                var bytesRead: Int
+                while (stream.read(buffer).also { bytesRead = it } != -1) {
+                    totalBytesRead += bytesRead
+                    // Cap maximum duration to 10 seconds
+                    if ((System.nanoTime() - dlStart) > 10_000_000_000L) break
+                }
+            }
             downloadDurationMs = (System.nanoTime() - dlStart) / 1_000_000L
         } catch (e: Exception) {
             downloadFailed = true
             failureReason = e.localizedMessage ?: "Download transfer failed"
+        } finally {
+            dlConn?.disconnect()
         }
 
         val downloadMbps = if (!downloadFailed && totalBytesRead > 0 && downloadDurationMs > 0) {
@@ -84,27 +89,30 @@ class SpeedTestEngine {
         var uploadFailed = false
 
         val ulStart = System.nanoTime()
+        var ulConn: HttpURLConnection? = null
         try {
             val payload = ByteArray(262144) { 0x5A } // 256 KB
-            val ulConn = URL(uploadUrl).openConnection() as HttpURLConnection
-            ulConn.doOutput = true
-            ulConn.connectTimeout = 6000
-            ulConn.readTimeout = 10000
-            ulConn.requestMethod = "POST"
-            ulConn.setRequestProperty("Content-Type", "application/octet-stream")
-            ulConn.setFixedLengthStreamingMode(payload.size)
+            ulConn = (URL(uploadUrl).openConnection() as HttpURLConnection).apply {
+                doOutput = true
+                connectTimeout = 6000
+                readTimeout = 10000
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/octet-stream")
+                setFixedLengthStreamingMode(payload.size)
+            }
 
-            val out: OutputStream = ulConn.outputStream
-            out.write(payload)
-            out.flush()
-            out.close()
+            ulConn.outputStream.use { out: OutputStream ->
+                out.write(payload)
+                out.flush()
+            }
 
             ulConn.responseCode
-            ulConn.disconnect()
             uploadDurationMs = (System.nanoTime() - ulStart) / 1_000_000L
             uploadBytes = payload.size.toLong()
         } catch (_: Exception) {
             uploadFailed = true
+        } finally {
+            ulConn?.disconnect()
         }
 
         val uploadMbps = if (!uploadFailed && uploadBytes > 0 && uploadDurationMs > 0) {

@@ -1,5 +1,6 @@
 package com.example.ai
 
+import android.annotation.SuppressLint
 import android.util.Log
 import com.example.model.DeviceSecuritySnapshot
 import com.example.model.SecurityEvent
@@ -25,6 +26,7 @@ sealed interface GeminiAnalysisState {
  * Operates exclusively on user-initiated analysis requests using observed security posture
  * and RF anomaly summaries without embedding client API keys or fabricating fallback outputs.
  */
+@SuppressLint("LogNotTimber")
 class GeminiApiService {
 
     private val model by lazy {

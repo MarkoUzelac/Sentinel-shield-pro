@@ -60,9 +60,7 @@ class WifiCollector(private val context: Context) {
         }
         val bssid = info?.bssid?.takeUnless { it == "02:00:00:00:00:00" || it.isEmpty() }
         val rssi = info?.rssi?.takeUnless { it == -127 || it == 0 }
-        val freq = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            info?.frequency?.takeIf { it > 0 }
-        } else null
+        val freq = info?.frequency?.takeIf { it > 0 }
         val linkSpeed = info?.linkSpeed?.takeIf { it > 0 }
         val ipStr = info?.ipAddress?.let { ipInt ->
             if (ipInt == 0) null

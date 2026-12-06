@@ -208,6 +208,47 @@ class NotificationRepository(
         }
     }
 
+    fun recordAnomalyNotification(
+        eventKey: String,
+        title: String,
+        message: String,
+        severity: SecuritySeverity,
+        category: NotificationCategory,
+        sourceModule: String,
+        targetScreen: String,
+        capturedAt: String,
+        verificationStatus: String,
+        disclaimer: String
+    ) {
+        val nowMs = System.currentTimeMillis()
+        val last = cooldownMap[eventKey] ?: 0L
+        if (nowMs - last < eventCooldownMs) return
+        cooldownMap[eventKey] = nowMs
+
+        scope.launch {
+            try {
+                notificationLogDao.insert(
+                    NotificationLogEntity(
+                        eventKey = eventKey,
+                        category = category.name,
+                        severity = severity.name,
+                        title = title,
+                        message = message,
+                        targetScreen = targetScreen,
+                        wasPostedToSystem = false,
+                        timestampMs = nowMs,
+                        capturedAt = capturedAt,
+                        isRead = false,
+                        sourceModule = sourceModule,
+                        verificationStatus = verificationStatus,
+                        disclaimer = disclaimer
+                    )
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     suspend fun markAsRead(id: Long) {
         notificationLogDao.markAsRead(id)
     }

@@ -174,10 +174,11 @@ fun RadarScreen(
         label = "SelectedPulse"
     )
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val radarScopeHeight = if (maxHeight < 620.dp) 120.dp else 270.dp
         Column(
             modifier = Modifier
                 .widthIn(max = 760.dp)
@@ -278,7 +279,7 @@ fun RadarScreen(
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .heightIn(min = 48.dp)
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("radar_filter_${filterKey.lowercase()}")
                     )
                 }
@@ -288,8 +289,7 @@ fun RadarScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 220.dp, max = 290.dp)
-                    .height(270.dp)
+                    .height(radarScopeHeight)
                     .clip(RoundedCornerShape(10.dp))
                     .background(PhosphorBgSecondary)
                     .border(1.dp, PhosphorBorder, RoundedCornerShape(10.dp))
@@ -580,14 +580,15 @@ fun RadarScreen(
                 message = "Scanning RF spectrum for cellular, Wi-Fi & BLE targets...",
                 modifier = Modifier.testTag("radar_loading_state")
             )
-        } else if (filteredObservations.isEmpty()) {
+        }
+        if (filteredObservations.isEmpty()) {
             Box(modifier = Modifier.weight(1f)) {
                 TacticalEmptyState(
                     title = if (activeFilter == "ALL") "No RF Targets Observed" else "No $activeFilter Targets Observed",
                     description = "Ensure Location and Nearby Device permissions are enabled, or trigger a live hardware scan to populate radar blips.",
                     icon = Icons.Default.Radar,
                     accentColor = PhosphorCyan,
-                    actionLabel = "SCAN RF",
+                    actionLabel = if (!state.isRefreshing) "SCAN RF" else null,
                     actionTestTag = "radar_empty_scan_button",
                     onAction = onRefresh,
                     modifier = Modifier.testTag("radar_empty_state")

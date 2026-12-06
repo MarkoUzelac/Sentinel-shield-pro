@@ -39,6 +39,8 @@ fun CellTowersScreen(
     selectedCell: CellEvidence?,
     onSelectCell: (CellEvidence?) -> Unit,
     onRefresh: () -> Unit,
+    onStartRfBandScan: () -> Unit = {},
+    onStopRfBandScan: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -77,7 +79,7 @@ fun CellTowersScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "TOTAL OBSERVED: ${state.cellular.cells.size} (${if (servingCell != null) 1 else 0} SERVING, ${neighborCells.size} NEIGHBORS)",
+                            text = "TOWERS: ${state.rfBandScan.detectedTowerCount} · CELLS: ${state.cellular.cells.size} (${if (servingCell != null) 1 else 0} SERVING, ${neighborCells.size} NEIGHBORS)",
                             style = MaterialTheme.typography.bodySmall,
                             color = NeonCyan,
                             maxLines = 1,
@@ -350,6 +352,15 @@ fun CellTowersScreen(
                         }
                     }
                 }
+            }
+
+            // Local RF Frequency Band & Detected Tower Scanner Card
+            item {
+                RfBandScannerCard(
+                    summary = state.rfBandScan,
+                    onStartScan = onStartRfBandScan,
+                    onStopScan = onStopRfBandScan
+                )
             }
         }
     }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -38,6 +39,7 @@ fun NotificationSettingsScreen(
     onUpdatePrefs: (NotificationPreferences) -> Unit,
     onSendTestAlert: () -> Unit,
     onClearHistory: () -> Unit,
+    onBackToAlerts: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -58,6 +60,21 @@ fun NotificationSettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (onBackToAlerts != null) {
+                        IconButton(
+                            onClick = onBackToAlerts,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("notif_back_to_alerts_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back to Notification Center",
+                                tint = PhosphorPrimary
+                            )
+                        }
+                    }
                     Column(
                         modifier = Modifier
                             .weight(1f)

@@ -46,6 +46,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -176,7 +177,7 @@ fun rememberPermissionManager(
 
     var requestedPermissions by remember { mutableStateOf(emptySet<String>()) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
-    var refreshTick by remember { mutableStateOf(0) }
+    var refreshTick by remember { mutableIntStateOf(0) }
 
     fun evaluate(): PermissionManagerUiState {
         val statuses = ManagedPermissionFeature.entries.map { feature ->

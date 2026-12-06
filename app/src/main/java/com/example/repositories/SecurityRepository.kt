@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.net.toUri
 import com.example.data.local.EvidenceLogDao
 import com.example.data.local.EvidenceLogEntity
 import com.example.model.*
@@ -17,7 +18,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.net.InetAddress
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -325,15 +325,18 @@ class SecurityRepository(
             }
         } else null
 
-        val hasHardwareKeystore = context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE) ||
-            context.packageManager.hasSystemFeature(PackageManager.FEATURE_HARDWARE_KEYSTORE)
+        val hasHardwareKeystore =
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)) ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                context.packageManager.hasSystemFeature(PackageManager.FEATURE_HARDWARE_KEYSTORE))
 
         val visibleSensitiveApps = auditVisibleLauncherApps()
 
         return DeviceSecuritySnapshot(
             androidVersion = Build.VERSION.RELEASE ?: "Unknown",
             apiLevel = Build.VERSION.SDK_INT,
-            securityPatchLevel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) Build.VERSION.SECURITY_PATCH else "Pre-M",
+            securityPatchLevel = Build.VERSION.SECURITY_PATCH,
             isDeveloperOptionsEnabled = devSettings,
             canInstallUnknownPackages = unknownInstalls,
             hardwareBackedKeystoreAvailable = hasHardwareKeystore,
@@ -360,15 +363,17 @@ class SecurityRepository(
             emptyList()
         }
 
-        val sensitiveWatchlist = setOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
-            Manifest.permission.READ_PHONE_STATE,
-            Manifest.permission.CAMERA,
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.READ_CONTACTS,
-            Manifest.permission.READ_SMS
-        )
+        val sensitiveWatchlist = buildSet {
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }
+            add(Manifest.permission.READ_PHONE_STATE)
+            add(Manifest.permission.CAMERA)
+            add(Manifest.permission.RECORD_AUDIO)
+            add(Manifest.permission.READ_CONTACTS)
+            add(Manifest.permission.READ_SMS)
+        }
 
         return resolved
             .mapNotNull { it.activityInfo?.packageName }
@@ -409,7 +414,7 @@ class SecurityRepository(
         val trimmed = rawInput.trim()
         val parsed = try {
             val withScheme = if (trimmed.contains("://")) trimmed else "https://$trimmed"
-            Uri.parse(withScheme)
+            withScheme.toUri()
         } catch (_: Exception) {
             null
         }
@@ -437,11 +442,7 @@ class SecurityRepository(
         if (host.startsWith("xn--") || host.contains(".xn--")) {
             warnings += "Punycode internationalized domain (xn--) detected — verify carefully for homoglyph lookalike spoofing."
         }
-        val isIpLiteral = try {
-            host.matches(Regex("^\\d+\\.\\d+\\.\\d+\\.\\d+$")) || (host.contains(":") && InetAddress.getByName(host) != null)
-        } catch (_: Exception) {
-            false
-        }
+        val isIpLiteral = isNumericIpLiteral(host)
         if (isIpLiteral) {
             warnings += "Raw IP address host ($host) instead of a verified domain name."
         }
@@ -473,6 +474,48 @@ class SecurityRepository(
         )
         _lastLinkInspection.value = result
         return result
+    }
+
+    private fun isNumericIpLiteral(rawHost: String): Boolean {
+        val host = rawHost.removePrefix("[").removeSuffix("]").substringBefore('%')
+        if (host.isBlank()) return false
+        if (isValidIpv4(host)) return true
+        return isValidIpv6(host)
+    }
+
+    private fun isValidIpv4(value: String): Boolean {
+        val parts = value.split('.')
+        if (parts.size != 4) return false
+        return parts.all { part ->
+            part.isNotEmpty() && part.length <= 3 && part.all { it.isDigit() } && (part.toIntOrNull() in 0..255)
+        }
+    }
+
+    private fun isValidIpv6(value: String): Boolean {
+        if (!value.contains(':')) return false
+        val doubleColonCount = value.split("::").size - 1
+        if (doubleColonCount > 1) return false
+
+        val halves = value.split("::", limit = 2)
+        val leftGroups = if (halves[0].isEmpty()) emptyList() else halves[0].split(':')
+        val rightGroupsRaw = if (halves.size == 2 && halves[1].isNotEmpty()) halves[1].split(':') else emptyList()
+
+        // Handle IPv4-mapped suffix such as ::ffff:192.0.2.1
+        var ipv4GroupsCount = 0
+        val rightGroups = if (rightGroupsRaw.lastOrNull()?.contains('.') == true) {
+            if (!isValidIpv4(rightGroupsRaw.last())) return false
+            ipv4GroupsCount = 2
+            rightGroupsRaw.dropLast(1)
+        } else {
+            rightGroupsRaw
+        }
+
+        val allHextets = leftGroups + rightGroups
+        if (allHextets.any { it.isEmpty() || it.length > 4 || !it.all { c -> c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F' } }) {
+            return false
+        }
+        val totalGroups = allHextets.size + ipv4GroupsCount
+        return if (doubleColonCount == 1) totalGroups < 8 else totalGroups == 8
     }
 
     private fun utcNow(ms: Long): String {

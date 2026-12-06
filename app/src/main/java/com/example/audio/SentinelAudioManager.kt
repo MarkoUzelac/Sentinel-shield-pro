@@ -23,9 +23,11 @@ import java.util.concurrent.ConcurrentHashMap
  * for mission-critical spoken alerts.
  */
 class SentinelAudioManager(
-    private val context: Context,
+    context: Context,
     private val preferencesRepository: AudioPreferencesRepository
 ) : SoundPool.OnLoadCompleteListener {
+
+    private val appContext: Context = context.applicationContext
 
     companion object {
         @Volatile
@@ -41,19 +43,23 @@ class SentinelAudioManager(
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val soundPool: SoundPool
+    private var soundPool: SoundPool? = null
     private val soundIdMap = ConcurrentHashMap<SentinelSoundEffect, Int>()
     private val loadedSounds = ConcurrentHashMap.newKeySet<Int>()
     private val cooldownMap = ConcurrentHashMap<SentinelSoundEffect, Long>()
     private val lastAnomalyPlayback = ConcurrentHashMap<String, Long>()
 
     private val vibrator: Vibrator? by lazy {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            vibratorManager?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vibratorManager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vibratorManager?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -61,35 +67,41 @@ class SentinelAudioManager(
     private var isTtsReady = false
 
     init {
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        try {
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
 
-        soundPool = SoundPool.Builder()
-            .setMaxStreams(8)
-            .setAudioAttributes(audioAttributes)
-            .build()
+            soundPool = SoundPool.Builder()
+                .setMaxStreams(8)
+                .setAudioAttributes(audioAttributes)
+                .build()
+                .also { pool ->
+                    pool.setOnLoadCompleteListener(this)
+                }
 
-        soundPool.setOnLoadCompleteListener(this)
-
-        preloadSoundLibrary()
+            preloadSoundLibrary()
+        } catch (_: Throwable) {
+            soundPool = null
+        }
         initializeTts()
     }
 
     private fun preloadSoundLibrary() {
+        val pool = soundPool ?: return
         for (effect in SentinelSoundEffect.entries) {
             try {
-                val soundId = soundPool.load(context, effect.rawResId, 1)
+                val soundId = pool.load(appContext, effect.rawResId, 1)
                 soundIdMap[effect] = soundId
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
         }
     }
 
     private fun initializeTts() {
         try {
-            tts = TextToSpeech(context) { status ->
+            tts = TextToSpeech(appContext) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     val result = tts?.setLanguage(Locale.US)
                     isTtsReady = result != TextToSpeech.LANG_MISSING_DATA &&
@@ -134,6 +146,11 @@ class SentinelAudioManager(
     private fun playInternal(effect: SentinelSoundEffect) {
         val prefs = preferencesRepository.preferences.value
 
+        // UI and scan lifecycle cues never fire unless user explicitly enabled both Master & UI sounds
+        if (effect.category == AudioCategory.UI && (!prefs.masterAudioEnabled || !prefs.uiSoundsEnabled)) {
+            return
+        }
+
         // Check master audio or critical alarm override
         if (!prefs.masterAudioEnabled && (!effect.isCritical || !prefs.criticalAlarmOverride)) {
             return
@@ -168,10 +185,14 @@ class SentinelAudioManager(
 
         // Play audio from SoundPool
         val soundId = soundIdMap[effect]
-        if (soundId != null && loadedSounds.contains(soundId)) {
-            val vol = (prefs.volumeLevel * (if (effect.isCritical) 1.0f else 0.85f)).coerceIn(0.0f, 1.0f)
-            val priority = if (effect.isCritical) 2 else 1
-            soundPool.play(soundId, vol, vol, priority, 0, 1.0f)
+        val pool = soundPool
+        if (pool != null && soundId != null && loadedSounds.contains(soundId)) {
+            try {
+                val vol = (prefs.volumeLevel * (if (effect.isCritical) 1.0f else 0.85f)).coerceIn(0.0f, 1.0f)
+                val priority = if (effect.isCritical) 2 else 1
+                pool.play(soundId, vol, vol, priority, 0, 1.0f)
+            } catch (_: Throwable) {
+            }
         }
 
         // Trigger contextual haptic vibration
@@ -238,10 +259,11 @@ class SentinelAudioManager(
      */
     fun release() {
         try {
-            soundPool.release()
+            soundPool?.release()
+            soundPool = null
             tts?.stop()
             tts?.shutdown()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
     }
 }

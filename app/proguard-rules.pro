@@ -29,6 +29,7 @@
 
 # Preserve Foreground Service & WorkManager Workers instantiated by system reflection
 -keep class com.example.telemetry.CellTelemetryService { *; }
+-keep class com.example.telemetry.RfBandScannerService { *; }
 -keep class * extends androidx.work.CoroutineWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
@@ -52,6 +53,7 @@
 
 # Room Database
 -keep class * extends androidx.room.RoomDatabase
+-keep class com.example.persistence.** { *; }
 -keep class com.example.data.local.** { *; }
 -dontwarn androidx.room.paging.**
 

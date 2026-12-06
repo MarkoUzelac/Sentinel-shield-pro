@@ -10,6 +10,7 @@ import android.net.VpnService
 import android.os.Build
 import android.util.Base64
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.example.data.local.EvidenceLogDao
@@ -237,10 +238,10 @@ class VpnRepository(
         val prefs = obtainEncryptedPrefs()
         val warning: String? = if (prefs != null) {
             try {
-                prefs.edit()
-                    .putString(prefKeyConfig, rawConfig)
-                    .putString(prefKeyOrigin, origin)
-                    .apply()
+                prefs.edit {
+                    putString(prefKeyConfig, rawConfig)
+                    putString(prefKeyOrigin, origin)
+                }
                 ephemeralConfigInMemory = null
                 ephemeralOriginInMemory = origin
                 null
@@ -273,7 +274,10 @@ class VpnRepository(
         ephemeralConfigInMemory = null
         ephemeralOriginInMemory = null
         try {
-            obtainEncryptedPrefs()?.edit()?.remove(prefKeyConfig)?.remove(prefKeyOrigin)?.commit()
+            obtainEncryptedPrefs()?.edit {
+                remove(prefKeyConfig)
+                remove(prefKeyOrigin)
+            }
         } catch (e: Exception) {
             handleVaultKeyInvalidation(e)
         }
@@ -406,19 +410,21 @@ class VpnRepository(
         scope.launch {
             _vpnState.update { it.copy(ipLeakCheckResult = "CHECKING...") }
             val result = withContext(Dispatchers.IO) {
+                var conn: HttpURLConnection? = null
                 try {
-                    val conn = (URL("https://api.ipify.org?format=json").openConnection() as HttpURLConnection).apply {
+                    conn = (URL("https://api.ipify.org?format=json").openConnection() as HttpURLConnection).apply {
                         connectTimeout = 4000
                         readTimeout = 4000
                         requestMethod = "GET"
                     }
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    conn.disconnect()
                     val ip = JSONObject(body).optString("ip", "UNKNOWN")
                     val dns = readActiveDnsServers().ifEmpty { listOf("System Default") }.joinToString(", ")
                     "Public IP: $ip · Active DNS: $dns"
                 } catch (e: Exception) {
                     "IP check failed (${e.javaClass.simpleName})"
+                } finally {
+                    conn?.disconnect()
                 }
             }
             _vpnState.update { it.copy(ipLeakCheckResult = result, activeDnsServers = readActiveDnsServers()) }
@@ -538,8 +544,9 @@ class VpnRepository(
 
         scope.launch {
             val result = withContext(Dispatchers.IO) {
+                var conn: HttpURLConnection? = null
                 try {
-                    val conn = (URL(VPNGATE_DIRECTORY_URL).openConnection() as HttpURLConnection).apply {
+                    conn = (URL(VPNGATE_DIRECTORY_URL).openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"
                         connectTimeout = 12_000
                         readTimeout = 15_000
@@ -550,7 +557,6 @@ class VpnRepository(
                         ?.bufferedReader()
                         ?.use { it.readText() }
                         .orEmpty()
-                    conn.disconnect()
 
                     if (code !in 200..299) {
                         Result.failure(IllegalStateException("VPN Gate directory HTTP $code"))
@@ -564,6 +570,8 @@ class VpnRepository(
                     }
                 } catch (e: Exception) {
                     Result.failure(e)
+                } finally {
+                    conn?.disconnect()
                 }
             }
 
@@ -597,6 +605,16 @@ class VpnRepository(
         _vpnState.update { it.copy(selectedOpenVpnServerIp = ip) }
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal fun setOpenVpnServersForTesting(servers: List<FreeOpenVpnServer>, selectedIp: String? = servers.firstOrNull()?.ip) {
+        _vpnState.update {
+            it.copy(
+                freeOpenVpnServers = servers,
+                selectedOpenVpnServerIp = selectedIp
+            )
+        }
+    }
+
     suspend fun exportSelectedOpenVpnProfile(): Result<Uri> = withContext(Dispatchers.IO) {
         try {
             val state = _vpnState.value
@@ -605,8 +623,19 @@ class VpnRepository(
                 ?: return@withContext Result.failure(IllegalStateException("Fetch and select a VPN Gate OpenVPN server first."))
 
             val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
-            val safeName = "vpngate_${selected.countryShort.lowercase(Locale.US)}_${selected.ip.replace('.', '_')}.ovpn"
+            val safeCountry = selected.countryShort
+                .lowercase(Locale.US)
+                .replace(Regex("[^a-z0-9_-]"), "_")
+                .ifBlank { "relay" }
+            val safeIp = selected.ip
+                .replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                .ifBlank { "host" }
+            val safeName = "vpngate_${safeCountry}_${safeIp}.ovpn"
             val outFile = File(exportDir, safeName)
+            val canonicalBase = exportDir.canonicalPath + File.separator
+            if (!outFile.canonicalPath.startsWith(canonicalBase)) {
+                return@withContext Result.failure(SecurityException("Invalid OpenVPN export destination path."))
+            }
             outFile.writeText(selected.ovpnConfig, StandardCharsets.UTF_8)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
             Result.success(uri)
@@ -616,6 +645,7 @@ class VpnRepository(
     }
 
     private fun registerWarpProfileBlocking(timeoutMs: Int): Result<String> {
+        var conn: HttpURLConnection? = null
         return try {
             val keyPair = KeyPair()
             val installId = UUID.randomUUID().toString().replace("-", "").take(22)
@@ -630,7 +660,7 @@ class VpnRepository(
                 put("locale", "en_US")
             }.toString()
 
-            val conn = (URL(WARP_REGISTRATION_URL).openConnection() as HttpURLConnection).apply {
+            conn = (URL(WARP_REGISTRATION_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
@@ -647,7 +677,6 @@ class VpnRepository(
                 ?.bufferedReader()
                 ?.use { it.readText() }
                 .orEmpty()
-            conn.disconnect()
 
             if (code !in 200..299) {
                 Result.failure(IllegalStateException("Cloudflare WARP registration HTTP $code"))
@@ -657,6 +686,8 @@ class VpnRepository(
             }
         } catch (e: Exception) {
             Result.failure(e)
+        } finally {
+            conn?.disconnect()
         }
     }
 

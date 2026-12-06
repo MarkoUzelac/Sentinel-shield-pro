@@ -1,6 +1,7 @@
 package com.example.telemetry
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -96,11 +97,6 @@ class CellTelemetryWorker(
                 TimeUnit.MINUTES
             )
                 .setConstraints(buildIdleSyncConstraints())
-                .setBackoffCriteria(
-                    BackoffPolicy.EXPONENTIAL,
-                    BACKOFF_DELAY_SECONDS,
-                    TimeUnit.SECONDS
-                )
                 .addTag(WORK_TAG)
                 .build()
 
@@ -112,9 +108,9 @@ class CellTelemetryWorker(
         fun setIdleSyncEnabled(context: Context, enabled: Boolean) {
             context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_IDLE_SYNC_ENABLED, enabled)
-                .apply()
+                .edit {
+                    putBoolean(KEY_IDLE_SYNC_ENABLED, enabled)
+                }
         }
 
         fun schedulePeriodicSync(context: Context) {
