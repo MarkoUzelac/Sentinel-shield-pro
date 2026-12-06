@@ -47,10 +47,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --licenses </dev/null
+          yes | sdkmanager --licenses >/dev/null
           sdkmanager --install "platform-tools"
           sdkmanager --install "platforms;android-36"
           sdkmanager --install "build-tools;36.0.0"
+
+      - name: Firebase google-services.json notice
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f app/google-services.json ]]; then
+            echo "app/google-services.json is present. Firebase AI Logic can initialize."
+          else
+            echo "::notice title=Firebase is optional::app/google-services.json is absent. MissingGoogleServicesStrategy is WARN, so this CI build continues. Copy app/google-services.json.example to app/google-services.json to enable Firebase AI Logic. Do not commit the real file."
+          fi
 
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace

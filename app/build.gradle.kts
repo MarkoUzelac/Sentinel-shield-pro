@@ -1,4 +1,6 @@
+import com.android.build.api.variant.BuildConfigField
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
 
 plugins {
   alias(libs.plugins.android.application)
@@ -8,35 +10,114 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+fun semverCode(versionName: String): Int {
+  val core = versionName.substringBefore("-").substringBefore("+")
+  val parts = core.split(".")
+  val major = parts.getOrNull(0)?.toIntOrNull() ?: return 1
+  val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
+  val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
+  return (major * 10_000 + minor * 100 + patch).coerceAtLeast(1)
+}
+
+val gitVersionName = providers.exec {
+  commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*")
+  workingDir(rootDir)
+  isIgnoreExitValue = true
+}.standardOutput.asText.map { raw ->
+  val tag = raw.trim().lineSequence().map { it.trim() }.lastOrNull { it.startsWith("v") } ?: ""
+  val name = tag.removePrefix("v")
+  if (name.matches(Regex("""\d+\.\d+\.\d+([.-].+)?"""))) name else ""
+}
+
+val versionNameOverride = providers.gradleProperty("VERSION_NAME")
+  .orElse(providers.environmentVariable("VERSION_NAME"))
+  .map { it.trim() }
+  .filter { it.isNotEmpty() }
+
+val versionCodeOverride = providers.gradleProperty("VERSION_CODE")
+  .orElse(providers.environmentVariable("VERSION_CODE"))
+  .map { it.trim() }
+  .filter { it.isNotEmpty() }
+
+val resolvedVersionName = versionNameOverride
+  .orElse(gitVersionName.filter { it.isNotEmpty() })
+  .orElse("1.0.0")
+
+val resolvedVersionCode = providers.provider {
+  val codeRaw = versionCodeOverride.orNull
+  if (!codeRaw.isNullOrBlank()) {
+    return@provider codeRaw.toIntOrNull()?.coerceAtLeast(1) ?: 1
+  }
+  val override = versionNameOverride.orNull
+  val git = gitVersionName.orNull.orEmpty()
+  if (!override.isNullOrBlank() || git.isNotEmpty()) {
+    semverCode(resolvedVersionName.get())
+  } else {
+    1
+  }
+}
+
+val releaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH")
+  .orElse(providers.gradleProperty("KEYSTORE_PATH"))
+  .orElse(providers.provider {
+    val bundled = rootProject.file("my-upload-key.jks")
+    if (bundled.exists()) bundled.absolutePath else ""
+  })
+  .map { it.trim() }
+  .filter { it.isNotEmpty() && File(it).exists() }
+
+val releaseStorePassword = providers.environmentVariable("STORE_PASSWORD")
+  .orElse(providers.gradleProperty("STORE_PASSWORD"))
+  .map { it.trim() }
+  .filter { it.isNotEmpty() }
+
+val releaseKeyAlias = providers.environmentVariable("KEY_ALIAS")
+  .orElse(providers.gradleProperty("KEY_ALIAS"))
+  .map { it.trim() }
+  .filter { it.isNotEmpty() }
+  .orElse("upload")
+
+val releaseKeyPassword = providers.environmentVariable("KEY_PASSWORD")
+  .orElse(providers.gradleProperty("KEY_PASSWORD"))
+  .map { it.trim() }
+  .filter { it.isNotEmpty() }
+
+val aiStudioDebugKeystore = rootProject.file("debug.keystore")
+
 android {
-  namespace = "com.example"
+  namespace = "com.aistudio.sentinelshield.prosec"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
     applicationId = "com.aistudio.sentinelshield.prosec"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = resolvedVersionCode.get()
+    versionName = resolvedVersionName.get()
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
+  // debugConfig keeps the AI Studio debug keystore when that file is present.
+  // Release signing is taken from KEYSTORE_PATH / STORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
+  // (environment or Gradle properties). The keystore is never committed.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      val keystore = releaseKeystorePath.orNull
+      if (keystore != null) {
+        storeFile = file(keystore)
+        storePassword = releaseStorePassword.orNull
+        keyAlias = releaseKeyAlias.get()
+        keyPassword = releaseKeyPassword.orNull
+      }
     }
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      if (aiStudioDebugKeystore.exists()) {
+        storeFile = aiStudioDebugKeystore
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+      }
     }
   }
 
@@ -46,14 +127,14 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      signingConfig = if (aiStudioDebugKeystore.exists()) {
+        signingConfigs.getByName("debugConfig")
+      } else {
+        signingConfigs.getByName("debug")
+      }
     }
   }
   compileOptions {
@@ -64,6 +145,12 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+  }
+  lint {
+    abortOnError = true
+    checkReleaseBuilds = true
+    xmlReport = true
+    htmlReport = true
   }
   testOptions {
     unitTests {
@@ -83,6 +170,47 @@ android {
   }
 }
 
+tasks.register("validateReleaseSigning") {
+  val keystorePath = releaseKeystorePath.orNull
+  val storePassword = releaseStorePassword.orNull
+  val alias = releaseKeyAlias.orNull
+  val keyPassword = releaseKeyPassword.orNull
+  doLast {
+    val missing = buildList {
+      if (keystorePath.isNullOrBlank() || !File(keystorePath).exists()) add("KEYSTORE_PATH (existing keystore file)")
+      if (storePassword.isNullOrBlank()) add("STORE_PASSWORD")
+      if (alias.isNullOrBlank()) add("KEY_ALIAS")
+      if (keyPassword.isNullOrBlank()) add("KEY_PASSWORD")
+    }
+    if (missing.isNotEmpty()) {
+      throw GradleException(
+        """
+        Signed release is not configured. Missing: ${missing.joinToString(", ")}.
+
+        Local build:
+          export KEYSTORE_PATH=/absolute/path/upload.jks
+          export STORE_PASSWORD=...
+          export KEY_ALIAS=upload
+          export KEY_PASSWORD=...
+          ./gradlew :app:assembleRelease :app:bundleRelease
+
+        GitHub Actions: add repository secrets KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD, and KEY_ALIAS.
+        The release workflow decodes KEYSTORE_BASE64 and exports KEYSTORE_PATH. Do not commit the keystore.
+        See VERIFICATION.md and RELEASE_NOTES.md.
+
+        A debug APK is not a publicly signed release.
+        """.trimIndent()
+      )
+    }
+  }
+}
+
+tasks.matching {
+  it.name == "assembleRelease" || it.name == "bundleRelease"
+}.configureEach {
+  dependsOn("validateReleaseSigning")
+}
+
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
 secrets {
@@ -91,7 +219,38 @@ secrets {
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
+// Firebase is optional. Without app/google-services.json the plugin warns and the
+// Android build continues. Copy app/google-services.json.example to enable AI Logic.
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
+// secrets-gradle-plugin 2.0.1 copies a blank property straight into BuildConfig.
+// OPENCELLID_API_KEY is empty in .env.example, which otherwise generates
+// `public static final String OPENCELLID_API_KEY = ;`. Quote it as an empty string
+// without editing .env.example. A non-empty .env value is left for the plugin.
+androidComponents {
+  onVariants { variant ->
+    val key = readOptionalSecret("OPENCELLID_API_KEY")
+    if (key.isEmpty()) {
+      variant.buildConfigFields!!.put(
+        "OPENCELLID_API_KEY",
+        BuildConfigField("String", "\"\"", "Optional OpenCellID API key")
+      )
+    }
+  }
+}
+
+fun readOptionalSecret(name: String): String {
+  val files = listOf(rootProject.file(".env"), rootProject.file(".env.example"))
+  for (file in files) {
+    if (!file.exists()) continue
+    val line = file.readLines().firstOrNull { raw ->
+      val trimmed = raw.trim()
+      trimmed.startsWith("$name=") && !trimmed.startsWith("#")
+    } ?: continue
+    return line.substringAfter("=").trim().removeSurrounding("\"")
+  }
+  return ""
+}
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

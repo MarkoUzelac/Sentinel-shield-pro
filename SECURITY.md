@@ -2,20 +2,40 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Security fixes are applied to the current public release line of Sentinel Shield PRO.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| 1.x     | :white_check_mark: |
+| < 1.0   | :x:                |
+
+`versionName` and `versionCode` are derived from the git tag `vX.Y.Z` (or from `VERSION_NAME` / `VERSION_CODE` supplied by CI). A local build with no tag falls back to `1.0.0` / `1`.
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
+Please report suspected vulnerabilities privately. Do not open a public issue for an unfixed security bug, and do not include keystores, `.env` values, Firebase configs, or captured telemetry.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+1. Use GitHub private vulnerability reporting on this repository if it is enabled (Security → Advisories → Report a vulnerability).
+2. If private reporting is unavailable, contact the repository owner through the address published on their GitHub profile and wait for acknowledgement.
+3. Expect an acknowledgement within 7 days and a status update at least every 14 days while the report is being reproduced.
+4. If the report is accepted, a fix is prepared on a branch and released with a new `vX.Y.Z` tag. If it is declined, the response explains why (not a vulnerability, out of scope, or already fixed).
+
+In scope: the Android application, its release signing path, backup and data-extraction rules, and the GitHub workflows that build artifacts. Out of scope: third-party network behavior of cell operators, map tile hosts, VPN Gate, or Cloudflare WARP, and claims that the app detects every class of spyware.
+
+## Data that must not leave the device
+
+`android:allowBackup` is `false`. `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml` still exclude Room databases (`sentinel_telemetry.db` and the legacy `sentinel_persistence.db`, including `-shm` and `-wal`), the WireGuard vault (`sentinel_wg_vault` / `sentinel_wg_fallback`), Firebase App Check debug preferences, DataStore files, evidence exports, VPN config directories, and `.env` files. Those rules are referenced from `AndroidManifest.xml` as `android:dataExtractionRules` and `android:fullBackupContent`.
+
+Do not commit `.env`, `google-services.json`, `*.jks`, or `*.keystore`. `.gitignore` already excludes them.
+
+## Release signing
+
+Public releases are signed only when GitHub Actions secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS` are configured. The workflow decodes the keystore into the runner temp directory and does not upload the keystore. If any secret is missing, the signed job fails and the debug APK remains a labeled fallback artifact, not a production signature. Verify downloads with [VERIFICATION.md](VERIFICATION.md).
+
+## Code scanning
+
+`.github/workflows/codeql.yml` analyzes Java/Kotlin with `build-mode: none`. On a private repository, GitHub Advanced Security (code scanning) must be enabled or the workflow is rejected. Once the repository is public, the default CodeQL workflow can run without that paid add-on.
+
+## Permissions
+
+Foreground cellular and RF scanning uses the location foreground-service type because Android treats cell-info and Wi-Fi scans as location. `RfBandScannerService` is not exported and does not use `dataSync`. `CellTelemetryService` remains a non-exported foreground service with `location|dataSync` because its implementation falls back to data sync when the location runtime permission is missing, and `FOREGROUND_SERVICE_LOCATION` plus `FOREGROUND_SERVICE_DATA_SYNC` are declared. The FileProvider authority is `${applicationId}.fileprovider` and the provider is not exported.
