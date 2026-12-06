@@ -22,7 +22,7 @@ After: the three source trees are under `com/aistudio/sentinelshield/prosec`. `n
 
 Before: `.github/workflows/release.yml` ran `assembleDebug`, hashed that APK, and published it as a prerelease titled "CI Debug Build".
 
-After: the verify job still builds, tests, lints, and uploads the debug APK plus `SHA256SUMS.txt`. A separate signed job runs `assembleRelease` and `bundleRelease` only when `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS` are all set. It decodes the keystore into the runner temp directory (not the repo), writes `SHA256SUMS.txt` and `SIGNING-CERTS.txt` (`apksigner verify --print-certs` for the APK, `jarsigner -verify` for the AAB), and uploads those artifacts. If any secret is missing, that job fails with keytool and GitHub secret instructions. The debug APK remains the fallback artifact and is not published as the production release.
+After: one verify job builds, tests, lints, and uploads the debug APK plus `SHA256SUMS.txt`. `assembleRelease` and `bundleRelease` run in that same job only when `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS` are all set. The keystore is decoded into the runner temp directory (not the repo). Signed artifacts get `SHA256SUMS.txt` and `SIGNING-CERTS.txt` (`apksigner verify --print-certs` for the APK, `jarsigner -verify` for the AAB). If any secret is missing, signing is skipped with a notice and the workflow stays green. The debug APK remains the fallback artifact and is not published as the production release.
 
 This is stricter than the reference workflow, which signs with the runner debug key when `RELEASE_KEYSTORE_B64` is absent. A debug signature must not be published as this app's public release.
 
@@ -44,7 +44,7 @@ Extra build blocker found while compiling, not in the original list: `.env.examp
 
 There was no CodeQL workflow. `.github/workflows/codeql.yml` analyzes `java-kotlin` with `build-mode: none` on push and pull request to `main`, on a weekly schedule, and via `workflow_dispatch`.
 
-GitHub rejects `github/codeql-action` on a private repository unless GitHub Advanced Security (code scanning) is enabled. The API error is typically HTTP 403. This run did not call that API, so the 403 itself was not re-observed. After the repository is public, the same workflow runs with the free code scanning for public repositories. Until then, enable Code scanning in repository Settings → Code security, or accept that the workflow fails while the repo stays private.
+GitHub rejects `github/codeql-action` on a private repository unless GitHub Advanced Security (code scanning) is enabled. The API error is typically HTTP 403. `.github/workflows/codeql.yml` calls the code-scanning alerts API first. HTTP 200 runs the analysis. Any other status, including 403, skips CodeQL and leaves the job green. After code scanning is enabled, or the repository is public, the same workflow runs the analysis.
 
 ### 7. ProGuard — partially already present; reference rules are not enough on their own
 
@@ -74,9 +74,9 @@ Added release signing inputs, a lint gate (`abortOnError = true`, `checkReleaseB
 
 ## (b) What still blocks a fully successful signed public release
 
-- The four GitHub Actions secrets are not in this environment. The signed job is written to fail until `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS` exist. A local throwaway PKCS12 keystore under `/tmp` proved the Gradle signing path. It was not committed. Modern `keytool` ignores a distinct `-keypass` for PKCS12, so `KEY_PASSWORD` should equal `STORE_PASSWORD` unless the keystore is a JKS with a separate key password.
+- The four GitHub Actions secrets are not configured. CI no longer fails without them: signing is skipped and the debug APK is the artifact. A signed public release still needs `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS`. A local throwaway PKCS12 keystore under `/tmp` proved the Gradle signing path. It was not committed. Modern `keytool` ignores a distinct `-keypass` for PKCS12, so `KEY_PASSWORD` should equal `STORE_PASSWORD` unless the keystore is a JKS with a separate key password.
 - `app/google-services.json` is absent. Debug and release builds succeed without it. Firebase AI Logic will not initialize until a real file is supplied locally or in CI and not committed.
-- Code scanning is not enabled for this private repository. `.github/workflows/codeql.yml` will be rejected until Advanced Security is turned on, or until the repository is public.
+- Code scanning is not enabled for this private repository. The CodeQL workflow skips analysis on the resulting HTTP 403 instead of failing. Analysis starts only after Advanced Security is turned on, or the repository is made public.
 - No `vX.Y.Z` tag exists yet, so published version numbers stay at the local fallback until the first tag.
 - `OPENCELLID_API_KEY` is empty, so OpenCellID coordinate lookups stay unavailable. That does not block the APK build.
 - Play Console upload, a physical-device pass, and a public VirusTotal link are still owner steps. They are not things this change can finish.
@@ -125,3 +125,18 @@ Commands were run with Android SDK platform 36.1 and build-tools 36.0.0 under `$
 | `./gradlew :app:assembleRelease :app:bundleRelease` | Success with `KEYSTORE_PATH=/tmp/sentinel-test-upload.jks` (not in git). Release APK 59 MB and AAB 31 MB. Signer `CN=Sentinel Test, OU=Release, O=Sentinel`. Certificate SHA-256 `0db9533b9ce836ca850baf7e913d70751cf5aae15e497afdad262a9263382e2a`. `versionCode` 1, `versionName` 1.0.0. |
 
 The first `assembleDebug` failed in 2m 45s on the invalid BuildConfig line, then succeeded in 35s. Lint, unit tests, `assembleRelease`, and `bundleRelease` then succeeded together in 2m 29s.
+
+## GitHub Actions failures
+
+`gh run list --status failure` on 2026-12-06 returned 59 failed runs and **3 distinct workflows**. `fix/release-hardening` had no failed runs before this follow-up (only a successful Automatic Dependency Submission). Every failed run below is on `main` or an older `work/**` branch. Dev Environment Prebuilds and Automatic Dependency Submission have no failed runs.
+
+| Workflow | Failed runs | Latest run | One-line cause | Fix on this branch |
+| --- | --- | --- | --- | --- |
+| Android CI | 52 | [47711983897](https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/runs/47711983897) on `main` @ `629691f` | `validateSigningDebug` failed: `debug.keystore` was not found for signing config `debugConfig`. Older SHAs (`80ce18c`, `b983685`) also failed Kotlin compile (`Color` import clash, `CellAnomalyFinding.details`, `EvidenceLogDao.insert`). Three Nov 26 runs have no jobs and no retained logs. | Debug builds use the default Android debug keystore when `debug.keystore` is absent. The compile errors are already gone on this branch (local `assembleDebug` and unit tests passed). CI now caches Gradle (setup-gradle) and the Android SDK, pins `checkout@v4`, `setup-java@v4` Temurin 17, and `gradle/actions/setup-gradle@v4`, and installs platform 36.1. |
+| Sentinel Shield PRO - Build and Release | 2 | [45992595344](https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/runs/45992595344) | Same missing `debug.keystore`, plus the same Kotlin compile errors on that older commit. Publish was skipped. | Debug signing fallback, and release signing is a step inside the verify job. If `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, or `KEY_ALIAS` is missing, the step logs a notice and exits 0. The duplicate sign job that failed closed is gone. |
+| Dependabot Updates | 5 | [47712225990](https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/runs/47712225990) and [47712225975](https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/runs/47712225975) | GitHub's security updater exited with `dependency_not_found`: the advisory coordinates (`io.netty:netty-codec`, `netty-codec-http`, `netty-handler`, `org.bouncycastle:bcprov-jdk18on`, and others) are not in the Gradle dependency snapshot Dependabot built. This workflow is not a file in the repository. | No repository change can make those historical runs pass. A new Dependabot security job stays red until the owner pauses Dependabot security updates for Gradle, or Dependabot's snapshot actually contains those coordinates. |
+
+CodeQL had not run yet. It is gated on the code-scanning API so a private repo without GHAS does not fail the workflow.
+
+Confirmation runs are recorded after the follow-up push.
+

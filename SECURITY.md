@@ -30,11 +30,11 @@ Do not commit `.env`, `google-services.json`, `*.jks`, or `*.keystore`. `.gitign
 
 ## Release signing
 
-Public releases are signed only when GitHub Actions secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS` are configured. The workflow decodes the keystore into the runner temp directory and does not upload the keystore. If any secret is missing, the signed job fails and the debug APK remains a labeled fallback artifact, not a production signature. Verify downloads with [VERIFICATION.md](VERIFICATION.md).
+Public releases are signed only when GitHub Actions secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS` are configured. The workflow decodes the keystore into the runner temp directory and does not upload the keystore. If any secret is missing, signing is skipped, the workflow stays green, and the debug APK remains a labeled fallback artifact, not a production signature. Verify downloads with [VERIFICATION.md](VERIFICATION.md).
 
 ## Code scanning
 
-`.github/workflows/codeql.yml` analyzes Java/Kotlin with `build-mode: none`. On a private repository, GitHub Advanced Security (code scanning) must be enabled or the workflow is rejected. Once the repository is public, the default CodeQL workflow can run without that paid add-on.
+`.github/workflows/codeql.yml` analyzes Java/Kotlin with `build-mode: none` when the code-scanning API is available. On a private repository without GitHub Advanced Security the API returns 403 and the workflow skips analysis instead of failing. Once code scanning is enabled, or the repository is public, the same workflow runs the analysis.
 
 ## Permissions
 

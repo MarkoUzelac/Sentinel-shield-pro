@@ -11,7 +11,7 @@ Defensive Android telemetry for cellular, Wi-Fi, BLE, GNSS, and an on-device Wir
 | `SHA256SUMS.txt` | SHA-256 checksums; verify with `sha256sum -c SHA256SUMS.txt` |
 | `SIGNING-CERTS.txt` | `apksigner` / `jarsigner` certificate output for the artifacts above |
 
-The debug APK (`SentinelShieldPRO-<version>-debug.apk`) is uploaded as a CI fallback artifact only. It is not attached as the production release. If the signed job fails, the debug file remains on the workflow run and must not be described as a Play-signed build.
+The debug APK (`SentinelShieldPRO-<version>-debug.apk`) is uploaded as a CI fallback artifact only. It is not attached as the production release. If the signing secrets are missing, CI skips the signed APK and AAB and still succeeds. Do not describe the debug file as a Play-signed build.
 
 ### Signing
 
@@ -22,7 +22,7 @@ Signed release builds run only when these GitHub Actions secrets exist:
 - `KEY_PASSWORD` (for a PKCS12 keystore created by current `keytool`, this is the same value as `STORE_PASSWORD`)
 - `KEY_ALIAS`
 
-If any secret is missing, the signed job fails with setup instructions. See [VERIFICATION.md](VERIFICATION.md).
+If any secret is missing, CI skips signing and does not fail the workflow. The signed files are produced only after the four secrets exist. See [VERIFICATION.md](VERIFICATION.md).
 
 ### Version
 

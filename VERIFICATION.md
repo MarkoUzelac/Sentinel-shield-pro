@@ -34,7 +34,7 @@ jarsigner -verify -certs SentinelShieldPRO-1.0.0-release.aab
 
 The certificate fingerprint must match `SIGNING-CERTS.txt`. A different fingerprint means the file was not produced by this repository's release key.
 
-The release workflow refuses to sign when `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, or `KEY_ALIAS` is missing. It does not fall back to the debug key for the release APK. That differs from the reference privacy-hardening workflow, which signs with the runner debug key when its secret is absent. Here a missing secret fails the signed job so a debug-signed file cannot be published as the release.
+The release workflow skips signing when `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, or `KEY_ALIAS` is missing. It does not fall back to the debug key for the release APK, and a missing secret does not fail CI. That differs from the reference privacy-hardening workflow, which signs with the runner debug key when its secret is absent. The debug APK stays a separate fallback artifact and is not published as the signed release.
 
 ## 3. VirusTotal
 
