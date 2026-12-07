@@ -1,13 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <exclude domain="sharedpref" path="sentinel_wg_vault.xml" />
-    <exclude domain="sharedpref" path="sentinel_wg_fallback.xml" />
-    <exclude domain="sharedpref" path="com.google.firebase.appcheck.debug.store" />
+    <!-- Room databases and WAL sidecars -->
     <exclude domain="database" path="sentinel_telemetry.db" />
     <exclude domain="database" path="sentinel_telemetry.db-shm" />
     <exclude domain="database" path="sentinel_telemetry.db-wal" />
     <exclude domain="database" path="sentinel_persistence.db" />
     <exclude domain="database" path="sentinel_persistence.db-shm" />
     <exclude domain="database" path="sentinel_persistence.db-wal" />
+
+    <!-- Encrypted WireGuard vault, legacy fallback, and App Check debug secrets -->
+    <exclude domain="sharedpref" path="sentinel_wg_vault.xml" />
+    <exclude domain="sharedpref" path="sentinel_wg_fallback.xml" />
+    <exclude domain="sharedpref" path="com.google.firebase.appcheck.debug.store.xml" />
+
+    <!-- DataStore, exported evidence, VPN config files, and local env files -->
     <exclude domain="file" path="datastore/" />
+    <exclude domain="file" path="exports/" />
+    <exclude domain="file" path="reports/" />
+    <exclude domain="file" path="vpn/" />
+    <exclude domain="file" path="wireguard/" />
+    <exclude domain="file" path=".env" />
+    <exclude domain="file" path=".env.example" />
+    <exclude domain="root" path=".env" />
+    <exclude domain="root" path=".env.example" />
 </full-backup-content>

@@ -2,8 +2,10 @@ name: Sentinel Shield PRO - Build and Release
 
 on:
   push:
+    branches:
+      - fix/release-hardening
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
     inputs:
       release_tag:
@@ -12,7 +14,7 @@ on:
         default: v1.0.0
         type: string
       publish_release:
-        description: Publish a GitHub Release after a successful build
+        description: Publish a GitHub Release after a successful signed build
         required: true
         default: false
         type: boolean
@@ -25,13 +27,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build, test and package
+  verify:
+    name: Test, lint, debug APK, optional signed release
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.value }}
       tag: ${{ steps.version.outputs.tag }}
+      version_code: ${{ steps.version.outputs.code }}
+      signed: ${{ steps.sign.outputs.signed }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,17 +46,35 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
 
-      - name: Install Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Cache Android SDK platforms and build-tools
+        uses: actions/cache@v4
         with:
-          gradle-version: '9.3.1'
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms
+            ${{ env.ANDROID_HOME }}/build-tools
+          key: android-sdk-36.1-${{ runner.os }}
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --licenses </dev/null || true
+          sdkmanager --install "platform-tools"
+          sdkmanager --install "platforms;android-36"
+          sdkmanager --install "platforms;android-36.1"
+          sdkmanager --install "build-tools;36.0.0"
 
       - name: Determine release version
         id: version
@@ -61,24 +83,45 @@ jobs:
           set -euo pipefail
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
-          else
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
             TAG="${{ inputs.release_tag }}"
+          else
+            TAG="v1.0.0"
           fi
           if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
             echo "::error::Invalid semantic version tag: ${TAG}"
             exit 1
           fi
+          NAME="${TAG#v}"
+          CORE="${NAME%%-*}"
+          IFS='.' read -r MAJOR MINOR PATCH <<<"${CORE}"
+          CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          if [[ "${CODE}" -lt 1 ]]; then
+            echo "::error::Could not derive versionCode from ${TAG}"
+            exit 1
+          fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "value=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "value=${NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Firebase google-services.json notice
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f app/google-services.json ]]; then
+            echo "app/google-services.json is present. Firebase AI Logic can initialize."
+          else
+            echo "::notice title=Firebase is optional::app/google-services.json is absent. The google-services plugin is set to MissingGoogleServicesStrategy.WARN, so the build continues. Copy app/google-services.json.example to app/google-services.json to enable Firebase AI Logic. Do not commit the real file."
+          fi
+
+      - name: Unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace -PVERSION_NAME=${{ steps.version.outputs.value }} -PVERSION_CODE=${{ steps.version.outputs.code }}
+
+      - name: Android lint gate
+        run: gradle :app:lintDebug --no-daemon --stacktrace -PVERSION_NAME=${{ steps.version.outputs.value }} -PVERSION_CODE=${{ steps.version.outputs.code }}
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
-
-      - name: Run unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
-
-      - name: Run Android lint
-        run: gradle :app:lintDebug --no-daemon --stacktrace
+        run: gradle :app:assembleDebug --no-daemon --stacktrace -PVERSION_NAME=${{ steps.version.outputs.value }} -PVERSION_CODE=${{ steps.version.outputs.code }}
 
       - name: Package debug APK and checksum
         shell: bash
@@ -92,46 +135,80 @@ jobs:
           sha256sum *.apk > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
 
+      - name: Signed release when secrets exist
+        id: sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${KEYSTORE_BASE64}" || -z "${STORE_PASSWORD}" || -z "${KEY_PASSWORD}" || -z "${KEY_ALIAS}" ]]; then
+            echo "::notice title=Release signing skipped::KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD, and KEY_ALIAS are not all set. The debug APK is the CI artifact. Add those four repository secrets to produce a signed APK and AAB. This step does not fail the workflow."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "${KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/release-upload.jks"
+          test -s "${RUNNER_TEMP}/release-upload.jks"
+          export KEYSTORE_PATH="${RUNNER_TEMP}/release-upload.jks"
+          gradle :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace \
+            -PVERSION_NAME=${{ steps.version.outputs.value }} \
+            -PVERSION_CODE=${{ steps.version.outputs.code }}
+          VERSION="${{ steps.version.outputs.value }}"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$APK"
+          test -s "$AAB"
+          mkdir -p dist
+          cp "$APK" "dist/SentinelShieldPRO-${VERSION}-release.apk"
+          cp "$AAB" "dist/SentinelShieldPRO-${VERSION}-release.aab"
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -n "$APKSIGNER"
+          (
+            cd dist
+            sha256sum *.apk *.aab > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+            {
+              echo "== SentinelShieldPRO-${VERSION}-release.apk"
+              "$APKSIGNER" verify --print-certs "SentinelShieldPRO-${VERSION}-release.apk"
+              echo "== SentinelShieldPRO-${VERSION}-release.aab"
+              jarsigner -verify -certs -verbose "SentinelShieldPRO-${VERSION}-release.aab"
+            } > SIGNING-CERTS.txt
+          )
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: sentinel-shield-${{ steps.version.outputs.tag }}
-          path: |
-            dist/*
-            app/build/reports/
-            app/build/test-results/
+          path: dist/*
           if-no-files-found: error
           retention-days: 30
 
   publish:
     name: Publish verified GitHub Release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    needs: verify
+    if: needs.verify.outputs.signed == 'true' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
     runs-on: ubuntu-latest
     steps:
-      - name: Download build artifacts
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download signed artifacts
         uses: actions/download-artifact@v4
         with:
-          name: sentinel-shield-${{ needs.build.outputs.tag }}
+          name: sentinel-shield-${{ needs.verify.outputs.tag }}
           path: dist
 
-      - name: Publish debug artifact with explicit labeling
+      - name: Publish signed release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.build.outputs.tag }}
-          name: Sentinel Shield PRO ${{ needs.build.outputs.tag }} - CI Debug Build
-          body: |
-            ## Sentinel Shield PRO ${{ needs.build.outputs.tag }}
-
-            This is a CI-verified **debug APK**, not a Google Play production-signed release.
-
-            The artifact was assembled with Gradle and passed the configured unit-test and lint jobs.
-
-            A production release requires a separately configured, owner-controlled upload keystore and signed Android App Bundle (AAB), followed by physical-device validation and Play Console review.
-
-            Verify the downloaded APK using the accompanying SHA-256 checksum.
+          tag_name: ${{ needs.verify.outputs.tag }}
+          name: Sentinel Shield PRO ${{ needs.verify.outputs.tag }}
+          body_path: RELEASE_NOTES.md
           files: |
-            dist/*.apk
-            dist/SHA256SUMS.txt
+            dist/*
           draft: false
-          prerelease: true
+          prerelease: false

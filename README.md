@@ -347,3 +347,27 @@ For bug reports, feature requests, or documentation inquiries, please open an is
 - **Application Version:** 1.0 (project version; published APK release pending CI verification)
 - **Supported Android Versions:** Android 7.0 (API 24) through Android 16 (API 36)
 - **License:** Open Source / MIT (Documentation & Client Suite)
+
+---
+
+## V. Build
+
+Firebase AI Logic is **optional**. The app compiles and the on-device telemetry, radar, map, and VPN features run without `app/google-services.json`. The Google Services plugin uses `MissingGoogleServicesStrategy.WARN` (see `app/build.gradle.kts` and `googleServices.missing.passthrough` in `gradle.properties`), so a missing JSON file does not fail the build. AI analysis needs a real file: copy `app/google-services.json.example` to `app/google-services.json` and replace the placeholders. Do not commit `google-services.json`. CI prints a notice when the file is absent.
+
+Requirements: JDK 17, Android SDK platform 36, build-tools 36.0.0.
+
+```bash
+# Debug APK (no upload keystore)
+./gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+
+# Signed release. The keystore stays outside the repository.
+export KEYSTORE_PATH="$PWD/upload.jks"   # not committed
+export STORE_PASSWORD="..."
+export KEY_ALIAS="upload"
+export KEY_PASSWORD="..."
+./gradlew :app:assembleRelease :app:bundleRelease
+```
+
+`versionName` and `versionCode` come from `-PVERSION_NAME` / `-PVERSION_CODE` or the same environment variables (what release CI sets from the `vX.Y.Z` tag). If those are unset, the build uses the nearest git tag `vX.Y.Z`. With no tag and no properties, the fallback is `versionName` `1.0.0` and `versionCode` `1`.
+
+Release CI (`.github/workflows/release.yml`) always uploads a debug APK and SHA-256 checksum as a fallback artifact. `assembleRelease` and `bundleRelease` run only when the Actions secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS` are set. If any secret is missing, signing is skipped and the workflow stays green; the debug APK is not a production signature. Checksums and certificate fingerprints are described in [VERIFICATION.md](VERIFICATION.md). Code scanning is in [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml). On a private repository without GitHub Advanced Security the workflow skips analysis instead of failing.

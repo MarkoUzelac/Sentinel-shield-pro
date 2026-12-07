@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/release-hardening
       - 'work/**'
       - 'backup/**'
   pull_request:
@@ -31,26 +32,46 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
 
-      - name: Install Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Cache Android SDK platforms and build-tools
+        uses: actions/cache@v4
         with:
-          gradle-version: '9.3.1'
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms
+            ${{ env.ANDROID_HOME }}/build-tools
+          key: android-sdk-36.1-${{ runner.os }}
 
       - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --licenses </dev/null
+          # Accept licenses without `yes |` so pipefail does not turn sdkmanager's early exit into a failure.
+          sdkmanager --licenses </dev/null || true
           sdkmanager --install "platform-tools"
           sdkmanager --install "platforms;android-36"
+          sdkmanager --install "platforms;android-36.1"
           sdkmanager --install "build-tools;36.0.0"
+
+      - name: Firebase google-services.json notice
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f app/google-services.json ]]; then
+            echo "app/google-services.json is present. Firebase AI Logic can initialize."
+          else
+            echo "::notice title=Firebase is optional::app/google-services.json is absent. MissingGoogleServicesStrategy is WARN, so this CI build continues. Copy app/google-services.json.example to app/google-services.json to enable Firebase AI Logic. Do not commit the real file."
+          fi
 
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
