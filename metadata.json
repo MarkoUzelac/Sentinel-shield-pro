@@ -1,6 +1,11 @@
 {
   "name": "Sentinel Shield PRO",
-  "description": "Evidence-first cellular intelligence, cell tower detection, tactical RF radar, and native Android network security platform.",
+  "description": "Android security diagnostics for cellular, Wi-Fi, Bluetooth, GNSS, and WireGuard network telemetry.",
+  "version": "1.0.0",
+  "author": "Marko Uzelac",
+  "license": "MIT",
+  "homepage": "https://github.com/MarkoUzelac/Sentinel-shield-pro",
+  "support": "https://github.com/MarkoUzelac/Sentinel-shield-pro/issues",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
