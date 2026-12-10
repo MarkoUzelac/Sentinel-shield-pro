@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.screens
+package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,10 +18,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.sentinelshield.prosec.audio.AudioPreferences
-import com.aistudio.sentinelshield.prosec.audio.SentinelSoundEffect
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalCard
-import com.aistudio.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.audio.AudioPreferences
+import com.uzylabs.sentinelshield.prosec.audio.SentinelSoundEffect
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalCard
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
 
 @Composable
 fun AudioSettingsScreen(

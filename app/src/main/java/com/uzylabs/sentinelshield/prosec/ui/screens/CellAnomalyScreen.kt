@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.screens
+package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,12 +20,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.sentinelshield.prosec.telemetry.CellAnomalyFinding
-import com.aistudio.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel
-import com.aistudio.sentinelshield.prosec.telemetry.CellAnomalyType
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalCard
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalEmptyState
-import com.aistudio.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyFinding
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyType
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalCard
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalEmptyState
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
 
 @Composable
 fun CellAnomalyScreen(

@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.screens
+package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,13 +30,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.sentinelshield.prosec.model.BleDeviceItem
-import com.aistudio.sentinelshield.prosec.model.BleEvidence
-import com.aistudio.sentinelshield.prosec.ui.components.EvidenceProvenanceFooter
-import com.aistudio.sentinelshield.prosec.ui.components.StatusBadge
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalEmptyState
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalLoadingBanner
-import com.aistudio.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.model.BleDeviceItem
+import com.uzylabs.sentinelshield.prosec.model.BleEvidence
+import com.uzylabs.sentinelshield.prosec.ui.components.EvidenceProvenanceFooter
+import com.uzylabs.sentinelshield.prosec.ui.components.StatusBadge
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalEmptyState
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalLoadingBanner
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
 
 @Composable
 fun BleDiscoveryScreen(

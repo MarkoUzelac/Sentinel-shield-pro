@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.components
+package com.uzylabs.sentinelshield.prosec.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,8 +21,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
 
 @Composable
 fun StatusBadge(
@@ -384,7 +384,7 @@ fun SignalStrengthBar(
 
 @Composable
 fun SignalHistorySparkline(
-    samples: List<com.aistudio.sentinelshield.prosec.model.SignalSample>,
+    samples: List<com.uzylabs.sentinelshield.prosec.model.SignalSample>,
     modifier: Modifier = Modifier,
     lineColor: Color = PhosphorPrimary
 ) {

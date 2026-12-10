@@ -1,12 +1,12 @@
-package com.aistudio.sentinelshield.prosec.ui
+package com.uzylabs.sentinelshield.prosec.ui
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.aistudio.sentinelshield.prosec.data.CellRepository
-import com.aistudio.sentinelshield.prosec.data.local.CellEntity
-import com.aistudio.sentinelshield.prosec.data.local.SentinelDatabase
+import com.uzylabs.sentinelshield.prosec.data.CellRepository
+import com.uzylabs.sentinelshield.prosec.data.local.CellEntity
+import com.uzylabs.sentinelshield.prosec.data.local.SentinelDatabase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted

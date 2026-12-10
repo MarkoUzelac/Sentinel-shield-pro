@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.components
+package com.uzylabs.sentinelshield.prosec.ui.components
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -53,23 +53,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.model.RfBandScanSummary
-import com.aistudio.sentinelshield.prosec.model.RfFrequencyBandSummary
-import com.aistudio.sentinelshield.prosec.ui.theme.JetBrainsMonoFontFamily
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorAmber
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorBgPrimary
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorBgSecondary
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorBorder
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorCyan
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorPrimary
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorSecondaryGreen
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorSurfaceElevated
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorTextPrimary
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorTextSecondary
-import com.aistudio.sentinelshield.prosec.ui.theme.SpaceGroteskFontFamily
-import com.aistudio.sentinelshield.prosec.ui.theme.StatusCritical
-import com.aistudio.sentinelshield.prosec.ui.theme.TextMuted
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.RfBandScanSummary
+import com.uzylabs.sentinelshield.prosec.model.RfFrequencyBandSummary
+import com.uzylabs.sentinelshield.prosec.ui.theme.JetBrainsMonoFontFamily
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorAmber
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBgPrimary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBgSecondary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBorder
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorCyan
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorPrimary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorSecondaryGreen
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorSurfaceElevated
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorTextPrimary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorTextSecondary
+import com.uzylabs.sentinelshield.prosec.ui.theme.SpaceGroteskFontFamily
+import com.uzylabs.sentinelshield.prosec.ui.theme.StatusCritical
+import com.uzylabs.sentinelshield.prosec.ui.theme.TextMuted
 
 private enum class RfBandDomainFilter(val key: String, val label: String) {
     ALL("ALL", "ALL"),

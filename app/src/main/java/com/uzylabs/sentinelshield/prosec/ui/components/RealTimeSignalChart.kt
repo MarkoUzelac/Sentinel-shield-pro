@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.components
+package com.uzylabs.sentinelshield.prosec.ui.components
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -58,20 +58,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.model.SignalTelemetrySample
-import com.aistudio.sentinelshield.prosec.ui.theme.JetBrainsMonoFontFamily
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorAmber
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorBgPrimary
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorBgSecondary
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorBorder
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorCyan
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorPrimary
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorRed
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorSurfaceElevated
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorTextPrimary
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorTextSecondary
-import com.aistudio.sentinelshield.prosec.ui.theme.TextMuted
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.SignalTelemetrySample
+import com.uzylabs.sentinelshield.prosec.ui.theme.JetBrainsMonoFontFamily
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorAmber
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBgPrimary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBgSecondary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBorder
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorCyan
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorPrimary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorRed
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorSurfaceElevated
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorTextPrimary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorTextSecondary
+import com.uzylabs.sentinelshield.prosec.ui.theme.TextMuted
 import kotlin.math.roundToInt
 
 private enum class SignalSeriesFilter(val key: String, val label: String) {

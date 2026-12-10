@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui
+package com.uzylabs.sentinelshield.prosec.ui
 
 import android.Manifest
 import android.app.Activity
@@ -65,18 +65,18 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.aistudio.sentinelshield.prosec.ui.theme.JetBrainsMonoFontFamily
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorAmber
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorBgPrimary
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorBorder
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorCyan
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorPrimary
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorRed
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorSecondaryGreen
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorSurface
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorTextPrimary
-import com.aistudio.sentinelshield.prosec.ui.theme.PhosphorTextSecondary
-import com.aistudio.sentinelshield.prosec.ui.theme.SpaceGroteskFontFamily
+import com.uzylabs.sentinelshield.prosec.ui.theme.JetBrainsMonoFontFamily
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorAmber
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBgPrimary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBorder
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorCyan
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorPrimary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorRed
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorSecondaryGreen
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorSurface
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorTextPrimary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorTextSecondary
+import com.uzylabs.sentinelshield.prosec.ui.theme.SpaceGroteskFontFamily
 
 enum class ManagedPermissionFeature(
     val permission: String,
