@@ -341,7 +341,9 @@ class ProductionReadinessRobolectricTest {
         val stopShadow = shadowOf(stopOnlyService)
         assertTrue(stopShadow.isForegroundStopped)
         assertTrue(stopShadow.isStoppedBySelf)
-        assertEquals(CellTelemetryService.NOTIFICATION_ID, stopShadow.lastForegroundNotificationId)
+        // A stop-only command must not start a location foreground service
+        // when the required runtime permissions are absent.
+        assertEquals(0, stopShadow.lastForegroundNotificationId)
         controller.destroy()
         stopOnlyController.destroy()
     }
