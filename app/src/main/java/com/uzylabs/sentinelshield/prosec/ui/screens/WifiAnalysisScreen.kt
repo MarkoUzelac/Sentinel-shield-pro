@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.screens
+package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,13 +21,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.sentinelshield.prosec.model.WifiEvidence
-import com.aistudio.sentinelshield.prosec.ui.components.EvidenceProvenanceFooter
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalCard
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalEmptyState
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalLoadingBanner
-import com.aistudio.sentinelshield.prosec.ui.components.TelemetryRow
-import com.aistudio.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.model.WifiEvidence
+import com.uzylabs.sentinelshield.prosec.ui.components.EvidenceProvenanceFooter
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalCard
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalEmptyState
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalLoadingBanner
+import com.uzylabs.sentinelshield.prosec.ui.components.TelemetryRow
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
 
 @Composable
 fun WifiAnalysisScreen(

@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.viewmodel
+package com.uzylabs.sentinelshield.prosec.viewmodel
 
 import android.app.Application
 import android.bluetooth.BluetoothManager
@@ -11,17 +11,17 @@ import android.os.PowerManager
 import android.telephony.TelephonyManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.aistudio.sentinelshield.prosec.ai.GeminiAnalysisState
-import com.aistudio.sentinelshield.prosec.ai.GeminiApiService
-import com.aistudio.sentinelshield.prosec.data.local.CachedCellTowerEntity
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceExportManager
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceLogEntity
-import com.aistudio.sentinelshield.prosec.data.local.NotificationLogEntity
-import com.aistudio.sentinelshield.prosec.data.local.SentinelDatabase
-import com.aistudio.sentinelshield.prosec.audio.*
-import com.aistudio.sentinelshield.prosec.model.*
-import com.aistudio.sentinelshield.prosec.repositories.*
-import com.aistudio.sentinelshield.prosec.telemetry.*
+import com.uzylabs.sentinelshield.prosec.ai.GeminiAnalysisState
+import com.uzylabs.sentinelshield.prosec.ai.GeminiApiService
+import com.uzylabs.sentinelshield.prosec.data.local.CachedCellTowerEntity
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceExportManager
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
+import com.uzylabs.sentinelshield.prosec.data.local.NotificationLogEntity
+import com.uzylabs.sentinelshield.prosec.data.local.SentinelDatabase
+import com.uzylabs.sentinelshield.prosec.audio.*
+import com.uzylabs.sentinelshield.prosec.model.*
+import com.uzylabs.sentinelshield.prosec.repositories.*
+import com.uzylabs.sentinelshield.prosec.telemetry.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -92,7 +92,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     val securityRepository = SecurityRepository(application, database.evidenceLogDao())
     val notificationRepository = NotificationRepository(application, database.notificationLogDao())
     val vpnRepository = VpnRepository(application, database.evidenceLogDao())
-    val cellRepository = com.aistudio.sentinelshield.prosec.data.CellRepository(database.cellDao())
+    val cellRepository = com.uzylabs.sentinelshield.prosec.data.CellRepository(database.cellDao())
     val audioPreferencesRepository = AudioPreferencesRepository(application)
     val audioManager = SentinelAudioManager.getInstance(application, audioPreferencesRepository)
     val cellAnomalyDetector = CellAnomalyDetector(
@@ -145,7 +145,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     val selectedCellId: StateFlow<String?> = sharedRepo.selectedCellId
     val persistedRecordCount: StateFlow<Int> = sharedRepo.persistedRecordCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-    val persistedCellTelemetry: StateFlow<List<com.aistudio.sentinelshield.prosec.data.local.CellEntity>> =
+    val persistedCellTelemetry: StateFlow<List<com.uzylabs.sentinelshield.prosec.data.local.CellEntity>> =
         cellRepository.latestTelemetry
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

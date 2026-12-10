@@ -1,15 +1,15 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceExportManager
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceLogEntity
-import com.aistudio.sentinelshield.prosec.model.FreeOpenVpnServer
-import com.aistudio.sentinelshield.prosec.model.SecurityClassification
-import com.aistudio.sentinelshield.prosec.repositories.SecurityRepository
-import com.aistudio.sentinelshield.prosec.repositories.VpnRepository
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceExportManager
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
+import com.uzylabs.sentinelshield.prosec.model.FreeOpenVpnServer
+import com.uzylabs.sentinelshield.prosec.model.SecurityClassification
+import com.uzylabs.sentinelshield.prosec.repositories.SecurityRepository
+import com.uzylabs.sentinelshield.prosec.repositories.VpnRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

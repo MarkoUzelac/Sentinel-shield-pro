@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.theme
+package com.uzylabs.sentinelshield.prosec.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

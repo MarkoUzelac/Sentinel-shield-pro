@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.theme
+package com.uzylabs.sentinelshield.prosec.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
@@ -6,7 +6,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.aistudio.sentinelshield.prosec.R
+import com.uzylabs.sentinelshield.prosec.R
 
 val SpaceGroteskFontFamily = FontFamily(
     Font(R.font.space_grotesk, FontWeight.Normal),

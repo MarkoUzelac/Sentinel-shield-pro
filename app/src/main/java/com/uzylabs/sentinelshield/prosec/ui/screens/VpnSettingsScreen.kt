@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.screens
+package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import android.content.Context
 import android.content.Intent
@@ -20,16 +20,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.sentinelshield.prosec.model.DnsBlockerConfig
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.model.IocCategory
-import com.aistudio.sentinelshield.prosec.model.OpenCellIdConfig
-import com.aistudio.sentinelshield.prosec.model.PermissionDashboardState
-import com.aistudio.sentinelshield.prosec.model.SentinelSystemState
-import com.aistudio.sentinelshield.prosec.model.VpnTunnelState
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalCard
-import com.aistudio.sentinelshield.prosec.ui.components.TelemetryRow
-import com.aistudio.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.model.DnsBlockerConfig
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.IocCategory
+import com.uzylabs.sentinelshield.prosec.model.OpenCellIdConfig
+import com.uzylabs.sentinelshield.prosec.model.PermissionDashboardState
+import com.uzylabs.sentinelshield.prosec.model.SentinelSystemState
+import com.uzylabs.sentinelshield.prosec.model.VpnTunnelState
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalCard
+import com.uzylabs.sentinelshield.prosec.ui.components.TelemetryRow
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
 
 @Composable
 fun VpnSettingsScreen(
@@ -391,7 +391,7 @@ fun VpnSettingsScreen(
                 icon = Icons.Default.Map,
                 status = EvidenceStatus.ACTIVE
             ) {
-                val esriUrl = com.aistudio.sentinelshield.prosec.repositories.OpenStreetMapProvider.ESRI_WORLD_IMAGERY_TILE_URL
+                val esriUrl = com.uzylabs.sentinelshield.prosec.repositories.OpenStreetMapProvider.ESRI_WORLD_IMAGERY_TILE_URL
                 val isEsriSelected = customSatelliteUrl == esriUrl
                 TelemetryRow(
                     "Active Satellite Feed",
