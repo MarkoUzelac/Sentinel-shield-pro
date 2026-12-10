@@ -85,7 +85,7 @@ class ProductionReadinessRobolectricTest {
         assertTrue(Manifest.permission.READ_PHONE_NUMBERS in requested)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE in requested)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE_LOCATION in requested)
-        assertTrue(Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC in requested)
+        assertFalse(Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC in requested)
         assertTrue(Manifest.permission.POST_NOTIFICATIONS in requested)
 
         val serviceInfo = context.packageManager.getServiceInfo(
@@ -97,7 +97,7 @@ class ProductionReadinessRobolectricTest {
             (serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) != 0
         )
         assertTrue(
-            (serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) != 0
+            (serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) == 0
         )
     }
 
