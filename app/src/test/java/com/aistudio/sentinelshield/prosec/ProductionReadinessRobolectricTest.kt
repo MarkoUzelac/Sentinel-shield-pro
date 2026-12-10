@@ -82,7 +82,6 @@ class ProductionReadinessRobolectricTest {
         assertTrue(Manifest.permission.ACCESS_FINE_LOCATION in requested)
         assertTrue(Manifest.permission.ACCESS_COARSE_LOCATION in requested)
         assertTrue(Manifest.permission.READ_PHONE_STATE in requested)
-        assertTrue(Manifest.permission.READ_PHONE_NUMBERS in requested)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE in requested)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE_LOCATION in requested)
         assertFalse(Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC in requested)
@@ -205,7 +204,6 @@ class ProductionReadinessRobolectricTest {
         shadowApp.grantPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.READ_PHONE_STATE,
-            Manifest.permission.READ_PHONE_NUMBERS
         )
 
         val viewModel = CellViewModel(repo)
@@ -244,14 +242,12 @@ class ProductionReadinessRobolectricTest {
         shadowApp.denyPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.READ_PHONE_STATE,
-            Manifest.permission.READ_PHONE_NUMBERS
         )
 
         val permRepo = PermissionRepository(context, sentinelDatabase.evidenceLogDao())
         val deniedState = permRepo.refresh()
         assertFalse(permRepo.hasFineLocation())
         assertFalse(permRepo.hasPhoneState())
-        assertFalse(permRepo.hasPhoneNumbers())
         assertTrue(deniedState.hasCriticalMissing)
 
         composeRule.setContent {
@@ -261,20 +257,17 @@ class ProductionReadinessRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("permission_manager_panel").assertIsDisplayed()
-        composeRule.onNodeWithText("0/3 CORE TELEMETRY PERMISSIONS GRANTED").assertIsDisplayed()
+        composeRule.onNodeWithText("0/2 CORE TELEMETRY PERMISSIONS GRANTED").assertIsDisplayed()
         composeRule.onNodeWithTag("perm_manager_request_all").assertIsDisplayed()
 
         // Now grant all 3 requested permissions and verify repository catches transition
         shadowApp.grantPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.READ_PHONE_STATE,
-            Manifest.permission.READ_PHONE_NUMBERS
         )
         val grantedState = permRepo.refresh()
         assertTrue(permRepo.hasFineLocation())
         assertTrue(permRepo.hasPhoneState())
-        assertTrue(permRepo.hasPhoneNumbers())
-        assertNotNull(grantedState.items.firstOrNull { it.key == "phone_numbers" && it.isGrantedOrEnabled })
     }
 
     @Test
