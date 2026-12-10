@@ -75,7 +75,7 @@ val releaseKeyAlias = providers.environmentVariable("KEY_ALIAS")
   .orElse(providers.gradleProperty("KEY_ALIAS"))
   .map { it.trim() }
   .filter { it.isNotEmpty() }
-  .orElse("upload")
+  .orElse("sentinelshieldpro-release")
 
 val releaseKeyPassword = providers.environmentVariable("KEY_PASSWORD")
   .orElse(providers.gradleProperty("KEY_PASSWORD"))
