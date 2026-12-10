@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
 import android.Manifest
 import android.app.Application
@@ -15,18 +15,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import com.aistudio.sentinelshield.prosec.model.BleDeviceItem
-import com.aistudio.sentinelshield.prosec.model.BleEvidence
-import com.aistudio.sentinelshield.prosec.model.CellEvidence
-import com.aistudio.sentinelshield.prosec.model.CellularSnapshot
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.model.WifiEvidence
-import com.aistudio.sentinelshield.prosec.model.WifiScanItem
-import com.aistudio.sentinelshield.prosec.telemetry.RfBandScannerService
-import com.aistudio.sentinelshield.prosec.telemetry.RfBandSpectrumAnalyzer
-import com.aistudio.sentinelshield.prosec.telemetry.SentinelTelemetryRepository
-import com.aistudio.sentinelshield.prosec.ui.components.RfBandScannerCard
-import com.aistudio.sentinelshield.prosec.ui.theme.MyApplicationTheme
+import com.uzylabs.sentinelshield.prosec.model.BleDeviceItem
+import com.uzylabs.sentinelshield.prosec.model.BleEvidence
+import com.uzylabs.sentinelshield.prosec.model.CellEvidence
+import com.uzylabs.sentinelshield.prosec.model.CellularSnapshot
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.WifiEvidence
+import com.uzylabs.sentinelshield.prosec.model.WifiScanItem
+import com.uzylabs.sentinelshield.prosec.telemetry.RfBandScannerService
+import com.uzylabs.sentinelshield.prosec.telemetry.RfBandSpectrumAnalyzer
+import com.uzylabs.sentinelshield.prosec.telemetry.SentinelTelemetryRepository
+import com.uzylabs.sentinelshield.prosec.ui.components.RfBandScannerCard
+import com.uzylabs.sentinelshield.prosec.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -544,6 +544,13 @@ fun SentinelMainApp(
                     }
                 }
                 SentinelTab.SETTINGS -> Column(modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = "DEVELOPED BY UZY LABS",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

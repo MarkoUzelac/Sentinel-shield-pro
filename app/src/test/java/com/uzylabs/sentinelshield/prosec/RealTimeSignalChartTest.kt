@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -8,9 +8,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import com.aistudio.sentinelshield.prosec.model.SignalTelemetrySample
-import com.aistudio.sentinelshield.prosec.ui.components.RealTimeSignalChartCard
-import com.aistudio.sentinelshield.prosec.ui.theme.MyApplicationTheme
+import com.uzylabs.sentinelshield.prosec.model.SignalTelemetrySample
+import com.uzylabs.sentinelshield.prosec.ui.components.RealTimeSignalChartCard
+import com.uzylabs.sentinelshield.prosec.ui.theme.MyApplicationTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

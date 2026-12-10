@@ -1,14 +1,14 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.aistudio.sentinelshield.prosec.data.local.SentinelDatabase
-import com.aistudio.sentinelshield.prosec.model.VpnConnectionStatus
-import com.aistudio.sentinelshield.prosec.model.VpnProtocol
-import com.aistudio.sentinelshield.prosec.repositories.VpnRepository
+import com.uzylabs.sentinelshield.prosec.data.local.SentinelDatabase
+import com.uzylabs.sentinelshield.prosec.model.VpnConnectionStatus
+import com.uzylabs.sentinelshield.prosec.model.VpnProtocol
+import com.uzylabs.sentinelshield.prosec.repositories.VpnRepository
 import com.wireguard.android.backend.Tunnel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -336,7 +336,7 @@ class VpnRepositoryTest {
     private suspend fun waitForAuditStatus(
         expectedStatus: String,
         timeoutMs: Long = 3_000L
-    ): List<com.aistudio.sentinelshield.prosec.data.local.EvidenceLogEntity> {
+    ): List<com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity> {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val logs = database.evidenceLogDao().observeRecentLogs(50).first()
