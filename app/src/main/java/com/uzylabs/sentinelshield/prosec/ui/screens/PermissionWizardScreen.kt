@@ -1,9 +1,9 @@
-package com.aistudio.sentinelshield.prosec.ui.screens
+package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.aistudio.sentinelshield.prosec.model.PermissionDashboardState
+import com.uzylabs.sentinelshield.prosec.model.PermissionDashboardState
 
 /**
  * Compatibility wrapper delegating to Accompanist-backed PermissionSetupWizard.

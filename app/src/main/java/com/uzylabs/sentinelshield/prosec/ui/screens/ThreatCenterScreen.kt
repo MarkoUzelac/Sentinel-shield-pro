@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.screens
+package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import android.content.Intent
 import android.provider.Settings
@@ -25,13 +25,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.sentinelshield.prosec.ai.GeminiAnalysisState
-import com.aistudio.sentinelshield.prosec.model.*
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalCard
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalEmptyState
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalLoadingBanner
-import com.aistudio.sentinelshield.prosec.ui.components.TelemetryRow
-import com.aistudio.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.ai.GeminiAnalysisState
+import com.uzylabs.sentinelshield.prosec.model.*
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalCard
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalEmptyState
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalLoadingBanner
+import com.uzylabs.sentinelshield.prosec.ui.components.TelemetryRow
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
 
 @Composable
 fun ThreatCenterScreen(

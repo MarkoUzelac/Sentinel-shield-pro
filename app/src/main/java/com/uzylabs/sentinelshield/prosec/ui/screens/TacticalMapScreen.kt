@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.screens
+package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
@@ -26,15 +26,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.aistudio.sentinelshield.prosec.data.local.CachedCellTowerEntity
-import com.aistudio.sentinelshield.prosec.model.*
-import com.aistudio.sentinelshield.prosec.telemetry.GeospatialEngine
-import com.aistudio.sentinelshield.prosec.ui.components.SignalHistorySparkline
-import com.aistudio.sentinelshield.prosec.ui.components.StatusBadge
-import com.aistudio.sentinelshield.prosec.ui.components.TacticalCard
-import com.aistudio.sentinelshield.prosec.ui.components.TelemetryRow
-import com.aistudio.sentinelshield.prosec.ui.theme.*
-import com.aistudio.sentinelshield.prosec.viewmodel.MapLayerSettings
+import com.uzylabs.sentinelshield.prosec.data.local.CachedCellTowerEntity
+import com.uzylabs.sentinelshield.prosec.model.*
+import com.uzylabs.sentinelshield.prosec.telemetry.GeospatialEngine
+import com.uzylabs.sentinelshield.prosec.ui.components.SignalHistorySparkline
+import com.uzylabs.sentinelshield.prosec.ui.components.StatusBadge
+import com.uzylabs.sentinelshield.prosec.ui.components.TacticalCard
+import com.uzylabs.sentinelshield.prosec.ui.components.TelemetryRow
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.viewmodel.MapLayerSettings
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory

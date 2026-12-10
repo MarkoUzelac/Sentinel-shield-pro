@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.screens
+package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,12 +14,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.model.SentinelSystemState
-import com.aistudio.sentinelshield.prosec.telemetry.evaluateSignalQuality
-import com.aistudio.sentinelshield.prosec.telemetry.getBandDescription
-import com.aistudio.sentinelshield.prosec.ui.components.*
-import com.aistudio.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.SentinelSystemState
+import com.uzylabs.sentinelshield.prosec.telemetry.evaluateSignalQuality
+import com.uzylabs.sentinelshield.prosec.telemetry.getBandDescription
+import com.uzylabs.sentinelshield.prosec.ui.components.*
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
 
 @Composable
 fun SignalIntelScreen(
