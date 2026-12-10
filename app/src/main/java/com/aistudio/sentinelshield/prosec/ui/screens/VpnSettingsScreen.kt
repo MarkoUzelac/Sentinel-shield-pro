@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aistudio.sentinelshield.prosec.BuildConfig
 import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
 import com.aistudio.sentinelshield.prosec.model.OpenCellIdConfig
 import com.aistudio.sentinelshield.prosec.model.PermissionDashboardState
