@@ -101,29 +101,19 @@ fun PermissionSetupWizard(
         }
     )
 
-    // 2. Accompanist MultiplePermissionsState for Telephony (READ_PHONE_STATE + READ_PHONE_NUMBERS on API 26+)
+    // 2. Accompanist permission state for TelephonyManager and SubscriptionManager access
     val phonePermissionsList = remember {
-        buildList {
-            add(Manifest.permission.READ_PHONE_STATE)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                add(Manifest.permission.READ_PHONE_NUMBERS)
-            }
-        }
+        listOf(Manifest.permission.READ_PHONE_STATE)
     }
     val phonePermissionsState = rememberMultiplePermissionsState(
         permissions = phonePermissionsList,
         onPermissionsResult = { resultMap ->
             hasRequestedPhone = true
             val stateGranted = resultMap[Manifest.permission.READ_PHONE_STATE] == true
-            val numbersGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                resultMap[Manifest.permission.READ_PHONE_NUMBERS] == true
+            feedbackBanner = if (stateGranted) {
+                "Phone State granted; cellular and SIM subscription metadata are available where Android permits."
             } else {
-                stateGranted
-            }
-            feedbackBanner = when {
-                stateGranted && numbersGranted -> "Cellular Phone State & SIM Subscription permissions granted."
-                stateGranted -> "Phone State granted; SIM line number access remains limited."
-                else -> "Phone State denied. Carrier subscription details and cellular radio downgrade alerts are restricted."
+                "Phone State denied. Carrier subscription metadata and cellular radio telemetry are unavailable."
             }
             onPermissionsUpdated()
         }
@@ -169,15 +159,12 @@ fun PermissionSetupWizard(
         )
     } else null
 
-    // Combined Accompanist state for all core runtime permissions (Location + Phone State/Numbers + Notifications)
+    // Combined Accompanist state for core runtime permissions (Location + Phone State + Notifications)
     val corePermissionsList = remember {
         buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
             add(Manifest.permission.READ_PHONE_STATE)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                add(Manifest.permission.READ_PHONE_NUMBERS)
-            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -414,14 +401,14 @@ fun PermissionSetupWizard(
                 )
             }
 
-            // 2. Phone State & SIM Numbers Card
+            // 2. Phone State & SIM Subscription Metadata Card
             item(key = "phone_card") {
                 AccompanistPermissionCard(
-                    title = "Phone State & SIM Subscriptions",
+                    title = "Phone State & SIM Subscription Metadata",
                     icon = Icons.Default.CellTower,
                     feedbackState = phoneFeedback,
-                    explanation = "Allows reading active SIM carrier info, subscription line identifiers, operator codes (MCC/MNC), network generation (2G/3G/4G/5G), and radio downgrade transitions.",
-                    rationaleText = "Phone State & SIM Number permissions are strictly used for defensive RF telemetry and rogue-cell downgrade detection—Sentinel Shield never places calls or reads call audio.",
+                    explanation = "Allows reading phone state and Android-exposed active SIM subscription metadata, operator codes (MCC/MNC), network generation (2G/3G/4G/5G), and radio downgrade transitions.",
+                    rationaleText = "Phone State access is used for defensive RF telemetry and SIM subscription metadata where Android permits it. Sentinel Shield does not place calls or read call audio.",
                     permanentlyDeniedText = "Phone permissions were blocked. Open Android App Settings -> Permissions -> Phone and grant access to restore cellular security monitoring.",
                     impactText = "Affects: SIM Operator, Multi-SIM Metadata, Cell Telemetry Service, 2G Downgrade Alerts",
                     requestTestTag = "perm_enable_cellular_access",
