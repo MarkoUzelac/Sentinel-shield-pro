@@ -13,8 +13,8 @@ This document records evidence, not aspirations. A module is not marked complete
 | Android CI baseline | Run #155 for commit `b03c3b4748ba2344fde15520f0d37dcf2697d33d`; debug build, unit tests and lint all completed successfully | PASS for that SHA only |
 | Production APK/AAB | No verified signed production artifact supplied in this audit | NOT VERIFIED |
 | GitHub Release | No verified production release supplied in this audit | NOT PUBLISHED |
-| CodeQL | Existing workflow contains a conditional gate that skips analysis when code-scanning API is unavailable | NOT VERIFIED |
-| MobSF | No static or dynamic MobSF report supplied | NOT RUN |
+| CodeQL | Private SARIF workflow is configured on the work branch with `upload: never`; actual analysis run/artifact for final SHA still must succeed. It does not populate GitHub Code Scanning alerts. | PENDING |
+| MobSF | Local MobSF v4.7.1 static workflow is configured for the debug validation APK; report artifact for final SHA is pending. Dynamic scan is not configured. | PENDING |
 | Physical-device testing | No device test evidence supplied | NOT RUN |
 | Play Protect / Play services | No Play Console, Play Protect scan, or Google Play services device evidence supplied | NOT VERIFIED |
 
@@ -49,7 +49,7 @@ The dedicated work branch `work/cell-telemetry-location-fgs-2026-12-10` contains
 | Wi-Fi and BLE | Runtime permission tests and physical-device scan tests | OPEN |
 | VPN | WireGuard connect/disconnect, DNS/IP leak and offline tests on physical device | OPEN |
 | Secrets and storage | Secret scan, Keystore review, backup/data-extraction inspection, exported-component review | OPEN |
-| OWASP MASVS/MASTG | Versioned test plan, evidence, findings, severity and remediation record | OPEN |
+| OWASP MASVS/MASTG | See [OWASP MASVS/MASTG matrix](OWASP_MASVS_MASTG_MATRIX.md); all eight control groups and priority tests are currently OPEN pending evidence | OPEN |
 | MobSF static analysis | Report for the exact release APK, with SHA-256 recorded | OPEN |
 | MobSF dynamic analysis | Emulator/device report for the exact build, with limitations recorded | OPEN |
 | CodeQL | Completed analysis run and uploaded SARIF/security findings | OPEN |
@@ -72,3 +72,13 @@ The dedicated work branch `work/cell-telemetry-location-fgs-2026-12-10` contains
 ## 6. Current decision
 
 **NOT PRODUCTION READY.** The next permissible action is to run Android CI against the exact final work-branch SHA, inspect test results, then continue with real static/dynamic security testing and device validation. No merge or release is authorized by this document.
+
+
+## 7. New work-branch evidence tooling
+
+- `.github/workflows/codeql-private-sarif.yml` is configured to run Java/Kotlin CodeQL with `upload: never` and store local SARIF as a private Actions artifact. This is a local CodeQL analysis result, not a GitHub Code Scanning alert feed.
+- `.github/workflows/mobsf-static.yml` is configured to run MobSF v4.7.1 locally in the GitHub runner against a debug APK and store its JSON/PDF report as a private Actions artifact. This does not constitute a release APK assessment.
+- `docs/OWASP_MASVS_MASTG_MATRIX.md` tracks controls, test IDs, required evidence and priority scenarios.
+- UI test snapshots are generated from Compose/Robolectric and written under `app/build/reports/screenshots/`, which is included in the Android CI reports artifact. They are test-render snapshots, not physical-device screenshots.
+
+These workflows and documents are on the work branch only. Their configuration is not counted as a completed scan until a successful run and report are linked to the exact branch SHA.
