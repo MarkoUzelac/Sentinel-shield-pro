@@ -25,7 +25,7 @@ Read the verified product overview, Android compatibility, permission model, pri
 
 ### Interface screenshots
 
-Authentic screenshots from a physical Android device or emulator will be added here after the current production UI is built and captured. The repository currently contains a hero banner, but no verified app-screen screenshots; design mockups must not be presented as real product captures.
+The UI test suite captures private Robolectric Compose snapshots for the About screen into the Android CI reports artifact. These are rendered test snapshots, not physical-device screenshots. Authentic device/emulator captures and Play Console listing screenshots remain pending.
 
 ## 📲 Download Sentinel Shield PRO
 
