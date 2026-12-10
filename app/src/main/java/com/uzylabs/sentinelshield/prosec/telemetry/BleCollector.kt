@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
@@ -12,11 +12,11 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.util.size
-import com.aistudio.sentinelshield.prosec.data.local.NearbyDeviceEntity
-import com.aistudio.sentinelshield.prosec.data.local.SentinelDatabase
-import com.aistudio.sentinelshield.prosec.model.BleDeviceItem
-import com.aistudio.sentinelshield.prosec.model.BleEvidence
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.data.local.NearbyDeviceEntity
+import com.uzylabs.sentinelshield.prosec.data.local.SentinelDatabase
+import com.uzylabs.sentinelshield.prosec.model.BleDeviceItem
+import com.uzylabs.sentinelshield.prosec.model.BleEvidence
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

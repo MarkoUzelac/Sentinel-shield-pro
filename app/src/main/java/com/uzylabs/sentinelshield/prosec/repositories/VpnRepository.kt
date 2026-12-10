@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.repositories
+package com.uzylabs.sentinelshield.prosec.repositories
 
 import android.content.Context
 import android.content.Intent
@@ -13,15 +13,15 @@ import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceLogDao
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceLogEntity
-import com.aistudio.sentinelshield.prosec.model.DnsBlockerConfig
-import com.aistudio.sentinelshield.prosec.model.FreeOpenVpnServer
-import com.aistudio.sentinelshield.prosec.model.IocCategory
-import com.aistudio.sentinelshield.prosec.model.VpnConnectionStatus
-import com.aistudio.sentinelshield.prosec.model.VpnProtocol
-import com.aistudio.sentinelshield.prosec.model.VpnTunnelState
-import com.aistudio.sentinelshield.prosec.model.WireGuardConfigSummary
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogDao
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
+import com.uzylabs.sentinelshield.prosec.model.DnsBlockerConfig
+import com.uzylabs.sentinelshield.prosec.model.FreeOpenVpnServer
+import com.uzylabs.sentinelshield.prosec.model.IocCategory
+import com.uzylabs.sentinelshield.prosec.model.VpnConnectionStatus
+import com.uzylabs.sentinelshield.prosec.model.VpnProtocol
+import com.uzylabs.sentinelshield.prosec.model.VpnTunnelState
+import com.uzylabs.sentinelshield.prosec.model.WireGuardConfigSummary
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config

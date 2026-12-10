@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.repositories
+package com.uzylabs.sentinelshield.prosec.repositories
 
 import android.Manifest
 import android.app.NotificationChannel
@@ -16,13 +16,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.aistudio.sentinelshield.prosec.MainActivity
-import com.aistudio.sentinelshield.prosec.data.local.NotificationLogDao
-import com.aistudio.sentinelshield.prosec.data.local.NotificationLogEntity
-import com.aistudio.sentinelshield.prosec.model.NotificationCategory
-import com.aistudio.sentinelshield.prosec.model.NotificationPreferences
-import com.aistudio.sentinelshield.prosec.model.SecurityEvent
-import com.aistudio.sentinelshield.prosec.model.SecuritySeverity
+import com.uzylabs.sentinelshield.prosec.MainActivity
+import com.uzylabs.sentinelshield.prosec.data.local.NotificationLogDao
+import com.uzylabs.sentinelshield.prosec.data.local.NotificationLogEntity
+import com.uzylabs.sentinelshield.prosec.model.NotificationCategory
+import com.uzylabs.sentinelshield.prosec.model.NotificationPreferences
+import com.uzylabs.sentinelshield.prosec.model.SecurityEvent
+import com.uzylabs.sentinelshield.prosec.model.SecuritySeverity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -175,7 +175,7 @@ class NotificationRepository(
             source = "Notification Diagnostics",
             technicalEvidence = "User-triggered diagnostic alert",
             severity = SecuritySeverity.HIGH,
-            classification = com.aistudio.sentinelshield.prosec.model.SecurityClassification.INFORMATIONAL,
+            classification = com.uzylabs.sentinelshield.prosec.model.SecurityClassification.INFORMATIONAL,
             confidence = "DIAGNOSTIC",
             title = "Sentinel Shield Alert Test",
             explanation = "5-channel real-time security notification pipeline verified.",

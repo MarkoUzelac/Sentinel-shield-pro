@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.repositories
+package com.uzylabs.sentinelshield.prosec.repositories
 
 import android.Manifest
 import android.content.Context
@@ -8,9 +8,9 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.net.toUri
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceLogDao
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceLogEntity
-import com.aistudio.sentinelshield.prosec.model.*
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogDao
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
+import com.uzylabs.sentinelshield.prosec.model.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.repositories
+package com.uzylabs.sentinelshield.prosec.repositories
 
 import android.Manifest
 import android.content.Context
@@ -8,10 +8,10 @@ import android.net.VpnService
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceLogDao
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceLogEntity
-import com.aistudio.sentinelshield.prosec.model.PermissionDashboardState
-import com.aistudio.sentinelshield.prosec.model.PermissionStatusItem
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogDao
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
+import com.uzylabs.sentinelshield.prosec.model.PermissionDashboardState
+import com.uzylabs.sentinelshield.prosec.model.PermissionStatusItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

@@ -1,8 +1,8 @@
-package com.aistudio.sentinelshield.prosec.repositories
+package com.uzylabs.sentinelshield.prosec.repositories
 
 import android.content.Context
-import com.aistudio.sentinelshield.prosec.model.GpsEvidence
-import com.aistudio.sentinelshield.prosec.telemetry.LocationCollector
+import com.uzylabs.sentinelshield.prosec.model.GpsEvidence
+import com.uzylabs.sentinelshield.prosec.telemetry.LocationCollector
 import kotlinx.coroutines.flow.StateFlow
 
 /**
