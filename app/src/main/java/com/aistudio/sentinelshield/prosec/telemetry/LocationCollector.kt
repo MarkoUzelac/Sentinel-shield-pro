@@ -248,12 +248,20 @@ class LocationCollector(private val context: Context) {
                 lm.registerGnssStatusCallback(gnssStatusCallback)
             }
 
-            if (hasFineLocation()) {
+            if (hasFineLocation() || hasLocationPermission()) {
                 val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3_000L)
                     .setMinUpdateIntervalMillis(1_500L)
                     .setWaitForAccurateLocation(false)
                     .build()
                 fusedClient?.requestLocationUpdates(request, fusedCallback, Looper.getMainLooper())
+                fusedClient?.lastLocation?.addOnSuccessListener { loc ->
+                    if (loc != null) {
+                        val current = lastBestLocation
+                        if (current == null || loc.elapsedRealtimeNanos > current.elapsedRealtimeNanos) {
+                            onNewLocation(loc, "FusedLocationProvider/${loc.provider ?: "fused"}")
+                        }
+                    }
+                }
             }
             isListening = true
         } catch (_: SecurityException) {
@@ -361,12 +369,13 @@ class LocationCollector(private val context: Context) {
         val status = if (ageMs <= 300_000L) EvidenceStatus.ACTIVE else EvidenceStatus.STALE
         val sats = lastSatellitesUsedInFix
             ?: location.extras?.getInt("satellites")?.takeIf { it > 0 }
+        val isMocked = isLocationMocked(location)
 
         val evidence = GpsEvidence(
             source = sourceLabel,
             capturedAt = capturedAt,
             status = status,
-            provenance = "device_observed_gnss",
+            provenance = if (isMocked) "emulated_or_mock_location_provider" else "device_observed_gnss",
             freshnessMs = ageMs,
             latitude = location.latitude,
             longitude = location.longitude,
@@ -379,6 +388,15 @@ class LocationCollector(private val context: Context) {
         )
         _gpsEvidence.value = evidence
         return evidence
+    }
+
+    private fun isLocationMocked(location: Location): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            location.isMock
+        } else {
+            @Suppress("DEPRECATION")
+            location.isFromMockProvider
+        }
     }
 
     private fun refreshGpsSatelliteCountOnly() {

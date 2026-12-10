@@ -572,6 +572,7 @@ fun SentinelMainApp(
                         when (commandSubTab) {
                             CommandSubTab.SETTINGS -> VpnSettingsScreen(
                                 state = state,
+                                vpnState = vpnState,
                                 persistedRecordCount = persistedRecordCount,
                                 openCellIdConfig = openCellIdConfig,
                                 customSatelliteUrl = customSatelliteUrl,
@@ -584,6 +585,8 @@ fun SentinelMainApp(
                                 onStopService = { viewModel.stopTelemetryService() },
                                 onToggleWorkManager = { viewModel.setBackgroundWorkerEnabled(it) },
                                 onClearHistory = { viewModel.clearPersistedHistory() },
+                                onToggleDnsCategory = { cat, enabled -> viewModel.toggleDnsCategory(cat, enabled) },
+                                onUpdateDnsBlockerConfig = { cfg -> viewModel.updateDnsBlockerConfig(cfg) },
                                 onOpenPermissionWizard = { commandSubTab = CommandSubTab.PERMISSIONS },
                                 onOpenNotifications = { commandSubTab = CommandSubTab.ALERTS },
                                 onOpenEvidenceArchive = { commandSubTab = CommandSubTab.EVIDENCE },

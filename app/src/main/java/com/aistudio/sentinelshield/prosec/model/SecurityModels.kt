@@ -215,6 +215,19 @@ data class FreeOpenVpnServer(
     val ovpnConfig: String
 )
 
+enum class IocCategory(val displayName: String, val description: String) {
+    SPYWARE_C2("Spyware C2", "Command & Control servers associated with spyware and surveillanceware"),
+    MALWARE("Malware", "Malicious domains and payload delivery vectors"),
+    TRACKERS("Trackers", "Advertising, telemetry, and tracking networks")
+}
+
+data class DnsBlockerConfig(
+    val spywareC2Enabled: Boolean = true,
+    val malwareEnabled: Boolean = true,
+    val trackersEnabled: Boolean = true,
+    val includeUnverified: Boolean = false
+)
+
 data class VpnTunnelState(
     val protocol: VpnProtocol = VpnProtocol.WIREGUARD,
     val connectionStatus: VpnConnectionStatus = VpnConnectionStatus.DISCONNECTED,
@@ -231,5 +244,7 @@ data class VpnTunnelState(
     val activeDnsServers: List<String> = emptyList(),
     val ipLeakCheckResult: String? = null,
     val errorMessage: String? = null,
+    val dnsBlockerConfig: DnsBlockerConfig = DnsBlockerConfig(),
     val openVpnAvailabilityNote: String = "VPN Gate public OpenVPN profiles can be fetched, parsed, and exported to an external OpenVPN client below. In-app OpenVPN packet tunneling requires native C++/SWIG GPLv2 binaries (unavailable without NDK); use WireGuard for native zero-import in-app handshake & DNS."
 )
+

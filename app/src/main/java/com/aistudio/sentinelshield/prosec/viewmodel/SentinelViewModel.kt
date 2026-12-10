@@ -587,6 +587,8 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     fun runIpLeakCheck() = vpnRepository.runIpCheck()
     fun fetchFreeOpenVpnDirectory() = vpnRepository.fetchFreeOpenVpnDirectory()
     fun selectOpenVpnServer(ip: String) = vpnRepository.selectOpenVpnServer(ip)
+    fun updateDnsBlockerConfig(config: DnsBlockerConfig) = vpnRepository.updateDnsBlockerConfig(config)
+    fun toggleDnsCategory(category: IocCategory, enabled: Boolean) = vpnRepository.toggleDnsCategory(category, enabled)
     fun exportSelectedOpenVpnProfile(onReady: (Result<android.net.Uri>) -> Unit) {
         viewModelScope.launch {
             onReady(vpnRepository.exportSelectedOpenVpnProfile())

@@ -1,7 +1,11 @@
 package com.aistudio.sentinelshield.prosec.ui.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
 import com.aistudio.sentinelshield.prosec.model.GnssEvidence
 import com.aistudio.sentinelshield.prosec.model.GpsEvidence
@@ -47,6 +52,15 @@ fun GnssMonitorScreen(
     isRefreshing: Boolean = false
 ) {
     val context = LocalContext.current
+    val hasFineLocation = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        onRefresh()
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -104,6 +118,43 @@ fun GnssMonitorScreen(
                                 .testTag("gnss_refresh_button")
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh GNSS", tint = PhosphorPrimary)
+                        }
+                    }
+                }
+            }
+
+            if (!hasFineLocation) {
+                item {
+                    TacticalCard(
+                        title = "Location Permission Required",
+                        icon = Icons.Default.LocationOn,
+                        status = EvidenceStatus.UNAVAILABLE
+                    ) {
+                        Text(
+                            text = "Grant Precise Location access so Android reads live GNSS/Fused coordinates from your device instead of staying unavailable.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PhosphorTextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                locationPermissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = PhosphorPrimary, contentColor = PhosphorBgPrimary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("gnss_grant_location_button")
+                        ) {
+                            Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("GRANT LOCATION PERMISSION", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
