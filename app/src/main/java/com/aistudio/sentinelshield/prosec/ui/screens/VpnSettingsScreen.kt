@@ -457,7 +457,7 @@ fun VpnSettingsScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Location, phone-state, Bluetooth and notification access are used only for the corresponding features and remain subject to Android permission controls. Denied or unavailable access must be shown as unavailable, not bypassed.",
+                    "Location, phone-state, Bluetooth and notification access are used only for corresponding features and remain subject to Android permission controls. SIM line/subscription metadata has a separate optional READ_PHONE_NUMBERS runtime permission on Android 8.0+; it does not grant access to call logs or audio. Denied or unavailable access must be shown as unavailable, not bypassed.",
                     style = MaterialTheme.typography.bodySmall,
                     color = PhosphorTextSecondary
                 )
