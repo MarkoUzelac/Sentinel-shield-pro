@@ -51,6 +51,9 @@ jobs:
       - name: Build debug validation APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
+      - name: Create report directory
+        run: mkdir -p security-reports/mobsf
+
       - name: Start ephemeral MobSF 4.7.1 container
         shell: bash
         run: |
@@ -132,7 +135,16 @@ jobs:
             -o security-reports/mobsf/report.pdf
 
           test -s security-reports/mobsf/report.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("security-reports/mobsf/report.json").read_text())
+          if not isinstance(report, dict) or report.get("error"):
+              raise SystemExit(f"MobSF did not return a valid analysis report: {report}")
+          PY
           test -s security-reports/mobsf/report.pdf
+          pdf_magic="$(head -c 5 security-reports/mobsf/report.pdf)"
+          test "${pdf_magic}" = "%PDF-"
           sha256sum "${apk}" security-reports/mobsf/report.json security-reports/mobsf/report.pdf \
             > security-reports/mobsf/SHA256SUMS.txt
 
@@ -146,14 +158,21 @@ jobs:
             echo "Dynamic analysis: NOT PERFORMED (requires Android emulator/device integration)"
           } > security-reports/mobsf/ASSESSMENT.txt
 
+      - name: Collect MobSF container logs
+        if: always()
+        run: |
+          mkdir -p security-reports/mobsf
+          docker logs sentinel-mobsf > security-reports/mobsf/container.log 2>&1 || true
+
       - name: Stop MobSF container
         if: always()
         run: docker rm --force sentinel-mobsf || true
 
       - name: Upload private MobSF assessment
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mobsf-static-debug-apk-${{ github.sha }}
           path: security-reports/mobsf/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
