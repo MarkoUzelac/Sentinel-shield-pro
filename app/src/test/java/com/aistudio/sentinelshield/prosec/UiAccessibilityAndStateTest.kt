@@ -311,10 +311,10 @@ class UiAccessibilityAndStateTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("About Sentinel Shield PRO").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("CAPABILITIES").assertIsDisplayed()
-        composeRule.onNodeWithText("PRIVACY & PERMISSIONS").assertIsDisplayed()
-        composeRule.onNodeWithText("SECURITY LIMITATIONS").assertIsDisplayed()
-        composeRule.onNodeWithText("RELEASE VERIFICATION").assertIsDisplayed()
+        composeRule.onNodeWithText("CAPABILITIES").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("PRIVACY & PERMISSIONS").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("SECURITY LIMITATIONS").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("RELEASE VERIFICATION").performScrollTo().assertIsDisplayed()
     }
 
     @Test
