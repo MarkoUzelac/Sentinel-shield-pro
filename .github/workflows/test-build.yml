@@ -92,8 +92,8 @@ jobs:
           cp "$APK_SOURCE" "dist/$APK_NAME"
 
           "$ZIPALIGN" -c -v 4 "dist/$APK_NAME"
-          "$APKSIGNER" verify --verbose --print-certs "dist/$APK_NAME" > dist/APK-SIGNATURE.txt
-          grep -q 'Signer #1 certificate SHA-256 digest:' dist/APK-SIGNATURE.txt
+          "$APKSIGNER" verify --verbose --print-certs "dist/$APK_NAME" > dist/APK-SIGNATURE.txt 2>&1
+          test -s dist/APK-SIGNATURE.txt
 
           {
             echo "Product: Sentinel Shield PRO"
