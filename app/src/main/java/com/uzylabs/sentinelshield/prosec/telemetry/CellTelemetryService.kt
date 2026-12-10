@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
 import android.Manifest
 import android.app.Notification
@@ -29,9 +29,9 @@ import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.aistudio.sentinelshield.prosec.MainActivity
-import com.aistudio.sentinelshield.prosec.model.CellSignalMetric
-import com.aistudio.sentinelshield.prosec.model.CellularSnapshot
+import com.uzylabs.sentinelshield.prosec.MainActivity
+import com.uzylabs.sentinelshield.prosec.model.CellSignalMetric
+import com.uzylabs.sentinelshield.prosec.model.CellularSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -232,7 +232,7 @@ class CellTelemetryService : Service() {
                 .getOrElse {
                     CellularSnapshot(
                         capturedAt = "UNAVAILABLE",
-                        status = com.aistudio.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
+                        status = com.uzylabs.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
                         provenance = "telephony_error",
                         freshnessMs = null
                     )
@@ -664,7 +664,7 @@ class CellTelemetryService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(body)
-            .setSmallIcon(com.aistudio.sentinelshield.prosec.R.drawable.ic_sentinel_notification)
+            .setSmallIcon(com.uzylabs.sentinelshield.prosec.R.drawable.ic_sentinel_notification)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -692,11 +692,11 @@ class CellTelemetryService : Service() {
         const val CHANNEL_ID = "sentinel_cell_telemetry"
         const val NOTIFICATION_ID = 4109
 
-        const val ACTION_START_SERVICE = "com.aistudio.sentinelshield.prosec.telemetry.action.START_CELL_TELEMETRY"
-        const val ACTION_STOP_SERVICE = "com.aistudio.sentinelshield.prosec.telemetry.action.STOP_CELL_TELEMETRY"
+        const val ACTION_START_SERVICE = "com.uzylabs.sentinelshield.prosec.telemetry.action.START_CELL_TELEMETRY"
+        const val ACTION_STOP_SERVICE = "com.uzylabs.sentinelshield.prosec.telemetry.action.STOP_CELL_TELEMETRY"
         const val ACTION_STOP = ACTION_STOP_SERVICE
-        const val ACTION_DISABLE_WORKMANAGER = "com.aistudio.sentinelshield.prosec.telemetry.action.DISABLE_WORKMANAGER"
-        const val ACTION_CELL_TELEMETRY_UPDATED = "com.aistudio.sentinelshield.prosec.telemetry.CELL_TELEMETRY_UPDATED"
+        const val ACTION_DISABLE_WORKMANAGER = "com.uzylabs.sentinelshield.prosec.telemetry.action.DISABLE_WORKMANAGER"
+        const val ACTION_CELL_TELEMETRY_UPDATED = "com.uzylabs.sentinelshield.prosec.telemetry.CELL_TELEMETRY_UPDATED"
 
         const val EXTRA_CELL_COUNT = "extra_cell_count"
         const val EXTRA_SERVING_TECH = "extra_serving_tech"

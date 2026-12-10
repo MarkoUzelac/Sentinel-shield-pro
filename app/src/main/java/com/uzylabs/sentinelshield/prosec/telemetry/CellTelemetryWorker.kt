@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
 import android.content.Context
 import androidx.core.content.edit

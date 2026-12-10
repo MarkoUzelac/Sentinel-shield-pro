@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
 import android.Manifest
 import android.content.Context
@@ -8,10 +8,10 @@ import android.os.SystemClock
 import android.telephony.*
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
-import com.aistudio.sentinelshield.prosec.model.CellEvidence
-import com.aistudio.sentinelshield.prosec.model.CellularSnapshot
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.model.SubscriptionEvidence
+import com.uzylabs.sentinelshield.prosec.model.CellEvidence
+import com.uzylabs.sentinelshield.prosec.model.CellularSnapshot
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.SubscriptionEvidence
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

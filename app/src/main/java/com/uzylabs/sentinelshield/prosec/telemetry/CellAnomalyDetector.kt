@@ -1,8 +1,8 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceLogDao
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceLogEntity
-import com.aistudio.sentinelshield.prosec.data.local.CellEntity
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogDao
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
+import com.uzylabs.sentinelshield.prosec.data.local.CellEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

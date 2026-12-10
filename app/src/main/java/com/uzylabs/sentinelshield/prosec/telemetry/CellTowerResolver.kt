@@ -1,8 +1,8 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
-import com.aistudio.sentinelshield.prosec.model.CellCoordinates
-import com.aistudio.sentinelshield.prosec.model.CellEvidence
-import com.aistudio.sentinelshield.prosec.model.TowerLocationConfidence
+import com.uzylabs.sentinelshield.prosec.model.CellCoordinates
+import com.uzylabs.sentinelshield.prosec.model.CellEvidence
+import com.uzylabs.sentinelshield.prosec.model.TowerLocationConfidence
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

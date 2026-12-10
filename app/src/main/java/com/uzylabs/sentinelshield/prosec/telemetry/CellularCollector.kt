@@ -1,7 +1,7 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
 import android.content.Context
-import com.aistudio.sentinelshield.prosec.model.CellularSnapshot
+import com.uzylabs.sentinelshield.prosec.model.CellularSnapshot
 
 /**
  * Delegate collector wrapping CellularRepository.

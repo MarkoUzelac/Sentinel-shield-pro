@@ -1,6 +1,6 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
 
 data class FreshnessResult(
     val ageMillis: Long?,
