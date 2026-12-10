@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import androidx.test.core.app.ApplicationProvider
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,7 +27,7 @@ class CellTelemetryForegroundServiceManifestTest {
         val permissions = packageInfo.requestedPermissions?.toSet().orEmpty()
 
         assertTrue(Manifest.permission.ACCESS_FINE_LOCATION in permissions)
-        assertTrue(Manifest.permission.READ_PHONE_NUMBERS in permissions)
+        assertFalse(Manifest.permission.READ_PHONE_NUMBERS in permissions)
         assertTrue(Manifest.permission.ACCESS_COARSE_LOCATION in permissions)
         assertTrue(Manifest.permission.READ_PHONE_STATE in permissions)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE_LOCATION in permissions)
@@ -42,9 +41,8 @@ class CellTelemetryForegroundServiceManifestTest {
         assertTrue(
             serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION != 0
         )
-        assertEquals(
-            0,
-            serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        assertFalse(
+            serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC != 0
         )
     }
 }
