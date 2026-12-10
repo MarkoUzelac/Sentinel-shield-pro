@@ -260,7 +260,7 @@ class ProductionReadinessRobolectricTest {
         composeRule.onNodeWithText("0/2 CORE TELEMETRY PERMISSIONS GRANTED").assertIsDisplayed()
         composeRule.onNodeWithTag("perm_manager_request_all").assertIsDisplayed()
 
-        // Now grant all 3 requested permissions and verify repository catches transition
+        // Now grant both required permissions and verify repository catches transition
         shadowApp.grantPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.READ_PHONE_STATE,
