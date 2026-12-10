@@ -102,6 +102,25 @@ class ProductionReadinessRobolectricTest {
     }
 
     @Test
+    fun cellularIdentityCollection_requiresFineLocation_notCoarseOnly() {
+        val shadowApp = shadowOf(context as Application)
+        shadowApp.grantPermissions(
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.READ_PHONE_STATE
+        )
+        shadowApp.denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+
+        val repository = com.aistudio.sentinelshield.prosec.telemetry.CellularRepository(context)
+        val snapshot = repository.getCellularSnapshot()
+
+        assertEquals(
+            com.aistudio.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
+            snapshot.status
+        )
+        assertEquals("runtime_permission_missing", snapshot.provenance)
+    }
+
+    @Test
     fun sentinelDatabase_executeRealRoomCrudAndReactiveFlows() = runBlocking {
         val repo = CellRepository.fromDatabase(sentinelDatabase)
 
