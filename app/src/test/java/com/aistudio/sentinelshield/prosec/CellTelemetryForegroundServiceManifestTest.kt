@@ -28,6 +28,7 @@ class CellTelemetryForegroundServiceManifestTest {
         val permissions = packageInfo.requestedPermissions?.toSet().orEmpty()
 
         assertTrue(Manifest.permission.ACCESS_FINE_LOCATION in permissions)
+        assertTrue(Manifest.permission.ACCESS_COARSE_LOCATION in permissions)
         assertTrue(Manifest.permission.READ_PHONE_STATE in permissions)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE_LOCATION in permissions)
         assertFalse(Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC in permissions)
