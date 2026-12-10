@@ -1,10 +1,10 @@
-package com.aistudio.sentinelshield.prosec.repositories
+package com.uzylabs.sentinelshield.prosec.repositories
 
-import com.aistudio.sentinelshield.prosec.data.local.NearbyDeviceEntity
-import com.aistudio.sentinelshield.prosec.model.BleEvidence
-import com.aistudio.sentinelshield.prosec.model.WifiEvidence
-import com.aistudio.sentinelshield.prosec.telemetry.BleCollector
-import com.aistudio.sentinelshield.prosec.telemetry.WifiCollector
+import com.uzylabs.sentinelshield.prosec.data.local.NearbyDeviceEntity
+import com.uzylabs.sentinelshield.prosec.model.BleEvidence
+import com.uzylabs.sentinelshield.prosec.model.WifiEvidence
+import com.uzylabs.sentinelshield.prosec.telemetry.BleCollector
+import com.uzylabs.sentinelshield.prosec.telemetry.WifiCollector
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class BluetoothRepository(
     private val collector: BleCollector,
-    private val nearbyDeviceDao: com.aistudio.sentinelshield.prosec.data.local.NearbyDeviceDao? = null
+    private val nearbyDeviceDao: com.uzylabs.sentinelshield.prosec.data.local.NearbyDeviceDao? = null
 ) {
 
     val bleEvidence: StateFlow<BleEvidence> = collector.bleEvidence

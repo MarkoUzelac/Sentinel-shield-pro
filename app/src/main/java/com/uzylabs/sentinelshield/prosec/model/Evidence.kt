@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.model
+package com.uzylabs.sentinelshield.prosec.model
 
 /**
  * Standard evidence status values representing observation quality and freshness.

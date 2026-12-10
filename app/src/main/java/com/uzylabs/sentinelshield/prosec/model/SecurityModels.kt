@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.model
+package com.uzylabs.sentinelshield.prosec.model
 
 /**
  * Initialization sequence status codes derived strictly from real device checks.
