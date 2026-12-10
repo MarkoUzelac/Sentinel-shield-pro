@@ -466,6 +466,7 @@ class ProductionReadinessRobolectricTest {
                             freshnessMs = null
                         )
                     ),
+                    vpnState = com.aistudio.sentinelshield.prosec.model.VpnTunnelState(),
                     persistedRecordCount = 0,
                     openCellIdConfig = com.aistudio.sentinelshield.prosec.model.OpenCellIdConfig(),
                     customSatelliteUrl = "",
@@ -476,6 +477,8 @@ class ProductionReadinessRobolectricTest {
                     onStartService = {},
                     onStopService = {},
                     onToggleWorkManager = {},
+                    onToggleDnsCategory = { _, _ -> },
+                    onUpdateDnsBlockerConfig = {},
                     onOpenPermissionWizard = {},
                     onOpenNotifications = {},
                     onOpenEvidenceArchive = {},
@@ -489,5 +492,14 @@ class ProductionReadinessRobolectricTest {
         composeRule.onNodeWithTag("settings_sat_eox_chip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_sat_esri_chip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_battery_optimization_button").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun configureAppCheck_whenFirebaseUninitialized_skipsGracefullyWithoutThrowing() {
+        val intentWithToken = Intent().apply {
+            putExtra("FIREBASE_APPCHECK_DEBUG_TOKEN", "debug-secret-token")
+        }
+        com.aistudio.sentinelshield.prosec.ai.configureAppCheck(context, intentWithToken)
+        assertTrue(com.google.firebase.FirebaseApp.getApps(context).isEmpty())
     }
 }

@@ -20,10 +20,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aistudio.sentinelshield.prosec.model.DnsBlockerConfig
 import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
+import com.aistudio.sentinelshield.prosec.model.IocCategory
 import com.aistudio.sentinelshield.prosec.model.OpenCellIdConfig
 import com.aistudio.sentinelshield.prosec.model.PermissionDashboardState
 import com.aistudio.sentinelshield.prosec.model.SentinelSystemState
+import com.aistudio.sentinelshield.prosec.model.VpnTunnelState
 import com.aistudio.sentinelshield.prosec.ui.components.TacticalCard
 import com.aistudio.sentinelshield.prosec.ui.components.TelemetryRow
 import com.aistudio.sentinelshield.prosec.ui.theme.*
@@ -31,6 +34,7 @@ import com.aistudio.sentinelshield.prosec.ui.theme.*
 @Composable
 fun VpnSettingsScreen(
     state: SentinelSystemState,
+    vpnState: VpnTunnelState,
     persistedRecordCount: Int = 0,
     openCellIdConfig: OpenCellIdConfig,
     customSatelliteUrl: String,
@@ -43,6 +47,8 @@ fun VpnSettingsScreen(
     onStopService: () -> Unit,
     onToggleWorkManager: (Boolean) -> Unit,
     onClearHistory: () -> Unit = {},
+    onToggleDnsCategory: (IocCategory, Boolean) -> Unit,
+    onUpdateDnsBlockerConfig: (DnsBlockerConfig) -> Unit,
     onOpenPermissionWizard: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenEvidenceArchive: () -> Unit,
@@ -197,6 +203,186 @@ fun VpnSettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = openCellIdConfig.attribution, fontSize = 9.sp, color = TextMuted)
+            }
+
+            // Local DNS Blocker & IOC Feed Categories Card
+            TacticalCard(
+                title = "Local DNS Blocker & IOC Categories",
+                icon = Icons.Default.Security,
+                status = EvidenceStatus.ACTIVE
+            ) {
+                Text(
+                    text = "Selectively toggle threat intelligence and IOC feed categories for the local DNS privacy firewall.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val blockerConfig = vpnState.dnsBlockerConfig
+
+                // Spyware C2 Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(text = "Spyware C2", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
+                        Text(text = "Citizen Lab & Amnesty Tech IOCs (Verified)", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+                    }
+                    Switch(
+                        checked = blockerConfig.spywareC2Enabled,
+                        onCheckedChange = { onToggleDnsCategory(IocCategory.SPYWARE_C2, it) },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_spyware_c2")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Malware Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(text = "Malware", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
+                        Text(text = "URLhaus & ThreatFox Feed IOCs", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+                    }
+                    Switch(
+                        checked = blockerConfig.malwareEnabled,
+                        onCheckedChange = { onToggleDnsCategory(IocCategory.MALWARE, it) },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_malware")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Trackers Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(text = "Trackers", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
+                        Text(text = "Ad-tech & telemetry analytics domains", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+                    }
+                    Switch(
+                        checked = blockerConfig.trackersEnabled,
+                        onCheckedChange = { onToggleDnsCategory(IocCategory.TRACKERS, it) },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_trackers")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Include Unverified Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(text = "Include Unverified Feeds", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
+                        Text(text = "Opt-in to unverified automated feeds", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+                    }
+                    Switch(
+                        checked = blockerConfig.includeUnverified,
+                        onCheckedChange = { onUpdateDnsBlockerConfig(blockerConfig.copy(includeUnverified = it)) },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_unverified")
+                    )
+                }
+            }
+
+            // Local DNS Blocker & IOC Feed Categories Card
+            TacticalCard(
+                title = "Local DNS Blocker & IOC Categories",
+                icon = Icons.Default.Security,
+                status = EvidenceStatus.ACTIVE
+            ) {
+                Text(
+                    text = "Selectively toggle threat intelligence and IOC feed categories for the local DNS privacy firewall.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val blockerConfig = vpnState.dnsBlockerConfig
+
+                // Spyware C2 Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(text = "Spyware C2", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
+                        Text(text = "Citizen Lab & Amnesty Tech IOCs (Verified)", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+                    }
+                    Switch(
+                        checked = blockerConfig.spywareC2Enabled,
+                        onCheckedChange = { onToggleDnsCategory(IocCategory.SPYWARE_C2, it) },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_spyware_c2")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Malware Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(text = "Malware", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
+                        Text(text = "URLhaus & ThreatFox Feed IOCs", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+                    }
+                    Switch(
+                        checked = blockerConfig.malwareEnabled,
+                        onCheckedChange = { onToggleDnsCategory(IocCategory.MALWARE, it) },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_malware")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Trackers Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(text = "Trackers", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
+                        Text(text = "Ad-tech & telemetry analytics domains", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+                    }
+                    Switch(
+                        checked = blockerConfig.trackersEnabled,
+                        onCheckedChange = { onToggleDnsCategory(IocCategory.TRACKERS, it) },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_trackers")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Include Unverified Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(text = "Include Unverified Feeds", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
+                        Text(text = "Opt-in to unverified automated feeds", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+                    }
+                    Switch(
+                        checked = blockerConfig.includeUnverified,
+                        onCheckedChange = { onUpdateDnsBlockerConfig(blockerConfig.copy(includeUnverified = it)) },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_unverified")
+                    )
+                }
             }
 
             // MapLibre Built-In Satellite Imagery Presets (zero manual URL entry)

@@ -83,8 +83,12 @@ class GeminiApiService {
     }.catch { throwable ->
         if (throwable is CancellationException) throw throwable
         Log.e(TAG, "Streaming intelligence analysis failed", throwable)
-        val message = when (throwable) {
-            is TimeoutCancellationException -> "Analysis timed out after 60 seconds. Please retry."
+        val message = when {
+            throwable is TimeoutCancellationException ->
+                "Analysis timed out after 60 seconds. Please retry."
+            throwable is IllegalStateException &&
+                throwable.message?.contains("Default FirebaseApp is not initialized", ignoreCase = true) == true ->
+                "Firebase is not configured for this build (missing app/google-services.json). Provision Firebase to enable AI analysis."
             else -> throwable.localizedMessage ?: "Firebase AI Logic request failed."
         }
         emit(GeminiAnalysisState.Error(message))
