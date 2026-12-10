@@ -357,7 +357,6 @@ fun PermissionManagerPanel(
                 val icon: ImageVector = when (item.feature) {
                     ManagedPermissionFeature.FINE_LOCATION -> Icons.Default.MyLocation
                     ManagedPermissionFeature.PHONE_STATE -> Icons.Default.CellTower
-                    ManagedPermissionFeature. -> Icons.Default.SimCard
                 }
                 val badge = when (item.disposition) {
                     RuntimeGrantDisposition.GRANTED -> "GRANTED"
