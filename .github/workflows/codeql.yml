@@ -44,8 +44,12 @@ jobs:
         uses: github/codeql-action/init@v3
         with:
           languages: java-kotlin
-          # Kotlin requires a build step; "none" is not a supported build mode.
-          build-mode: autobuild
+          # Release assembly intentionally requires production signing secrets.
+          # Compile debug sources explicitly so CodeQL never invokes release signing.
+          build-mode: manual
+
+      - name: Build Java and Kotlin sources for CodeQL
+        run: ./gradlew --no-daemon --stacktrace :app:compileDebugKotlin :app:compileDebugJavaWithJavac
 
       - name: Perform CodeQL analysis without GitHub Code Scanning upload
         uses: github/codeql-action/analyze@v3
