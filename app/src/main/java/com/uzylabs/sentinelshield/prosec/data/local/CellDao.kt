@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.data.local
+package com.uzylabs.sentinelshield.prosec.data.local
 
 import androidx.room.Dao
 import androidx.room.Delete

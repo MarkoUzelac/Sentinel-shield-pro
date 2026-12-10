@@ -1,6 +1,6 @@
-package com.aistudio.sentinelshield.prosec.data.local
+package com.uzylabs.sentinelshield.prosec.data.local
 
-import com.aistudio.sentinelshield.prosec.model.CellEntity as DomainCellEntity
+import com.uzylabs.sentinelshield.prosec.model.CellEntity as DomainCellEntity
 import kotlinx.coroutines.flow.Flow
 
 /**
