@@ -1,4 +1,4 @@
-name: Sentinel Shield PRO - Build and Release
+name: Sentinel Shield PRO - Signed Production Release
 
 on:
   push:
@@ -12,7 +12,7 @@ on:
         default: v1.0.0
         type: string
       publish_release:
-        description: Publish a GitHub Release after a successful signed build
+        description: Publish the verified signed release in this private source repository
         required: true
         default: false
         type: boolean
@@ -25,15 +25,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify:
-    name: Test, lint, debug APK, optional signed release
+  signed_release:
+    name: Test, build, sign and verify production APK/AAB
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     outputs:
       version: ${{ steps.version.outputs.value }}
       tag: ${{ steps.version.outputs.tag }}
       version_code: ${{ steps.version.outputs.code }}
-      signed: ${{ steps.sign.outputs.signed }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -56,14 +55,6 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Cache Android SDK platforms and build-tools
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.ANDROID_HOME }}/platforms
-            ${{ env.ANDROID_HOME }}/build-tools
-          key: android-sdk-36.1-${{ runner.os }}
-
       - name: Install Android SDK packages
         shell: bash
         run: |
@@ -77,14 +68,17 @@ jobs:
       - name: Determine release version
         id: version
         shell: bash
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
-          elif [[ -n "${{ inputs.release_tag }}" ]]; then
-            TAG="${{ inputs.release_tag }}"
+          elif [[ -n "${INPUT_RELEASE_TAG}" ]]; then
+            TAG="${INPUT_RELEASE_TAG}"
           else
-            TAG="v1.0.0"
+            echo "::error::A release tag is required."
+            exit 1
           fi
           if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
             echo "::error::Invalid semantic version tag: ${TAG}"
@@ -102,111 +96,144 @@ jobs:
           echo "value=${NAME}" >> "$GITHUB_OUTPUT"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
 
-      - name: Firebase google-services.json notice
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -f app/google-services.json ]]; then
-            echo "app/google-services.json is present. Firebase AI Logic can initialize."
-          else
-            echo "::notice title=Firebase is optional::app/google-services.json is absent. The google-services plugin is set to MissingGoogleServicesStrategy.WARN, so the build continues. Copy app/google-services.json.example to app/google-services.json to enable Firebase AI Logic. Do not commit the real file."
-          fi
-
-      - name: Unit tests
+      - name: Run unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace -PVERSION_NAME=${{ steps.version.outputs.value }} -PVERSION_CODE=${{ steps.version.outputs.code }}
 
-      - name: Android lint gate
+      - name: Run Android lint
         run: gradle :app:lintDebug --no-daemon --stacktrace -PVERSION_NAME=${{ steps.version.outputs.value }} -PVERSION_CODE=${{ steps.version.outputs.code }}
 
-      - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace -PVERSION_NAME=${{ steps.version.outputs.value }} -PVERSION_CODE=${{ steps.version.outputs.code }}
-
-      - name: Package debug APK and checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK_PATH"
-          cp "$APK_PATH" "dist/SentinelShieldPRO-${{ steps.version.outputs.value }}-debug.apk"
-          cd dist
-          sha256sum *.apk > SHA256SUMS.txt
-          sha256sum -c SHA256SUMS.txt
-
-      - name: Signed release when secrets exist
-        id: sign
+      - name: Validate signing configuration and restore keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          EXPECTED_CERT_SHA256: ${{ vars.PRODUCTION_CERT_SHA256 }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${KEYSTORE_BASE64}" || -z "${STORE_PASSWORD}" || -z "${KEY_PASSWORD}" || -z "${KEY_ALIAS}" ]]; then
-            echo "::notice title=Release signing skipped::KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD, and KEY_ALIAS are not all set. The debug APK is the CI artifact. Add those four repository secrets to produce a signed APK and AAB. This step does not fail the workflow."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          umask 077
+
+          for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_PASSWORD KEY_ALIAS; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error title=Production signing is not configured::Missing required Actions secret: ${name}. Configure it once in repository Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+
+          if [[ -z "${EXPECTED_CERT_SHA256}" ]]; then
+            echo "::error title=Signer identity is not pinned::Set the repository Actions variable PRODUCTION_CERT_SHA256 to the approved production certificate SHA-256 fingerprint."
+            exit 1
           fi
-          echo "${KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/release-upload.jks"
-          test -s "${RUNNER_TEMP}/release-upload.jks"
-          export KEYSTORE_PATH="${RUNNER_TEMP}/release-upload.jks"
-          gradle :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace \
+
+          KEYSTORE_FILE="${RUNNER_TEMP}/sentinelshield-production.jks"
+          printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_FILE}"
+          chmod 600 "${KEYSTORE_FILE}"
+          test -s "${KEYSTORE_FILE}"
+
+          keytool -list -keystore "${KEYSTORE_FILE}" -alias "${KEY_ALIAS}" -storepass:env STORE_PASSWORD >/dev/null
+
+          echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+          echo "Production keystore file and alias validated; secret values were not printed."
+
+      - name: Build signed release APK and AAB
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:validateReleaseSigning :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace \
             -PVERSION_NAME=${{ steps.version.outputs.value }} \
             -PVERSION_CODE=${{ steps.version.outputs.code }}
+
+      - name: Verify package identity, signatures and checksums
+        id: verify
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.PRODUCTION_CERT_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
           VERSION="${{ steps.version.outputs.value }}"
+          VERSION_CODE="${{ steps.version.outputs.code }}"
           APK="app/build/outputs/apk/release/app-release.apk"
           AAB="app/build/outputs/bundle/release/app-release.aab"
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          AAPT="$(find "${ANDROID_HOME}/build-tools" -name aapt -type f | sort -V | tail -1)"
+
           test -s "$APK"
           test -s "$AAB"
+          test -n "$APKSIGNER"
+          test -n "$AAPT"
+
+          BADGING="$("$AAPT" dump badging "$APK")"
+          grep -F "package: name='com.aistudio.sentinelshield.prosec' versionCode='${VERSION_CODE}' versionName='${VERSION}'" <<<"$BADGING"
+          if grep -q "application-debuggable" <<<"$BADGING"; then
+            echo "::error::Release APK is marked debuggable."
+            exit 1
+          fi
+
           mkdir -p dist
           cp "$APK" "dist/SentinelShieldPRO-${VERSION}-release.apk"
           cp "$AAB" "dist/SentinelShieldPRO-${VERSION}-release.aab"
-          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -1)"
-          test -n "$APKSIGNER"
+
+          "$APKSIGNER" verify --verbose --print-certs "dist/SentinelShieldPRO-${VERSION}-release.apk" > dist/APK-SIGNATURE.txt
+          jarsigner -verify -certs -verbose "dist/SentinelShieldPRO-${VERSION}-release.aab" > dist/AAB-SIGNATURE.txt
+
+          ACTUAL_CERT="$(grep -m1 'Signer #1 certificate SHA-256 digest:' dist/APK-SIGNATURE.txt | awk -F': ' '{print $2}' | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
+          EXPECTED_CERT="$(printf '%s' "${EXPECTED_CERT_SHA256}" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
+          if [[ -z "$ACTUAL_CERT" || "$ACTUAL_CERT" != "$EXPECTED_CERT" ]]; then
+            echo "::error title=Production signer mismatch::The APK signer does not match PRODUCTION_CERT_SHA256. Release publication is blocked."
+            exit 1
+          fi
+
           (
             cd dist
-            sha256sum *.apk *.aab > SHA256SUMS.txt
+            sha256sum SentinelShieldPRO-${VERSION}-release.apk SentinelShieldPRO-${VERSION}-release.aab > SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
-            {
-              echo "== SentinelShieldPRO-${VERSION}-release.apk"
-              "$APKSIGNER" verify --print-certs "SentinelShieldPRO-${VERSION}-release.apk"
-              echo "== SentinelShieldPRO-${VERSION}-release.aab"
-              jarsigner -verify -certs -verbose "SentinelShieldPRO-${VERSION}-release.aab"
-            } > SIGNING-CERTS.txt
           )
-          echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Upload build artifacts
+          echo "Production APK and AAB signatures verified; signer fingerprint matches the pinned repository variable."
+
+      - name: Upload signed production artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sentinel-shield-${{ steps.version.outputs.tag }}
-          path: dist/*
+          name: sentinel-shield-${{ steps.version.outputs.tag }}-signed
+          path: |
+            dist/SentinelShieldPRO-${{ steps.version.outputs.value }}-release.apk
+            dist/SentinelShieldPRO-${{ steps.version.outputs.value }}-release.aab
+            dist/SHA256SUMS.txt
+            dist/APK-SIGNATURE.txt
+            dist/AAB-SIGNATURE.txt
           if-no-files-found: error
           retention-days: 30
 
+      - name: Remove temporary keystore
+        if: always()
+        shell: bash
+        run: |
+          rm -f "${RUNNER_TEMP}/sentinelshield-production.jks"
+
   publish:
-    name: Publish verified GitHub Release
-    needs: verify
-    if: needs.verify.outputs.signed == 'true' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release))
+    name: Publish verified signed GitHub Release
+    needs: signed_release
+    if: needs.signed_release.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release))
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Download signed artifacts
+      - name: Download signed production artifacts
         uses: actions/download-artifact@v4
         with:
-          name: sentinel-shield-${{ needs.verify.outputs.tag }}
+          name: sentinel-shield-${{ needs.signed_release.outputs.tag }}-signed
           path: dist
 
-      - name: Publish signed release
+      - name: Publish signed release in private source repository
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.verify.outputs.tag }}
-          name: Sentinel Shield PRO ${{ needs.verify.outputs.tag }}
+          tag_name: ${{ needs.signed_release.outputs.tag }}
+          name: Sentinel Shield PRO ${{ needs.signed_release.outputs.tag }}
           body_path: RELEASE_NOTES.md
           files: |
-            dist/*
+            dist/SentinelShieldPRO-${{ needs.signed_release.outputs.version }}-release.apk
+            dist/SentinelShieldPRO-${{ needs.signed_release.outputs.version }}-release.aab
+            dist/SHA256SUMS.txt
+            dist/APK-SIGNATURE.txt
+            dist/AAB-SIGNATURE.txt
           draft: false
           prerelease: false
