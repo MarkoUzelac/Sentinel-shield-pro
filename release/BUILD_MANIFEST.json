@@ -1,19 +1,23 @@
 {
   "appName": "Sentinel Shield PRO",
-  "packageName": "com.aistudio.sentinelshield.prosec",
+  "developer": "UZY LABS",
+  "packageName": "com.uzylabs.sentinelshield.prosec",
   "versionName": "1.0.0",
   "versionCode": 1,
   "minSdk": 24,
   "targetSdk": 36,
   "compileSdk": "36.1",
-  "buildType": "debug",
-  "artifact": "release/SentinelShieldPRO-v1.0.0-debug.apk",
-  "sha256": "c12013f61a8f49949a01e514387c695d5d43586faaa4778c5891d405b3a02df4",
-  "signing": "debugConfig (production Play Store signing requires owner-controlled KEYSTORE_PATH, STORE_PASSWORD, and KEY_PASSWORD)",
+  "buildType": "not-built-after-package-migration",
+  "artifact": null,
+  "sha256": null,
+  "signing": "Production keystore generated; production artifact not yet built or verified for the new package identity.",
+  "status": "MIGRATION_PENDING_CI",
   "verification": {
-    "assembleDebug": "PASSED",
-    "testDebugUnitTest": "72/72 PASSED across 13 test suites",
-    "lintDebug": "0 errors"
-  },
-  "timestamp": "2026-12-06T20:38:28Z"
+    "packageMigration": "APPLIED_ON_WORK_BRANCH",
+    "compile": "NOT_RUN_AFTER_PACKAGE_MIGRATION",
+    "unitTests": "NOT_RUN_AFTER_PACKAGE_MIGRATION",
+    "lint": "NOT_RUN_AFTER_PACKAGE_MIGRATION",
+    "productionApkSignature": "NOT_RUN",
+    "productionAabSignature": "NOT_RUN"
+  }
 }
