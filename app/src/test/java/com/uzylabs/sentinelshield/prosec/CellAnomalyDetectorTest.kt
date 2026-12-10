@@ -1,9 +1,9 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
-import com.aistudio.sentinelshield.prosec.data.local.CellEntity
-import com.aistudio.sentinelshield.prosec.telemetry.CellAnomalyDetector
-import com.aistudio.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel
-import com.aistudio.sentinelshield.prosec.telemetry.CellAnomalyType
+import com.uzylabs.sentinelshield.prosec.data.local.CellEntity
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyDetector
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before

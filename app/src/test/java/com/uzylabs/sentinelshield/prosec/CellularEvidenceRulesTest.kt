@@ -1,7 +1,7 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.telemetry.*
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.telemetry.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

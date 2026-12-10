@@ -1,12 +1,12 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
-import com.aistudio.sentinelshield.prosec.data.local.CellDao
-import com.aistudio.sentinelshield.prosec.data.local.CellEntity
-import com.aistudio.sentinelshield.prosec.model.MapStyleMode
-import com.aistudio.sentinelshield.prosec.model.SecurityClassification
-import com.aistudio.sentinelshield.prosec.model.TowerLocationConfidence
-import com.aistudio.sentinelshield.prosec.repositories.OpenStreetMapProvider
-import com.aistudio.sentinelshield.prosec.telemetry.CellTowerResolver
+import com.uzylabs.sentinelshield.prosec.data.local.CellDao
+import com.uzylabs.sentinelshield.prosec.data.local.CellEntity
+import com.uzylabs.sentinelshield.prosec.model.MapStyleMode
+import com.uzylabs.sentinelshield.prosec.model.SecurityClassification
+import com.uzylabs.sentinelshield.prosec.model.TowerLocationConfidence
+import com.uzylabs.sentinelshield.prosec.repositories.OpenStreetMapProvider
+import com.uzylabs.sentinelshield.prosec.telemetry.CellTowerResolver
 import com.wireguard.config.Config
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -62,9 +62,9 @@ class MasterUpgradeUnitTests {
 
     @Test
     fun openCellIdKeySanitizer_rejectsPlaceholders() {
-        assertEquals("", com.aistudio.sentinelshield.prosec.repositories.CellTowerRepository.sanitizeApiKey("OPENCELLID_API_KEY_DEFAULT_VALUE"))
-        assertEquals("", com.aistudio.sentinelshield.prosec.repositories.CellTowerRepository.sanitizeApiKey("   "))
-        assertEquals("pk.valid_token_123", com.aistudio.sentinelshield.prosec.repositories.CellTowerRepository.sanitizeApiKey(" pk.valid_token_123 "))
+        assertEquals("", com.uzylabs.sentinelshield.prosec.repositories.CellTowerRepository.sanitizeApiKey("OPENCELLID_API_KEY_DEFAULT_VALUE"))
+        assertEquals("", com.uzylabs.sentinelshield.prosec.repositories.CellTowerRepository.sanitizeApiKey("   "))
+        assertEquals("pk.valid_token_123", com.uzylabs.sentinelshield.prosec.repositories.CellTowerRepository.sanitizeApiKey(" pk.valid_token_123 "))
     }
 
     @Test
@@ -182,7 +182,7 @@ class MasterUpgradeUnitTests {
             }
         }
 
-        val repo = com.aistudio.sentinelshield.prosec.data.CellRepository(fakeDao)
+        val repo = com.uzylabs.sentinelshield.prosec.data.CellRepository(fakeDao)
         val insertedId = repo.insert(
             CellEntity.observation(
                 cellId = 9001L,

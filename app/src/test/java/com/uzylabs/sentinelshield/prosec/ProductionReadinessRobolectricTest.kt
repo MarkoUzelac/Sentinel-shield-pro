@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
 import android.Manifest
 import android.app.Application
@@ -18,20 +18,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.aistudio.sentinelshield.prosec.data.CellRepository
-import com.aistudio.sentinelshield.prosec.data.local.CellEntity
-import com.aistudio.sentinelshield.prosec.data.local.SentinelDatabase
-import com.aistudio.sentinelshield.prosec.repositories.MapRepository
-import com.aistudio.sentinelshield.prosec.repositories.NotificationRepository
-import com.aistudio.sentinelshield.prosec.repositories.PermissionRepository
-import com.aistudio.sentinelshield.prosec.repositories.SecurityRepository
-import com.aistudio.sentinelshield.prosec.repositories.VpnRepository
-import com.aistudio.sentinelshield.prosec.telemetry.CellTelemetryService
-import com.aistudio.sentinelshield.prosec.ui.CellTelemetryUiState
-import com.aistudio.sentinelshield.prosec.ui.CellViewModel
-import com.aistudio.sentinelshield.prosec.ui.PermissionManagerPanel
-import com.aistudio.sentinelshield.prosec.ui.screens.CellTelemetryScreen
-import com.aistudio.sentinelshield.prosec.ui.theme.MyApplicationTheme
+import com.uzylabs.sentinelshield.prosec.data.CellRepository
+import com.uzylabs.sentinelshield.prosec.data.local.CellEntity
+import com.uzylabs.sentinelshield.prosec.data.local.SentinelDatabase
+import com.uzylabs.sentinelshield.prosec.repositories.MapRepository
+import com.uzylabs.sentinelshield.prosec.repositories.NotificationRepository
+import com.uzylabs.sentinelshield.prosec.repositories.PermissionRepository
+import com.uzylabs.sentinelshield.prosec.repositories.SecurityRepository
+import com.uzylabs.sentinelshield.prosec.repositories.VpnRepository
+import com.uzylabs.sentinelshield.prosec.telemetry.CellTelemetryService
+import com.uzylabs.sentinelshield.prosec.ui.CellTelemetryUiState
+import com.uzylabs.sentinelshield.prosec.ui.CellViewModel
+import com.uzylabs.sentinelshield.prosec.ui.PermissionManagerPanel
+import com.uzylabs.sentinelshield.prosec.ui.screens.CellTelemetryScreen
+import com.uzylabs.sentinelshield.prosec.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -264,18 +264,18 @@ class ProductionReadinessRobolectricTest {
         assertTrue(mapRepo.getCurrentStyleJson().contains("openstreetmap.org"))
 
         val vpnRepo = VpnRepository(context, sentinelDatabase.evidenceLogDao())
-        assertEquals(com.aistudio.sentinelshield.prosec.model.VpnProtocol.WIREGUARD, vpnRepo.vpnState.value.protocol)
+        assertEquals(com.uzylabs.sentinelshield.prosec.model.VpnProtocol.WIREGUARD, vpnRepo.vpnState.value.protocol)
 
         val securityRepo = SecurityRepository(context, sentinelDatabase.evidenceLogDao())
         val deviceSnap = securityRepo.refreshDeviceSecurity()
         assertEquals(Build.VERSION.RELEASE ?: "Unknown", deviceSnap.androidVersion)
         val linkResult = securityRepo.inspectUrl("http://192.168.1.1/login")
-        assertEquals(com.aistudio.sentinelshield.prosec.model.SecurityClassification.SUSPICIOUS, linkResult.classification)
+        assertEquals(com.uzylabs.sentinelshield.prosec.model.SecurityClassification.SUSPICIOUS, linkResult.classification)
 
         val notifRepo = NotificationRepository(context, sentinelDatabase.notificationLogDao())
         assertNotNull(notifRepo.preferences.value)
 
-        val geminiService = com.aistudio.sentinelshield.prosec.ai.GeminiApiService()
+        val geminiService = com.uzylabs.sentinelshield.prosec.ai.GeminiApiService()
         val prompt = geminiService.buildDiagnosticPrompt(
             events = emptyList(),
             deviceSecurity = deviceSnap,
@@ -312,7 +312,7 @@ class ProductionReadinessRobolectricTest {
         // Simulate rapid Start -> Stop
         service.onStartCommand(startIntent, 0, 1)
         service.onStartCommand(stopIntent, 0, 2)
-        assertFalse(com.aistudio.sentinelshield.prosec.telemetry.SentinelTelemetryRepository.getInstance(context).serviceState.value.isForegroundRunning)
+        assertFalse(com.uzylabs.sentinelshield.prosec.telemetry.SentinelTelemetryRepository.getInstance(context).serviceState.value.isForegroundRunning)
 
         // Simulate direct ACTION_STOP_SERVICE delivery on a newly created foreground service instance
         val stopOnlyController = Robolectric.buildService(CellTelemetryService::class.java, stopIntent).create()
@@ -329,16 +329,16 @@ class ProductionReadinessRobolectricTest {
 
     @Test
     fun audioPreferences_defaultToSilentMasterAndUiSounds_andAudioManagerIsCrashSafe() {
-        val defaults = com.aistudio.sentinelshield.prosec.audio.AudioPreferences()
+        val defaults = com.uzylabs.sentinelshield.prosec.audio.AudioPreferences()
         assertFalse(defaults.masterAudioEnabled)
         assertFalse(defaults.uiSoundsEnabled)
         assertFalse(defaults.criticalAlarmOverride)
 
-        val repo = com.aistudio.sentinelshield.prosec.audio.AudioPreferencesRepository(context)
-        val manager = com.aistudio.sentinelshield.prosec.audio.SentinelAudioManager(context, repo)
-        manager.play(com.aistudio.sentinelshield.prosec.audio.SentinelSoundEffect.UI_CLICK)
-        manager.play(com.aistudio.sentinelshield.prosec.audio.SentinelSoundEffect.SCAN_START)
-        manager.playAnomaly(com.aistudio.sentinelshield.prosec.audio.SentinelSoundEffect.CELLULAR_ANOMALY, "test_sig")
+        val repo = com.uzylabs.sentinelshield.prosec.audio.AudioPreferencesRepository(context)
+        val manager = com.uzylabs.sentinelshield.prosec.audio.SentinelAudioManager(context, repo)
+        manager.play(com.uzylabs.sentinelshield.prosec.audio.SentinelSoundEffect.UI_CLICK)
+        manager.play(com.uzylabs.sentinelshield.prosec.audio.SentinelSoundEffect.SCAN_START)
+        manager.playAnomaly(com.uzylabs.sentinelshield.prosec.audio.SentinelSoundEffect.CELLULAR_ANOMALY, "test_sig")
         manager.release()
     }
 
@@ -376,9 +376,9 @@ class ProductionReadinessRobolectricTest {
         assertTrue(legacyPrefs.all.isEmpty())
 
         // OpenVPN must explicitly report missing native C++/GPLv2 binary / error without faking a connection
-        vpnRepo.selectProtocol(com.aistudio.sentinelshield.prosec.model.VpnProtocol.OPENVPN)
+        vpnRepo.selectProtocol(com.uzylabs.sentinelshield.prosec.model.VpnProtocol.OPENVPN)
         vpnRepo.connect()
-        assertEquals(com.aistudio.sentinelshield.prosec.model.VpnConnectionStatus.ERROR, vpnRepo.vpnState.value.connectionStatus)
+        assertEquals(com.uzylabs.sentinelshield.prosec.model.VpnConnectionStatus.ERROR, vpnRepo.vpnState.value.connectionStatus)
         val note = vpnRepo.vpnState.value.errorMessage.orEmpty()
         assertTrue(note.contains("OpenVPN", ignoreCase = true) && note.contains("unavailable", ignoreCase = true))
 
@@ -427,50 +427,50 @@ class ProductionReadinessRobolectricTest {
     fun vpnSettingsScreen_containsNoApiKeyOrTileUrlTextFields() {
         composeRule.setContent {
             MyApplicationTheme {
-                com.aistudio.sentinelshield.prosec.ui.screens.VpnSettingsScreen(
-                    state = com.aistudio.sentinelshield.prosec.model.SentinelSystemState(
-                        cellular = com.aistudio.sentinelshield.prosec.model.CellularSnapshot(
+                com.uzylabs.sentinelshield.prosec.ui.screens.VpnSettingsScreen(
+                    state = com.uzylabs.sentinelshield.prosec.model.SentinelSystemState(
+                        cellular = com.uzylabs.sentinelshield.prosec.model.CellularSnapshot(
                             capturedAt = "2026-11-26T00:00:00Z",
-                            status = com.aistudio.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
+                            status = com.uzylabs.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
                             provenance = "unit_test",
                             freshnessMs = null
                         ),
-                        gps = com.aistudio.sentinelshield.prosec.model.GpsEvidence(
+                        gps = com.uzylabs.sentinelshield.prosec.model.GpsEvidence(
                             capturedAt = "2026-11-26T00:00:00Z",
-                            status = com.aistudio.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
+                            status = com.uzylabs.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
                             provenance = "unit_test",
                             freshnessMs = null
                         ),
-                        wifi = com.aistudio.sentinelshield.prosec.model.WifiEvidence(
+                        wifi = com.uzylabs.sentinelshield.prosec.model.WifiEvidence(
                             capturedAt = "2026-11-26T00:00:00Z",
-                            status = com.aistudio.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
+                            status = com.uzylabs.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
                             provenance = "unit_test",
                             freshnessMs = null
                         ),
-                        ble = com.aistudio.sentinelshield.prosec.model.BleEvidence(
+                        ble = com.uzylabs.sentinelshield.prosec.model.BleEvidence(
                             capturedAt = "2026-11-26T00:00:00Z",
-                            status = com.aistudio.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
+                            status = com.uzylabs.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
                             provenance = "unit_test",
                             freshnessMs = null
                         ),
-                        network = com.aistudio.sentinelshield.prosec.model.NetworkEvidence(
+                        network = com.uzylabs.sentinelshield.prosec.model.NetworkEvidence(
                             capturedAt = "2026-11-26T00:00:00Z",
-                            status = com.aistudio.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
+                            status = com.uzylabs.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
                             provenance = "unit_test",
                             freshnessMs = null
                         ),
-                        vpn = com.aistudio.sentinelshield.prosec.model.VpnEvidence(
+                        vpn = com.uzylabs.sentinelshield.prosec.model.VpnEvidence(
                             capturedAt = "2026-11-26T00:00:00Z",
-                            status = com.aistudio.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
+                            status = com.uzylabs.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
                             provenance = "unit_test",
                             freshnessMs = null
                         )
                     ),
-                    vpnState = com.aistudio.sentinelshield.prosec.model.VpnTunnelState(),
+                    vpnState = com.uzylabs.sentinelshield.prosec.model.VpnTunnelState(),
                     persistedRecordCount = 0,
-                    openCellIdConfig = com.aistudio.sentinelshield.prosec.model.OpenCellIdConfig(),
+                    openCellIdConfig = com.uzylabs.sentinelshield.prosec.model.OpenCellIdConfig(),
                     customSatelliteUrl = "",
-                    permissionState = com.aistudio.sentinelshield.prosec.model.PermissionDashboardState(),
+                    permissionState = com.uzylabs.sentinelshield.prosec.model.PermissionDashboardState(),
                     onClearTowerCache = {},
                     onSaveSatelliteUrl = {},
                     onSetRefreshInterval = {},
@@ -499,7 +499,7 @@ class ProductionReadinessRobolectricTest {
         val intentWithToken = Intent().apply {
             putExtra("FIREBASE_APPCHECK_DEBUG_TOKEN", "debug-secret-token")
         }
-        com.aistudio.sentinelshield.prosec.ai.configureAppCheck(context, intentWithToken)
+        com.uzylabs.sentinelshield.prosec.ai.configureAppCheck(context, intentWithToken)
         assertTrue(com.google.firebase.FirebaseApp.getApps(context).isEmpty())
     }
 }

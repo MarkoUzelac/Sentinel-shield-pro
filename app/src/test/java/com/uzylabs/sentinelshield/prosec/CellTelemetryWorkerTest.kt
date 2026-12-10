@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
 import android.content.Context
 import android.os.SystemClock
@@ -8,14 +8,14 @@ import androidx.work.Configuration
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import com.aistudio.sentinelshield.prosec.data.local.SentinelDatabase
-import com.aistudio.sentinelshield.prosec.model.CellCoordinates
-import com.aistudio.sentinelshield.prosec.model.CellEvidence
-import com.aistudio.sentinelshield.prosec.model.CellularSnapshot
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.telemetry.CellTelemetryService
-import com.aistudio.sentinelshield.prosec.telemetry.CellTelemetryWorker
-import com.aistudio.sentinelshield.prosec.telemetry.SentinelTelemetryRepository
+import com.uzylabs.sentinelshield.prosec.data.local.SentinelDatabase
+import com.uzylabs.sentinelshield.prosec.model.CellCoordinates
+import com.uzylabs.sentinelshield.prosec.model.CellEvidence
+import com.uzylabs.sentinelshield.prosec.model.CellularSnapshot
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.telemetry.CellTelemetryService
+import com.uzylabs.sentinelshield.prosec.telemetry.CellTelemetryWorker
+import com.uzylabs.sentinelshield.prosec.telemetry.SentinelTelemetryRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

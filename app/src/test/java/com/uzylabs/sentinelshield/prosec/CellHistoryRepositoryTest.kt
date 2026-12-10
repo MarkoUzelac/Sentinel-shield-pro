@@ -1,11 +1,11 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
-import com.aistudio.sentinelshield.prosec.data.local.CellDao
-import com.aistudio.sentinelshield.prosec.data.local.CellEntity as RoomCellEntity
-import com.aistudio.sentinelshield.prosec.data.local.CellHistoryRepository
-import com.aistudio.sentinelshield.prosec.model.CellCoordinates
-import com.aistudio.sentinelshield.prosec.model.CellEntity as DomainCellEntity
-import com.aistudio.sentinelshield.prosec.model.LocationVerificationStatus
+import com.uzylabs.sentinelshield.prosec.data.local.CellDao
+import com.uzylabs.sentinelshield.prosec.data.local.CellEntity as RoomCellEntity
+import com.uzylabs.sentinelshield.prosec.data.local.CellHistoryRepository
+import com.uzylabs.sentinelshield.prosec.model.CellCoordinates
+import com.uzylabs.sentinelshield.prosec.model.CellEntity as DomainCellEntity
+import com.uzylabs.sentinelshield.prosec.model.LocationVerificationStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first

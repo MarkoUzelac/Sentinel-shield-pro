@@ -1,7 +1,7 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
-import com.aistudio.sentinelshield.prosec.model.*
-import com.aistudio.sentinelshield.prosec.telemetry.GeospatialEngine
+import com.uzylabs.sentinelshield.prosec.model.*
+import com.uzylabs.sentinelshield.prosec.telemetry.GeospatialEngine
 import org.junit.Assert.*
 import org.junit.Test
 
