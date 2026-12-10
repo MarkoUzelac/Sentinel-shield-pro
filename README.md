@@ -21,19 +21,17 @@
 
 ## 📲 Download Sentinel Shield PRO
 
-**Release status: no verified APK is currently published.** The repository contains the Android source and release workflow, but no APK binary or published GitHub Release is available yet. Do not use the old checksum or download paths as proof of a valid package.
+**Current status: verified TEST APK available; production release not yet created.** The TEST APK is a debuggable build signed with the Android debug certificate. It is intended for evaluation on a test device or emulator and is not a production-signed package.
 
-<p align="center">
-  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/releases">
-    <img src="https://img.shields.io/badge/RELEASE%20STATUS-CHECK%20GITHUB%20RELEASES-00E676?style=for-the-badge&logo=android&logoColor=black" alt="Check GitHub Releases" height="48" />
-  </a>
-</p>
+- **Verified TEST workflow #6:** [Build, verification and downloadable Actions artifact](https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/runs/48494910194)
+- **TEST build instructions:** [TEST build and signing policy](docs/TEST_BUILD.md)
+- **Production GitHub Releases:** [View published releases](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases) — no production release is currently published.
+- **Android CI:** [Build, tests and lint workflow](.github/workflows/android-ci.yml)
+- **Production signing workflow:** [Strict signed production release](.github/workflows/release.yml)
 
-- **GitHub Releases:** [View published builds](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases)
-- **Build verification:** Follow the [Android CI workflow](.github/workflows/android-ci.yml).
-- **Release packaging:** Follow the [release workflow](.github/workflows/release.yml).
+The successful TEST workflow verifies package identity, version metadata, APK ZIP alignment and APK signature with Android `apksigner`; it also runs unit tests and Android lint. Debug signing is not the production signing identity and does not guarantee update compatibility with a production-signed installation or debug builds from another runner.
 
-When a build has passed CI and a release is published, its APK, release type, and SHA-256 checksum will be listed on the release page. Debug builds must not be described as production-signed releases.
+For UI references, see the [repository screenshots](docs/screenshots/), including the [dashboard](docs/screenshots/screenshot_4_dashboard.png).
 
 ### ⚙️ Android Compatibility
 - **Minimum OS:** Android 7.0 Nougat (API Level 24)
@@ -311,10 +309,11 @@ Features a 5-channel real-time notification engine categorized by severity (`CRI
 ---
 
 ## P. Installation and First Launch
-1. When a verified build is published, download the APK from the official [GitHub Releases](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases) page. No APK is currently available.
-2. Sideload the APK on an Android device (API 24–36).
-3. Complete the **Permission Setup Wizard** on first launch.
-4. Tap **Start Monitoring** on the Dashboard.
+1. For evaluation, open the [verified TEST workflow run](https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/runs/48494910194), download the `sentinel-shield-test-6` Actions artifact, and extract the APK.
+2. Install the TEST APK on a test device or emulator (API 24–36). Android may ask you to allow the browser/file manager to install unknown apps.
+3. This APK is debug-signed. Do not expect it to update an existing production-signed installation. Do not uninstall a production app just to test this build unless its data is backed up and you accept the consequences.
+4. Complete the **Permission Setup Wizard** on first launch and review each permission before granting it.
+5. Tap **Start Monitoring** on the Dashboard.
 
 ---
 
@@ -344,9 +343,11 @@ For bug reports, feature requests, or documentation inquiries, please open an is
 ---
 
 ## U. Version and Release Information
-- **Application Version:** 1.0 (project version; published APK release pending CI verification)
+- **Application Version:** 1.0.0 (versionCode 1)
+- **Current verified artifact:** TEST/debug APK from workflow run #6; not a production release
+- **Application ID:** `com.aistudio.sentinelshield.prosec`
 - **Supported Android Versions:** Android 7.0 (API 24) through Android 16 (API 36)
-- **License:** Open Source / MIT (Documentation & Client Suite)
+- **License:** See the repository `LICENSE` file for the applicable project license.
 
 ---
 
@@ -370,4 +371,11 @@ export KEY_PASSWORD="..."
 
 `versionName` and `versionCode` come from `-PVERSION_NAME` / `-PVERSION_CODE` or the same environment variables (what release CI sets from the `vX.Y.Z` tag). If those are unset, the build uses the nearest git tag `vX.Y.Z`. With no tag and no properties, the fallback is `versionName` `1.0.0` and `versionCode` `1`.
 
-Release CI (`.github/workflows/release.yml`) always uploads a debug APK and SHA-256 checksum as a fallback artifact. `assembleRelease` and `bundleRelease` run only when the Actions secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS` are set. If any secret is missing, signing is skipped and the workflow stays green; the debug APK is not a production signature. Checksums and certificate fingerprints are described in [VERIFICATION.md](VERIFICATION.md). Code scanning is in [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml). On a private repository without GitHub Advanced Security the workflow skips analysis instead of failing.
+The repository has two separate build tracks:
+
+- **TEST:** [`.github/workflows/test-build.yml`](.github/workflows/test-build.yml) builds the installable debug variant without production secrets, runs unit tests and lint, validates package/version and debug status, checks ZIP alignment and APK signature with `apksigner`, and uploads the APK, checksum, metadata and reports as a GitHub Actions artifact.
+- **PRODUCTION:** [`.github/workflows/release.yml`](.github/workflows/release.yml) is intentionally fail-closed. It requires the owner-managed production keystore secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`, plus the non-secret `PRODUCTION_CERT_SHA256` Actions variable. It does not fall back to a debug APK.
+
+No original production signing certificate has been verified yet. Do not substitute the Android debug certificate fingerprint for `PRODUCTION_CERT_SHA256`. Never commit keystore files, private keys or passwords. A production release remains blocked until the approved production signing identity is recovered and independently verified.
+
+See [TEST build and signing policy](docs/TEST_BUILD.md) and [verification notes](VERIFICATION.md). The CodeQL workflow is defined in [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml); a green job is not proof of analysis when GitHub Code Scanning is unavailable and analysis steps are skipped.
