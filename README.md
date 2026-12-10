@@ -4,6 +4,8 @@
 
 <h1 align="center">SENTINEL SHIELD PRO</h1>
 
+<p align="center"><strong>Developed by UZY LABS</strong></p>
+
 <p align="center">
   <strong>Professional Android Security Operations, Cellular Intelligence, RF Radar, Geospatial Mapping &amp; Encrypted VPN Suite</strong>
 </p>
@@ -345,7 +347,7 @@ For bug reports, feature requests, or documentation inquiries, please open an is
 ## U. Version and Release Information
 - **Application Version:** 1.0.0 (versionCode 1)
 - **Current verified artifact:** TEST/debug APK from workflow run #6; not a production release
-- **Application ID:** `com.aistudio.sentinelshield.prosec`
+- **Application ID:** `com.uzylabs.sentinelshield.prosec`
 - **Supported Android Versions:** Android 7.0 (API 24) through Android 16 (API 36)
 - **License:** See the repository `LICENSE` file for the applicable project license.
 
