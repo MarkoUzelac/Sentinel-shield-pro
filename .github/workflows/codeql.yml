@@ -35,6 +35,18 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --licenses </dev/null
+          sdkmanager --install "platform-tools"
+          sdkmanager --install "platforms;android-36.1"
+          sdkmanager --install "build-tools;36.0.0"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4.4.3
         with:
@@ -44,8 +56,15 @@ jobs:
         uses: github/codeql-action/init@v3
         with:
           languages: java-kotlin
-          # Kotlin requires a build step; "none" is not a supported build mode.
-          build-mode: autobuild
+          # Build only the debug variant: release assembly intentionally fails closed
+          # when owner-controlled production signing material is not configured.
+          build-mode: manual
+
+      - name: Build debug variant for CodeQL extraction
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleDebug
 
       - name: Perform CodeQL analysis without GitHub Code Scanning upload
         uses: github/codeql-action/analyze@v3
