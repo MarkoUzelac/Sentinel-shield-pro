@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.audio
+package com.uzylabs.sentinelshield.prosec.audio
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey

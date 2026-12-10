@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec
+package com.uzylabs.sentinelshield.prosec
 
 import android.content.Intent
 import android.os.Bundle
@@ -30,13 +30,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.aistudio.sentinelshield.prosec.ai.configureAppCheck
-import com.aistudio.sentinelshield.prosec.audio.*
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.repositories.NotificationRepository
-import com.aistudio.sentinelshield.prosec.ui.screens.*
-import com.aistudio.sentinelshield.prosec.ui.theme.*
-import com.aistudio.sentinelshield.prosec.viewmodel.SentinelViewModel
+import com.uzylabs.sentinelshield.prosec.ai.configureAppCheck
+import com.uzylabs.sentinelshield.prosec.audio.*
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.repositories.NotificationRepository
+import com.uzylabs.sentinelshield.prosec.ui.screens.*
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.viewmodel.SentinelViewModel
 
 enum class SentinelTab(
     val title: String,
@@ -263,7 +263,7 @@ fun SentinelMainApp(
                                     append(if (state.serviceState.isForegroundRunning) "FGS LIVE" else "STANDBY")
                                     append(" · ")
                                     append(servingTech)
-                                    if (vpnState.connectionStatus == com.aistudio.sentinelshield.prosec.model.VpnConnectionStatus.CONNECTED) {
+                                    if (vpnState.connectionStatus == com.uzylabs.sentinelshield.prosec.model.VpnConnectionStatus.CONNECTED) {
                                         append(" · WG VPN")
                                     }
                                 },

@@ -1,9 +1,9 @@
-package com.aistudio.sentinelshield.prosec.ai
+package com.uzylabs.sentinelshield.prosec.ai
 
 import android.annotation.SuppressLint
 import android.util.Log
-import com.aistudio.sentinelshield.prosec.model.DeviceSecuritySnapshot
-import com.aistudio.sentinelshield.prosec.model.SecurityEvent
+import com.uzylabs.sentinelshield.prosec.model.DeviceSecuritySnapshot
+import com.uzylabs.sentinelshield.prosec.model.SecurityEvent
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import kotlinx.coroutines.CancellationException

@@ -1,9 +1,9 @@
-package com.aistudio.sentinelshield.prosec.data
+package com.uzylabs.sentinelshield.prosec.data
 
 import android.content.Context
-import com.aistudio.sentinelshield.prosec.data.local.CellDao
-import com.aistudio.sentinelshield.prosec.data.local.CellEntity
-import com.aistudio.sentinelshield.prosec.data.local.SentinelDatabase
+import com.uzylabs.sentinelshield.prosec.data.local.CellDao
+import com.uzylabs.sentinelshield.prosec.data.local.CellEntity
+import com.uzylabs.sentinelshield.prosec.data.local.SentinelDatabase
 import kotlinx.coroutines.flow.Flow
 
 /**

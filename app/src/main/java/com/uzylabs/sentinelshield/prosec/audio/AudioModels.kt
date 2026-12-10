@@ -1,7 +1,7 @@
-package com.aistudio.sentinelshield.prosec.audio
+package com.uzylabs.sentinelshield.prosec.audio
 
 import androidx.annotation.RawRes
-import com.aistudio.sentinelshield.prosec.R
+import com.uzylabs.sentinelshield.prosec.R
 
 /**
  * Enumeration of all synthesized sound effects available in the Sentinel Shield PRO audio library.

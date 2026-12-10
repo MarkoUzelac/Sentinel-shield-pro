@@ -1,11 +1,11 @@
-package com.aistudio.sentinelshield.prosec.ai
+package com.uzylabs.sentinelshield.prosec.ai
 
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.content.edit
-import com.aistudio.sentinelshield.prosec.BuildConfig
+import com.uzylabs.sentinelshield.prosec.BuildConfig
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
