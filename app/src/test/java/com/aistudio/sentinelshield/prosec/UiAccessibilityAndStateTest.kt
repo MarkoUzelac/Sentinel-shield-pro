@@ -280,6 +280,44 @@ class UiAccessibilityAndStateTest {
     }
 
     @Test
+    fun aboutSection_exposesAppIdentityPrivacyAndReleaseStatus() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        composeRule.setContent {
+            MyApplicationTheme {
+                VpnSettingsScreen(
+                    state = emptySystemState(),
+                    persistedRecordCount = 0,
+                    openCellIdConfig = OpenCellIdConfig(
+                        apiKeyConfigured = false,
+                        cachedTowerCount = 0,
+                        lastSyncStatus = "NOT CONFIGURED",
+                        attribution = "OpenCellID attribution"
+                    ),
+                    customSatelliteUrl = "",
+                    permissionState = PermissionDashboardState(),
+                    onClearTowerCache = {},
+                    onSaveSatelliteUrl = {},
+                    onSetRefreshInterval = {},
+                    onStartService = {},
+                    onStopService = {},
+                    onToggleWorkManager = {},
+                    onOpenPermissionWizard = {},
+                    onOpenNotifications = {},
+                    onOpenEvidenceArchive = {},
+                    onOpenVpnCenter = {},
+                    onRefresh = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("About Sentinel Shield PRO").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CAPABILITIES").assertIsDisplayed()
+        composeRule.onNodeWithText("PRIVACY & PERMISSIONS").assertIsDisplayed()
+        composeRule.onNodeWithText("SECURITY LIMITATIONS").assertIsDisplayed()
+        composeRule.onNodeWithText("RELEASE VERIFICATION").assertIsDisplayed()
+    }
+
+    @Test
     fun threatCenterScreen_rendersLoadingAndEmptyStates() {
         composeRule.setContent {
             MyApplicationTheme {
