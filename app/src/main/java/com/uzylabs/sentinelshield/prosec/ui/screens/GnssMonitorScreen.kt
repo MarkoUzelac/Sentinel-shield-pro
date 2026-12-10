@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.screens
+package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import android.Manifest
 import android.content.Intent
@@ -35,11 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.model.GnssEvidence
-import com.aistudio.sentinelshield.prosec.model.GpsEvidence
-import com.aistudio.sentinelshield.prosec.ui.components.*
-import com.aistudio.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.GnssEvidence
+import com.uzylabs.sentinelshield.prosec.model.GpsEvidence
+import com.uzylabs.sentinelshield.prosec.ui.components.*
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
 import kotlin.math.cos
 import kotlin.math.sin
 

@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.ui.screens
+package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -26,14 +26,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.model.SentinelSystemState
-import com.aistudio.sentinelshield.prosec.model.ThreatClassification
-import com.aistudio.sentinelshield.prosec.telemetry.GeospatialEngine
-import com.aistudio.sentinelshield.prosec.telemetry.evaluateSignalQuality
-import com.aistudio.sentinelshield.prosec.telemetry.getBandDescription
-import com.aistudio.sentinelshield.prosec.ui.components.*
-import com.aistudio.sentinelshield.prosec.ui.theme.*
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.SentinelSystemState
+import com.uzylabs.sentinelshield.prosec.model.ThreatClassification
+import com.uzylabs.sentinelshield.prosec.telemetry.GeospatialEngine
+import com.uzylabs.sentinelshield.prosec.telemetry.evaluateSignalQuality
+import com.uzylabs.sentinelshield.prosec.telemetry.getBandDescription
+import com.uzylabs.sentinelshield.prosec.ui.components.*
+import com.uzylabs.sentinelshield.prosec.ui.theme.*
 
 @Composable
 fun DashboardScreen(
