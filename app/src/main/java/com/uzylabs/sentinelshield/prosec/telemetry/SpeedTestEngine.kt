@@ -1,6 +1,6 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
-import com.aistudio.sentinelshield.prosec.model.SpeedTestEvidence
+import com.uzylabs.sentinelshield.prosec.model.SpeedTestEvidence
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream

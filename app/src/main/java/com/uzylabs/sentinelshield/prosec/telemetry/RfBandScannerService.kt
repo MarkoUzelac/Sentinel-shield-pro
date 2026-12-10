@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -16,11 +16,11 @@ import android.telephony.TelephonyManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.aistudio.sentinelshield.prosec.MainActivity
-import com.aistudio.sentinelshield.prosec.data.local.EvidenceLogEntity
-import com.aistudio.sentinelshield.prosec.data.local.SentinelDatabase
-import com.aistudio.sentinelshield.prosec.model.CellularSnapshot
-import com.aistudio.sentinelshield.prosec.model.RfBandScanSummary
+import com.uzylabs.sentinelshield.prosec.MainActivity
+import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
+import com.uzylabs.sentinelshield.prosec.data.local.SentinelDatabase
+import com.uzylabs.sentinelshield.prosec.model.CellularSnapshot
+import com.uzylabs.sentinelshield.prosec.model.RfBandScanSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -389,7 +389,7 @@ class RfBandScannerService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(body)
-            .setSmallIcon(com.aistudio.sentinelshield.prosec.R.drawable.ic_sentinel_notification)
+            .setSmallIcon(com.uzylabs.sentinelshield.prosec.R.drawable.ic_sentinel_notification)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -419,11 +419,11 @@ class RfBandScannerService : Service() {
         private const val MODEM_SCAN_TIMEOUT_MS = 3_000L
         private const val CONTINUOUS_SCAN_INTERVAL_MS = 15_000L
 
-        const val ACTION_SCAN_ONCE = "com.aistudio.sentinelshield.prosec.telemetry.action.SCAN_RF_BANDS_ONCE"
-        const val ACTION_START_CONTINUOUS = "com.aistudio.sentinelshield.prosec.telemetry.action.START_RF_BANDS_CONTINUOUS"
-        const val ACTION_STOP_SCAN = "com.aistudio.sentinelshield.prosec.telemetry.action.STOP_RF_BANDS"
+        const val ACTION_SCAN_ONCE = "com.uzylabs.sentinelshield.prosec.telemetry.action.SCAN_RF_BANDS_ONCE"
+        const val ACTION_START_CONTINUOUS = "com.uzylabs.sentinelshield.prosec.telemetry.action.START_RF_BANDS_CONTINUOUS"
+        const val ACTION_STOP_SCAN = "com.uzylabs.sentinelshield.prosec.telemetry.action.STOP_RF_BANDS"
         const val ACTION_STOP = ACTION_STOP_SCAN
-        const val ACTION_RF_BAND_SCAN_COMPLETED = "com.aistudio.sentinelshield.prosec.telemetry.RF_BAND_SCAN_COMPLETED"
+        const val ACTION_RF_BAND_SCAN_COMPLETED = "com.uzylabs.sentinelshield.prosec.telemetry.RF_BAND_SCAN_COMPLETED"
 
         const val EXTRA_DETECTED_TOWER_COUNT = "extra_detected_tower_count"
         const val EXTRA_ACTIVE_BAND_COUNT = "extra_active_band_count"

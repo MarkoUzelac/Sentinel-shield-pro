@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
 import android.Manifest
 import android.content.Context
@@ -7,9 +7,9 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import androidx.core.content.ContextCompat
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.model.WifiEvidence
-import com.aistudio.sentinelshield.prosec.model.WifiScanItem
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.WifiEvidence
+import com.uzylabs.sentinelshield.prosec.model.WifiScanItem
 import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
 import android.content.Context
 import android.hardware.Sensor
@@ -6,10 +6,10 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
-import com.aistudio.sentinelshield.prosec.data.local.CellEntity as RoomCellEntity
-import com.aistudio.sentinelshield.prosec.data.local.CellHistoryRepository
-import com.aistudio.sentinelshield.prosec.data.local.SentinelDatabase
-import com.aistudio.sentinelshield.prosec.model.*
+import com.uzylabs.sentinelshield.prosec.data.local.CellEntity as RoomCellEntity
+import com.uzylabs.sentinelshield.prosec.data.local.CellHistoryRepository
+import com.uzylabs.sentinelshield.prosec.data.local.SentinelDatabase
+import com.uzylabs.sentinelshield.prosec.model.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,8 +37,8 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
 
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val database: SentinelDatabase by lazy { SentinelDatabase.getInstance(appContext) }
-    val cellTowerRepository: com.aistudio.sentinelshield.prosec.repositories.CellTowerRepository by lazy {
-        com.aistudio.sentinelshield.prosec.repositories.CellTowerRepository(
+    val cellTowerRepository: com.uzylabs.sentinelshield.prosec.repositories.CellTowerRepository by lazy {
+        com.uzylabs.sentinelshield.prosec.repositories.CellTowerRepository(
             context = appContext,
             cachedTowerDao = database.cachedCellTowerDao(),
             evidenceLogDao = database.evidenceLogDao(),
@@ -231,7 +231,7 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
             cellHistoryRepository.recordSnapshot(mergedEntities, timestampMs = wallTimeMs)
             val serving = mergedEntities.firstOrNull { it.registered } ?: mergedEntities.first()
             database.evidenceLogDao().insertLog(
-                com.aistudio.sentinelshield.prosec.data.local.EvidenceLogEntity(
+                com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity(
                     domain = "CELLULAR",
                     timestampMs = wallTimeMs,
                     capturedAt = snapshot.capturedAt,

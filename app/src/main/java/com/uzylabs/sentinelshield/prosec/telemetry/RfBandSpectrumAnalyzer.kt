@@ -1,13 +1,13 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
-import com.aistudio.sentinelshield.prosec.model.BleEvidence
-import com.aistudio.sentinelshield.prosec.model.CellEntity
-import com.aistudio.sentinelshield.prosec.model.CellEvidence
-import com.aistudio.sentinelshield.prosec.model.CellularSnapshot
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.model.RfBandScanSummary
-import com.aistudio.sentinelshield.prosec.model.RfFrequencyBandSummary
-import com.aistudio.sentinelshield.prosec.model.WifiEvidence
+import com.uzylabs.sentinelshield.prosec.model.BleEvidence
+import com.uzylabs.sentinelshield.prosec.model.CellEntity
+import com.uzylabs.sentinelshield.prosec.model.CellEvidence
+import com.uzylabs.sentinelshield.prosec.model.CellularSnapshot
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.RfBandScanSummary
+import com.uzylabs.sentinelshield.prosec.model.RfFrequencyBandSummary
+import com.uzylabs.sentinelshield.prosec.model.WifiEvidence
 
 /**
  * Pure-Kotlin RF spectrum and tower-count analyzer leveraging existing

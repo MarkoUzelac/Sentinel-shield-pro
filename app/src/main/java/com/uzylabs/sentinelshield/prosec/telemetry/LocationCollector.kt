@@ -1,4 +1,4 @@
-package com.aistudio.sentinelshield.prosec.telemetry
+package com.uzylabs.sentinelshield.prosec.telemetry
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -14,10 +14,10 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
-import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
-import com.aistudio.sentinelshield.prosec.model.GnssEvidence
-import com.aistudio.sentinelshield.prosec.model.GnssSatelliteItem
-import com.aistudio.sentinelshield.prosec.model.GpsEvidence
+import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
+import com.uzylabs.sentinelshield.prosec.model.GnssEvidence
+import com.uzylabs.sentinelshield.prosec.model.GnssSatelliteItem
+import com.uzylabs.sentinelshield.prosec.model.GpsEvidence
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
