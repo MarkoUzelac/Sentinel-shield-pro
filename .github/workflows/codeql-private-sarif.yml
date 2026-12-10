@@ -30,8 +30,11 @@ jobs:
         uses: github/codeql-action/init@v3
         with:
           languages: java-kotlin
-          build-mode: none
+          build-mode: manual
           queries: security-extended
+
+      - name: Build Android application for CodeQL source extraction
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Perform CodeQL analysis without GitHub Code Scanning upload
         uses: github/codeql-action/analyze@v3
