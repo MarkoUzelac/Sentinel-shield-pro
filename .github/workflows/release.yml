@@ -137,6 +137,10 @@ jobs:
           echo "Production keystore file and alias validated; secret values were not printed."
 
       - name: Build signed release APK and AAB
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         shell: bash
         run: |
           set -euo pipefail
