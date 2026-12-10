@@ -176,11 +176,18 @@ jobs:
 
           "$APKSIGNER" verify --verbose --print-certs "dist/SentinelShieldPRO-${VERSION}-release.apk" > dist/APK-SIGNATURE.txt
           jarsigner -verify -certs -verbose "dist/SentinelShieldPRO-${VERSION}-release.aab" > dist/AAB-SIGNATURE.txt
+          grep -qi "jar verified" dist/AAB-SIGNATURE.txt
+          keytool -printcert -jarfile "dist/SentinelShieldPRO-${VERSION}-release.aab" > dist/AAB-CERTIFICATE.txt
 
           ACTUAL_CERT="$(grep -m1 'Signer #1 certificate SHA-256 digest:' dist/APK-SIGNATURE.txt | awk -F': ' '{print $2}' | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
+          AAB_CERT="$(grep -m1 '^SHA256:' dist/AAB-CERTIFICATE.txt | awk -F': ' '{print $2}' | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
           EXPECTED_CERT="$(printf '%s' "${EXPECTED_CERT_SHA256}" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
           if [[ -z "$ACTUAL_CERT" || "$ACTUAL_CERT" != "$EXPECTED_CERT" ]]; then
             echo "::error title=Production signer mismatch::The APK signer does not match PRODUCTION_CERT_SHA256. Release publication is blocked."
+            exit 1
+          fi
+          if [[ -z "$AAB_CERT" || "$AAB_CERT" != "$EXPECTED_CERT" ]]; then
+            echo "::error title=AAB signer mismatch::The AAB signer does not match PRODUCTION_CERT_SHA256. Release publication is blocked."
             exit 1
           fi
 
