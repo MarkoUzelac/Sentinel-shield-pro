@@ -1,25 +1,19 @@
 package com.aistudio.sentinelshield.prosec
 
-import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.aistudio.sentinelshield.prosec.model.*
 import com.aistudio.sentinelshield.prosec.ui.screens.*
 import com.aistudio.sentinelshield.prosec.ui.theme.MyApplicationTheme
-import java.io.File
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,21 +26,6 @@ class UiAccessibilityAndStateTest {
 
     @get:Rule
     val composeRule = createComposeRule()
-
-    private fun saveUiSnapshot(name: String) {
-        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
-        val cwd = File(System.getProperty("user.dir"))
-        val repoRoot = generateSequence(cwd) { it.parentFile }
-            .firstOrNull { File(it, "settings.gradle.kts").isFile }
-            ?: cwd
-        val outputDir = File(repoRoot, "app/build/reports/screenshots")
-        assertTrue("Could not create screenshot directory", outputDir.mkdirs() || outputDir.isDirectory)
-        val output = File(outputDir, "$name.png")
-        output.outputStream().use { stream ->
-            assertTrue("Could not encode screenshot $name", bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
-        }
-        assertTrue("Screenshot is empty: $output", output.length() > 0L)
-    }
 
     private fun emptySystemState(isRefreshing: Boolean = false): SentinelSystemState {
         val ts = "2026-11-26T00:00:00Z"
@@ -333,14 +312,10 @@ class UiAccessibilityAndStateTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("About Sentinel Shield PRO").performScrollTo().assertIsDisplayed()
-        saveUiSnapshot("sentinel-about-overview")
         composeRule.onNodeWithText("CAPABILITIES").performScrollTo().assertIsDisplayed()
-        saveUiSnapshot("sentinel-about-capabilities")
         composeRule.onNodeWithText("PRIVACY & PERMISSIONS").performScrollTo().assertIsDisplayed()
-        saveUiSnapshot("sentinel-about-privacy")
         composeRule.onNodeWithText("SECURITY LIMITATIONS").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("RELEASE VERIFICATION").performScrollTo().assertIsDisplayed()
-        saveUiSnapshot("sentinel-about-release")
     }
 
     @Test
