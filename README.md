@@ -19,6 +19,14 @@
 
 ---
 
+## About
+
+Read the verified product overview, Android compatibility, permission model, privacy scope, security limitations and release policy in [About Sentinel Shield PRO](docs/ABOUT.md).
+
+### Interface screenshots
+
+Authentic screenshots from a physical Android device or emulator will be added here after the current production UI is built and captured. The repository currently contains a hero banner, but no verified app-screen screenshots; design mockups must not be presented as real product captures.
+
 ## 📲 Download Sentinel Shield PRO
 
 **Release status: no verified APK is currently published.** The repository contains the Android source and release workflow, but no APK binary or published GitHub Release is available yet. Do not use the old checksum or download paths as proof of a valid package.
