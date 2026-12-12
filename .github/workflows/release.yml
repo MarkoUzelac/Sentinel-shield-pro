@@ -29,6 +29,8 @@ jobs:
     name: Test, build, sign and verify production APK/AAB
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    env:
+      FIREBASE_RECAPTCHA_SITE_KEY: ${{ secrets.FIREBASE_RECAPTCHA_SITE_KEY }}
     outputs:
       version: ${{ steps.version.outputs.value }}
       tag: ${{ steps.version.outputs.tag }}
@@ -38,6 +40,42 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Restore optional Firebase Android configuration
+        shell: bash
+        env:
+          FIREBASE_CONFIG_JSON: ${{ secrets.FIREBASE_CONFIG_JSON }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${FIREBASE_CONFIG_JSON:-}" ]]; then
+            echo "::notice title=Firebase configuration unavailable::FIREBASE_CONFIG_JSON is not configured. Firebase initialization will be skipped; CI remains buildable."
+            exit 0
+          fi
+          umask 077
+          printf '%s' "$FIREBASE_CONFIG_JSON" > app/google-services.json
+          jq -e --arg package "com.uzylabs.sentinelshield.prosec" '
+            (.project_info.project_id | type == "string" and length > 0 and . != "your-firebase-project-id")
+            and ([.client[]?.client_info.android_client_info.package_name] | index($package) != null)
+            and ([.client[]?.api_key[]?.current_key] | any(. != "YOUR_FIREBASE_API_KEY" and length > 0))
+          ' app/google-services.json >/dev/null
+          chmod 600 app/google-services.json
+          echo "Firebase Android configuration validated for the Sentinel Shield PRO package; contents were not printed."
+
+      - name: Require Firebase production configuration
+        shell: bash
+        env:
+          FIREBASE_RECAPTCHA_SITE_KEY: ${{ secrets.FIREBASE_RECAPTCHA_SITE_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${FIREBASE_RECAPTCHA_SITE_KEY:-}" ]]; then
+            echo "::error title=Firebase App Check is not configured::Add FIREBASE_RECAPTCHA_SITE_KEY to repository Actions secrets."
+            exit 1
+          fi
+          if [[ ! -s app/google-services.json ]]; then
+            echo "::error title=Firebase Android configuration is missing::Add the exact Firebase google-services.json contents as the FIREBASE_CONFIG_JSON Actions secret."
+            exit 1
+          fi
+          echo "Firebase production configuration is present; values were not printed."
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
