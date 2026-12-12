@@ -139,7 +139,10 @@ class CellularRepository(private val context: Context) {
 
     fun hasTelephonyRadioAccess(): Boolean {
         val pm = context.packageManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // FEATURE_TELEPHONY_RADIO_ACCESS was introduced in API 33. On Android
+        // 7–12 its absence from PackageManager is not evidence that radio CellInfo
+        // APIs are unsupported; FEATURE_TELEPHONY is the compatible capability gate.
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
         } else {
             pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
