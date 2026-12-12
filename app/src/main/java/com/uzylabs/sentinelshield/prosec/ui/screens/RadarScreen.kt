@@ -65,7 +65,8 @@ fun RadarScreen(
     var headingUpMode by remember { mutableStateOf(false) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
-    val compassHeadingDeg = state.compass.azimuthDegrees ?: state.gps.bearingDeg ?: 0f
+    val compassHeadingDeg = (state.compass.azimuthDegrees ?: state.gps.bearingDeg ?: 0f)
+        .takeIf { it.isFinite() } ?: 0f
     val activeRotationOffset = if (headingUpMode) -compassHeadingDeg else manualRotationDeg
 
     // Build unified RadarObservations from CellEntity + Wi-Fi + BLE
@@ -299,9 +300,11 @@ fun RadarScreen(
                     .onSizeChanged { canvasSize = it }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, _, zoom, rotation ->
-                        radarZoom = (radarZoom * zoom).coerceIn(0.6f, 2.5f)
-                        if (!headingUpMode) {
-                            manualRotationDeg = (manualRotationDeg + rotation) % 360f
+                        if (zoom.isFinite() && zoom > 0f) {
+                            radarZoom = (radarZoom * zoom).takeIf { it.isFinite() }?.coerceIn(0.6f, 2.5f) ?: 1f
+                        }
+                        if (!headingUpMode && rotation.isFinite()) {
+                            manualRotationDeg = (manualRotationDeg + rotation).takeIf { it.isFinite() }?.rem(360f) ?: 0f
                         }
                     }
                 }
@@ -310,21 +313,26 @@ fun RadarScreen(
                         if (canvasSize.width == 0 || canvasSize.height == 0) return@detectTapGestures
                         val centerX = canvasSize.width / 2f
                         val centerY = canvasSize.height / 2f
-                        val maxRadius = ((minOf(canvasSize.width, canvasSize.height) / 2f) - 42f) * radarZoom
+                        val rawMaxRadius = ((minOf(canvasSize.width, canvasSize.height) / 2f) - 42f) * radarZoom
+                        val maxRadius = if (rawMaxRadius.isFinite()) rawMaxRadius.coerceAtLeast(0f) else 0f
 
                         val hit = filteredObservations.minByOrNull { obs ->
-                            val angleDeg = obs.angleDegrees + activeRotationOffset - 90f
+                            val angleDeg = (obs.angleDegrees + activeRotationOffset - 90f)
+                                .takeIf { it.isFinite() } ?: -90f
                             val rad = Math.toRadians(angleDeg.toDouble()).toFloat()
-                            val distPx = maxRadius * obs.distanceNormalized
+                            val normalizedDistance = obs.distanceNormalized.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f
+                            val distPx = maxRadius * normalizedDistance
                             val bx = centerX + (distPx * cos(rad))
                             val by = centerY + (distPx * sin(rad))
                             hypot(tapOffset.x - bx, tapOffset.y - by)
                         }
 
                         if (hit != null) {
-                            val angleDeg = hit.angleDegrees + activeRotationOffset - 90f
+                            val angleDeg = (hit.angleDegrees + activeRotationOffset - 90f)
+                                .takeIf { it.isFinite() } ?: -90f
                             val rad = Math.toRadians(angleDeg.toDouble()).toFloat()
-                            val distPx = maxRadius * hit.distanceNormalized
+                            val normalizedDistance = hit.distanceNormalized.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f
+                            val distPx = maxRadius * normalizedDistance
                             val bx = centerX + (distPx * cos(rad))
                             val by = centerY + (distPx * sin(rad))
                             if (hypot(tapOffset.x - bx, tapOffset.y - by) <= 56f) {
@@ -340,7 +348,8 @@ fun RadarScreen(
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val maxRadius = ((size.minDimension / 2f) - 18.dp.toPx()) * radarZoom
+                val rawMaxRadius = ((size.minDimension / 2f) - 18.dp.toPx()) * radarZoom
+                val maxRadius = if (rawMaxRadius.isFinite()) rawMaxRadius.coerceAtLeast(0f) else 0f
 
                 // Concentric rings
                 listOf(0.25f, 0.5f, 0.75f, 1.0f).forEach { fraction ->
@@ -398,9 +407,11 @@ fun RadarScreen(
 
                 // Plot Signal Blips
                 filteredObservations.forEach { obs ->
-                    val angleDeg = obs.angleDegrees + activeRotationOffset - 90f
+                    val angleDeg = (obs.angleDegrees + activeRotationOffset - 90f)
+                        .takeIf { it.isFinite() } ?: -90f
                     val angleRad = Math.toRadians(angleDeg.toDouble()).toFloat()
-                    val distPx = maxRadius * obs.distanceNormalized
+                    val normalizedDistance = obs.distanceNormalized.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f
+                    val distPx = maxRadius * normalizedDistance
                     val bx = center.x + (distPx * cos(angleRad))
                     val by = center.y + (distPx * sin(angleRad))
 
