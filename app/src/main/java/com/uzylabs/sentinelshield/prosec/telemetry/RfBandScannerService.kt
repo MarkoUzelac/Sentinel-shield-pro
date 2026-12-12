@@ -144,7 +144,7 @@ class RfBandScannerService : Service() {
                     } catch (e: SecurityException) {
                         handleScanFailure(
                             startId,
-                            "Permission denied during RF band scan: ${e.message ?: "ACCESS_FINE_LOCATION / READ_PHONE_STATE required"}"
+                            "Permission denied during RF band scan: ${e.message ?: "ACCESS_FINE_LOCATION required"}"
                         )
                     } catch (e: Exception) {
                         handleScanFailure(
