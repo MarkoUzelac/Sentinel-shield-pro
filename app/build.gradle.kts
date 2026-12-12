@@ -1,4 +1,3 @@
-import com.android.build.api.variant.BuildConfigField
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 import java.io.File
 
@@ -226,34 +225,8 @@ secrets {
 // Android build continues. Copy app/google-services.json.example to enable AI Logic.
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
-// secrets-gradle-plugin 2.0.1 copies a blank property straight into BuildConfig.
-// OPENCELLID_API_KEY is empty in .env.example, which otherwise generates
-// `public static final String OPENCELLID_API_KEY = ;`. Quote it as an empty string
-// without editing .env.example. A non-empty .env value is left for the plugin.
-androidComponents {
-  onVariants { variant ->
-    val key = readOptionalSecret("OPENCELLID_API_KEY")
-    if (key.isEmpty()) {
-      variant.buildConfigFields!!.put(
-        "OPENCELLID_API_KEY",
-        BuildConfigField("String", "\"\"", "Optional OpenCellID API key")
-      )
-    }
-  }
-}
-
-fun readOptionalSecret(name: String): String {
-  val files = listOf(rootProject.file(".env"), rootProject.file(".env.example"))
-  for (file in files) {
-    if (!file.exists()) continue
-    val line = file.readLines().firstOrNull { raw ->
-      val trimmed = raw.trim()
-      trimmed.startsWith("$name=") && !trimmed.startsWith("#")
-    } ?: continue
-    return line.substringAfter("=").trim().removeSurrounding("\"")
-  }
-  return ""
-}
+// OpenCellID credentials are never compiled into BuildConfig or the APK.
+// The app uses the App Check protected Cloudflare Worker; its API key stays server-side.
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
