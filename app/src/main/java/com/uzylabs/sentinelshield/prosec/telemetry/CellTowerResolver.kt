@@ -32,6 +32,9 @@ class CellTowerResolver {
     private var lastRequestAtMs: Long = 0L
 
     companion object {
+        private const val OPENCELLID_WORKER_URL =
+            "https://sentinel-opencellid-api.nexora-global.workers.dev/v1/cell/lookup"
+
         fun classifyConfidence(samplesCount: Int?, rangeMeters: Float?): TowerLocationConfidence {
             if (samplesCount == null && rangeMeters == null) {
                 return TowerLocationConfidence.UNKNOWN_LOCATION
@@ -327,9 +330,5 @@ class CellTowerResolver {
         }
     }
 
-    companion object {
-        private const val OPENCELLID_WORKER_URL =
-            "https://sentinel-opencellid-api.nexora-global.workers.dev/v1/cell/lookup"
-    }
 
 }
