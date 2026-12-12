@@ -55,7 +55,7 @@ const metadata = {
   ],
   observability: {
     enabled: true,
-    logs: { enabled: true, head_sampling_rate: 1 },
+    logs: { enabled: true, invocation_logs: true, head_sampling_rate: 1 },
     traces: { enabled: true, head_sampling_rate: 0.1 }
   }
 };
