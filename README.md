@@ -123,7 +123,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Detailed inspection of serving and neighboring cell tower parameters.
 - **Elements:** Serving tower panel, neighbor list, OpenCellID cache status, and coordinate resolution indicators.
 - **Data Origin:** Android `TelephonyManager.getAllCellInfo()` and OpenCellID database cache.
-- **Hardware requirement:** Android must expose `FEATURE_TELEPHONY_RADIO_ACCESS`. Devices without that feature cannot provide CellInfo; the app reports hardware unsupported rather than asking for extra permissions.
+- **Hardware requirement:** Android 13+ (API 33+) must expose `FEATURE_TELEPHONY_RADIO_ACCESS`. On Android 7–12 (API 24–32), the app checks the legacy `FEATURE_TELEPHONY` capability because the radio-access feature flag was introduced in API 33. Devices without the applicable telephony capability cannot provide CellInfo; the app reports hardware unsupported rather than asking for extra permissions.
 - **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` is optional for SIM/subscription metadata and event-driven telephony listener callbacks.
 
 ### 5. Signal Intelligence
