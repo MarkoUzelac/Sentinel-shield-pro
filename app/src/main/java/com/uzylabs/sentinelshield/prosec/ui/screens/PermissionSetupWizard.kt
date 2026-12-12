@@ -159,7 +159,7 @@ fun PermissionSetupWizard(
         )
     } else null
 
-    // Combined Accompanist state for required runtime permissions (Location + Notifications). Phone State is optional.
+    // Combined Accompanist state for required runtime permissions (precise + coarse Location only).
     val corePermissionsList = remember {
         buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -172,9 +172,9 @@ fun PermissionSetupWizard(
             hasRequestedLocation = true
             val deniedCount = results.values.count { !it }
             feedbackBanner = if (deniedCount == 0) {
-                "All core runtime permissions granted. Full telemetry operational."
+                "Required location access granted. CellInfo and GNSS features can run where hardware supports them."
             } else {
-                "$deniedCount permission(s) declined. Review individual cards below to retry or open Android Settings."
+                "$deniedCount location permission(s) declined. Review the Location card or open Android Settings."
             }
             onPermissionsUpdated()
         }
