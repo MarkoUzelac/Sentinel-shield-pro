@@ -265,7 +265,7 @@ fun rememberPermissionManager(
 
 /**
  * Reusable Phosphor Matrix UI Permission Manager panel covering
- * ACCESS_FINE_LOCATION and READ_PHONE_STATE.
+ * required ACCESS_FINE_LOCATION and optional READ_PHONE_STATE.
  */
 @Composable
 fun PermissionManagerPanel(
