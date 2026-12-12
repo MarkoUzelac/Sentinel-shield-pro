@@ -290,7 +290,6 @@ Features a 5-channel real-time notification engine categorized by severity (`CRI
 | `ACCESS_WIFI_STATE` | Read Wi-Fi adapter and connected-network state. | Wi-Fi Analysis | Connected Wi-Fi telemetry is unavailable. |
 | `ACCESS_NETWORK_STATE` | Read active network connectivity and transport state. | Network Audit, VPN status | Network connectivity diagnostics become unavailable. |
 
-
 | `FOREGROUND_SERVICE` | Normal manifest permission required to launch foreground services. | CellTelemetryService, RfBandScannerService | Continuous foreground telemetry cannot start. |
 | `FOREGROUND_SERVICE_LOCATION` | Normal manifest permission for the location foreground-service type. | CellTelemetryService, RfBandScannerService | Android blocks location-type foreground-service promotion. |
 | `VIBRATE` | Enables haptic feedback for configured alerts and controls. | Haptic alert engine | Haptic feedback is unavailable; visual/local logging remains. |
