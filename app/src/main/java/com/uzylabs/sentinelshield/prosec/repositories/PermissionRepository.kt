@@ -205,7 +205,7 @@ class PermissionRepository(
         // Phone-state access is optional: it enables SIM metadata and listener-based
         // updates, but must not block direct CellInfo access when fine location is granted.
         val coreMissing = !fine || !locEnabled
-        val allCoreGranted = fine && locEnabled && bleScan && notif
+        val allCoreGranted = fine && locEnabled
         return PermissionDashboardState(
             items = items,
             hasCriticalMissing = coreMissing,
