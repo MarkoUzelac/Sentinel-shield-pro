@@ -238,11 +238,18 @@ fun CellTowersScreen(
                     }
                 } else {
                     TacticalEmptyState(
-                        title = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) "Cellular Access Unavailable" else "No Serving Cell Detected",
-                        description = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                            "Grant ACCESS_FINE_LOCATION and enable Android Location Services. READ_PHONE_STATE is optional for SIM/subscription metadata; CellInfo also requires supported telephony radio hardware."
-                        } else {
-                            "No registered serving cell currently detected by the radio subsystem."
+                        title = when {
+                            state.cellular.provenance == "telephony_radio_access_unsupported" -> "Cellular Radio Hardware Unsupported"
+                            state.cellular.status == EvidenceStatus.UNAVAILABLE -> "Cellular Access Unavailable"
+                            else -> "No Serving Cell Detected"
+                        },
+                        description = when {
+                            state.cellular.provenance == "telephony_radio_access_unsupported" ->
+                                "This device does not expose FEATURE_TELEPHONY_RADIO_ACCESS. Android cannot provide cellular CellInfo on this hardware."
+                            state.cellular.status == EvidenceStatus.UNAVAILABLE ->
+                                "Grant ACCESS_FINE_LOCATION and enable Android Location Services. READ_PHONE_STATE is optional for SIM/subscription metadata."
+                            else ->
+                                "No registered serving cell currently detected by the radio subsystem."
                         },
                         icon = Icons.Default.CellTower,
                         accentColor = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) PhosphorAmber else NeonCyan,
