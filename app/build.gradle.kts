@@ -90,6 +90,9 @@ android {
 
   defaultConfig {
     applicationId = "com.uzylabs.sentinelshield.prosec"
+    // Firebase App Check reCAPTCHA Enterprise site key is public client configuration.
+    // The value is supplied by GitHub Actions and is intentionally not hard-coded.
+    resValue("string", "recaptcha_site_key", providers.environmentVariable("FIREBASE_RECAPTCHA_SITE_KEY").orElse("").get().trim())
     minSdk = 24
     targetSdk = 36
     versionCode = resolvedVersionCode.get()
