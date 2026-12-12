@@ -60,9 +60,7 @@ fun DashboardScreen(
         onRefresh()
         val hasFineLocation =
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val hasPhone =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        if (hasFineLocation && hasPhone) {
+        if (hasFineLocation) {
             onStartService()
         }
     }
@@ -168,14 +166,6 @@ fun DashboardScreen(
                                 val needed = mutableListOf<String>()
                                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                                     needed += Manifest.permission.ACCESS_FINE_LOCATION
-                                }
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-                                    needed += Manifest.permission.READ_PHONE_STATE
-                                }
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    needed += Manifest.permission.POST_NOTIFICATIONS
                                 }
                                 if (needed.isNotEmpty()) {
                                     permissionLauncher.launch(needed.toTypedArray())
