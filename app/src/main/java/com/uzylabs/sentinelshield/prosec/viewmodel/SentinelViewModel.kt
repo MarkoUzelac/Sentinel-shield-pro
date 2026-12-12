@@ -339,6 +339,8 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             sharedRepo.ingestCellSnapshot(cellSnap, fromServiceCallback = false)
             val cellStatus = when {
                 tm == null -> InitStepStatus.HARDWARE_UNSUPPORTED to "TelephonyManager unavailable"
+                cellSnap.provenance == "telephony_radio_access_unsupported" ->
+                    InitStepStatus.HARDWARE_UNSUPPORTED to "Device does not expose FEATURE_TELEPHONY_RADIO_ACCESS"
                 !permissionRepository.hasFineLocation() ->
                     InitStepStatus.PERMISSION_REQUIRED to "ACCESS_FINE_LOCATION required for CellInfo"
                 cellSnap.cells.isEmpty() ->
