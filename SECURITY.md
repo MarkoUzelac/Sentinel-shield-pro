@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes are applied to the current public release line of Sentinel Shield PRO.
+The intended support policy is the latest 1.x production line. The repository currently has no verified signed GitHub production release; TEST/debug artifacts are evaluation builds and are not production releases.
 
 | Version | Supported          |
 | ------- | ------------------ |
