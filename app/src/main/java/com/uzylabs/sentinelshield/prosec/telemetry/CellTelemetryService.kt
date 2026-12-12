@@ -316,7 +316,7 @@ class CellTelemetryService : Service() {
 
             override fun onServiceStateChanged(serviceState: ServiceState) {
                 val operatorAlpha = try {
-                    if (cellularRepository.hasFineLocationPermission() || cellularRepository.hasPhoneStatePermission()) {
+                    if (cellularRepository.hasPhoneStatePermission()) {
                         serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
                     } else {
                         null
@@ -377,7 +377,7 @@ class CellTelemetryService : Service() {
             override fun onServiceStateChanged(serviceState: ServiceState?) {
                 if (serviceState != null) {
                     val operatorAlpha = try {
-                        if (cellularRepository.hasFineLocationPermission() || cellularRepository.hasPhoneStatePermission()) {
+                        if (cellularRepository.hasPhoneStatePermission()) {
                             serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
                         } else {
                             null
