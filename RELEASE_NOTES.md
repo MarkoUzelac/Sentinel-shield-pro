@@ -1,34 +1,46 @@
-## Sentinel Shield PRO
+# Sentinel Shield PRO — UZY LABS
+
+**Developer:** UZY LABS  
+**Application ID:** `com.uzylabs.sentinelshield.prosec`
 
 Defensive Android telemetry for cellular, Wi-Fi, BLE, GNSS, and an on-device WireGuard tunnel. This is not a guarantee against sophisticated spyware or radio attacks. Heuristic findings are investigative indicators, not confirmed proof of surveillance.
 
-### Downloads
+## Package identity
 
-| File | What it is |
-| --- | --- |
-| `SentinelShieldPRO-<version>-release.apk` | Minified release APK signed with the repository upload key |
-| `SentinelShieldPRO-<version>-release.aab` | Play App Bundle signed with the same key |
-| `SHA256SUMS.txt` | SHA-256 checksums; verify with `sha256sum -c SHA256SUMS.txt` |
-| `SIGNING-CERTS.txt` | `apksigner` / `jarsigner` certificate output for the artifacts above |
+The Android namespace and application ID are `com.uzylabs.sentinelshield.prosec`. The previous `com.aistudio.sentinelshield.prosec` identity has been replaced throughout application source, tests, manifest metadata, and the release workflow. The new ID is a distinct Android package; existing installs under the old ID will not receive in-place updates.
 
-The debug APK (`SentinelShieldPRO-<version>-debug.apk`) is uploaded as a CI fallback artifact only. It is not attached as the production release. If the signing secrets are missing, CI skips the signed APK and AAB and still succeeds. Do not describe the debug file as a Play-signed build.
+## Release artifacts
 
-### Signing
+The production pipeline is fail-closed. It creates release APK/AAB files only after all required signing secrets are configured and the APK/AAB signatures match the pinned `PRODUCTION_CERT_SHA256` repository variable.
 
-Signed release builds run only when these GitHub Actions secrets exist:
+Expected artifacts:
 
-- `KEYSTORE_BASE64` — base64 of the upload keystore (never commit the `.jks`)
+- `SentinelShieldPRO-<version>-release.apk`
+- `SentinelShieldPRO-<version>-release.aab`
+- `SHA256SUMS.txt`
+- `APK-SIGNATURE.txt`
+- `AAB-SIGNATURE.txt`
+
+TEST/debug artifacts are evaluation builds only and must never be represented as production releases.
+
+## Required GitHub Actions configuration
+
+Secrets:
+- `KEYSTORE_BASE64`
 - `STORE_PASSWORD`
-- `KEY_PASSWORD` (for a PKCS12 keystore created by current `keytool`, this is the same value as `STORE_PASSWORD`)
+- `KEY_PASSWORD`
 - `KEY_ALIAS`
 
-If any secret is missing, CI skips signing and does not fail the workflow. The signed files are produced only after the four secrets exist. See [VERIFICATION.md](VERIFICATION.md).
+Repository variable:
+- `PRODUCTION_CERT_SHA256`
 
-### Version
+Never commit a keystore, private key, or password to the repository. Never print secret values in CI logs.
 
-Tag `vX.Y.Z`. CI passes `VERSION_NAME=X.Y.Z` and `VERSION_CODE=X*10000+Y*100+Z`. `applicationId` stays `com.aistudio.sentinelshield.prosec`.
+## Versioning
 
-### Firebase
+Use semantic version tags `vX.Y.Z`. Version name and version code are derived by the release workflow. Confirm the application version and code before creating the first official release.
+
+## Firebase
 
 Firebase AI Logic is optional. The project builds with `MissingGoogleServicesStrategy.WARN` when `app/google-services.json` is absent. Copy `app/google-services.json.example` to enable it. Do not commit the real file.
 

@@ -44,13 +44,6 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Cache Android SDK platforms and build-tools
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.ANDROID_HOME }}/platforms
-            ${{ env.ANDROID_HOME }}/build-tools
-          key: android-sdk-36.1-${{ runner.os }}
 
       - name: Install Android SDK packages
         shell: bash
@@ -62,6 +55,10 @@ jobs:
           sdkmanager --install "platforms;android-36"
           sdkmanager --install "platforms;android-36.1"
           sdkmanager --install "build-tools;36.0.0"
+
+      - name: Generate ephemeral debug keystore when missing
+        shell: bash
+        run: scripts/ensure-debug-keystore.sh
 
       - name: Firebase google-services.json notice
         shell: bash

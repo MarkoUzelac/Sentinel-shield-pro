@@ -75,21 +75,21 @@ val releaseKeyAlias = providers.environmentVariable("KEY_ALIAS")
   .orElse(providers.gradleProperty("KEY_ALIAS"))
   .map { it.trim() }
   .filter { it.isNotEmpty() }
-  .orElse("upload")
+  .orElse("sentinelshieldpro-release")
 
 val releaseKeyPassword = providers.environmentVariable("KEY_PASSWORD")
   .orElse(providers.gradleProperty("KEY_PASSWORD"))
   .map { it.trim() }
   .filter { it.isNotEmpty() }
 
-val aiStudioDebugKeystore = rootProject.file("debug.keystore")
+val localDebugKeystore = rootProject.file("debug.keystore")
 
 android {
-  namespace = "com.aistudio.sentinelshield.prosec"
+  namespace = "com.uzylabs.sentinelshield.prosec"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.sentinelshield.prosec"
+    applicationId = "com.uzylabs.sentinelshield.prosec"
     minSdk = 24
     targetSdk = 36
     versionCode = resolvedVersionCode.get()
@@ -98,7 +98,7 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // debugConfig keeps the AI Studio debug keystore when that file is present.
+  // debugConfig keeps the local development debug keystore when that file is present.
   // Release signing is taken from KEYSTORE_PATH / STORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
   // (environment or Gradle properties). The keystore is never committed.
   signingConfigs {
@@ -112,8 +112,8 @@ android {
       }
     }
     create("debugConfig") {
-      if (aiStudioDebugKeystore.exists()) {
-        storeFile = aiStudioDebugKeystore
+      if (localDebugKeystore.exists()) {
+        storeFile = localDebugKeystore
         storePassword = "android"
         keyAlias = "androiddebugkey"
         keyPassword = "android"
@@ -130,7 +130,7 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      signingConfig = if (aiStudioDebugKeystore.exists()) {
+      signingConfig = if (localDebugKeystore.exists()) {
         signingConfigs.getByName("debugConfig")
       } else {
         signingConfigs.getByName("debug")
