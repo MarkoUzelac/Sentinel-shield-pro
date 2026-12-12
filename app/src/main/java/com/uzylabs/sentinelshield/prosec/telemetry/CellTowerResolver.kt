@@ -178,4 +178,158 @@ class CellTowerResolver {
             conn?.disconnect()
         }
     }
+
+
+    /**
+     * Resolves tower coordinates through the Cloudflare Worker. The OpenCellID API
+     * credential remains server-side; the Firebase App Check token is sent only
+     * in a request header and is never placed in the URL or logs.
+     */
+    suspend fun resolveViaWorker(
+        cell: CellEvidence,
+        appCheckToken: String
+    ): TowerLookupOutcome = withContext(Dispatchers.IO) {
+        val mcc = cell.mcc?.toIntOrNull() ?: return@withContext TowerLookupOutcome(
+            coordinates = null,
+            confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+            samplesCount = null,
+            statusDetail = "MISSING_MCC"
+        )
+        val mnc = cell.mnc?.toIntOrNull() ?: return@withContext TowerLookupOutcome(
+            coordinates = null,
+            confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+            samplesCount = null,
+            statusDetail = "MISSING_MNC"
+        )
+        val lac = cell.areaCode ?: return@withContext TowerLookupOutcome(
+            coordinates = null,
+            confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+            samplesCount = null,
+            statusDetail = "MISSING_TAC_OR_LAC"
+        )
+        val cellId = cell.cellId ?: return@withContext TowerLookupOutcome(
+            coordinates = null,
+            confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+            samplesCount = null,
+            statusDetail = "MISSING_CELL_ID"
+        )
+
+        val radio = when (cell.technology.uppercase()) {
+            "NR" -> "NR"
+            "LTE" -> "LTE"
+            "WCDMA", "UMTS" -> "UMTS"
+            "GSM" -> "GSM"
+            "CDMA" -> "CDMA"
+            else -> ""
+        }
+        val payload = JSONObject()
+            .put("mcc", mcc)
+            .put("mnc", mnc)
+            .put("lac", lac)
+            .put("cellid", cellId)
+            .put("radio", radio)
+
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(OPENCELLID_WORKER_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 8000
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("X-Firebase-AppCheck", appCheckToken)
+                setRequestProperty("User-Agent", "SentinelShield-PRO/1.0")
+            }
+            connection.outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                writer.write(payload.toString())
+            }
+
+            val code = connection.responseCode
+            val responseBody = if (code in 200..299) {
+                connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } else {
+                connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            }
+
+            if (code != 200 || responseBody.isBlank()) {
+                val status = when (code) {
+                    401 -> "APP_CHECK_REJECTED"
+                    429 -> "OPENCELLID_RATE_LIMITED"
+                    503 -> "BACKEND_NOT_CONFIGURED"
+                    else -> "HTTP_$code"
+                }
+                return@withContext TowerLookupOutcome(
+                    coordinates = null,
+                    confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                    samplesCount = null,
+                    statusDetail = status
+                )
+            }
+
+            val json = JSONObject(responseBody)
+            if (json.has("error")) {
+                return@withContext TowerLookupOutcome(
+                    coordinates = null,
+                    confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                    samplesCount = null,
+                    statusDetail = json.optString("error", "CELL_NOT_IN_OPENCELLID")
+                )
+            }
+
+            if (!json.has("lat") || !json.has("lon")) {
+                return@withContext TowerLookupOutcome(
+                    coordinates = null,
+                    confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                    samplesCount = null,
+                    statusDetail = "CELL_NOT_IN_OPENCELLID"
+                )
+            }
+
+            val latitude = json.getDouble("lat")
+            val longitude = json.getDouble("lon")
+            if (!latitude.isFinite() || latitude !in -90.0..90.0 ||
+                !longitude.isFinite() || longitude !in -180.0..180.0
+            ) {
+                return@withContext TowerLookupOutcome(
+                    coordinates = null,
+                    confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                    samplesCount = null,
+                    statusDetail = "INVALID_COORDINATES"
+                )
+            }
+
+            val range = json.optDouble("range", 1500.0).toFloat().takeIf { it.isFinite() && it >= 0f } ?: 1500f
+            val samples = if (json.has("samples") && !json.isNull("samples")) json.optInt("samples") else null
+            val confidence = classifyConfidence(samples, range)
+
+            TowerLookupOutcome(
+                coordinates = CellCoordinates(
+                    latitude = latitude,
+                    longitude = longitude,
+                    accuracyMeters = range,
+                    provenance = "opencellid_worker_\${confidence.name.lowercase()}",
+                    source = "OpenCellID API via Sentinel Worker"
+                ),
+                confidence = confidence,
+                samplesCount = samples,
+                statusDetail = "VERIFIED_HTTP_200"
+            )
+        } catch (e: Exception) {
+            TowerLookupOutcome(
+                coordinates = null,
+                confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                samplesCount = null,
+                statusDetail = "NETWORK_ERROR: \${e.javaClass.simpleName}"
+            )
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    companion object {
+        private const val OPENCELLID_WORKER_URL =
+            "https://sentinel-opencellid-api.nexora-global.workers.dev/v1/cell/lookup"
+    }
+
 }
