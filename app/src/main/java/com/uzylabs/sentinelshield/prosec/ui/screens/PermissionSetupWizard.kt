@@ -446,7 +446,8 @@ fun PermissionSetupWizard(
                         impactText = "Affects: BLE Discovery Tab & BLE Radar Blips",
                         requestTestTag = "perm_enable_ble_scan",
                         onRequestPermission = { blePermissionsState.launchMultiplePermissionRequest() },
-                        onOpenSettings = openAppSettings
+                        onOpenSettings = openAppSettings,
+                        optional = true
                     )
                 }
             }
