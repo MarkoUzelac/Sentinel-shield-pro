@@ -14,6 +14,7 @@ A newly generated debug or test key is not the same identity as a previously dis
 Workflow: [Sentinel Shield PRO — Test Build](../.github/workflows/test-build.yml)
 
 Triggers:
+- Pushes to `main`.
 - Pushes to `work/**` branches.
 - Pull requests targeting `main`.
 - Manual `workflow_dispatch`.
@@ -27,7 +28,7 @@ The workflow:
 6. Creates a SHA-256 checksum and build metadata report.
 7. Uploads the TEST APK and reports as a 30-day GitHub Actions artifact.
 
-The workflow does not use or create a production keystore, does not create a GitHub Release, and does not upload binaries to the public `Veilward-Free` repository.
+The workflow does not use or create a production keystore, does not create a GitHub Release, and does not upload binaries to the public `Veilward-Free` repository. If `debug.keystore` is missing, the job generates an ephemeral debug keystore and does not commit it.
 
 ## Verified baseline TEST APK (10 December 2026)
 

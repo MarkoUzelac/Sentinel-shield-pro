@@ -3,6 +3,7 @@ name: Sentinel Shield PRO — Test Build
 on:
   push:
     branches:
+      - main
       - 'work/**'
   pull_request:
     branches:
@@ -51,6 +52,10 @@ jobs:
           sdkmanager --install "platforms;android-36"
           sdkmanager --install "platforms;android-36.1"
           sdkmanager --install "build-tools;36.0.0"
+
+      - name: Generate ephemeral debug keystore when missing
+        shell: bash
+        run: scripts/ensure-debug-keystore.sh
 
       - name: Build debug APK, run unit tests and lint
         run: |

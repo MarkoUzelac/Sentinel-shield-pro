@@ -96,6 +96,10 @@ jobs:
           echo "value=${NAME}" >> "$GITHUB_OUTPUT"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
 
+      - name: Generate ephemeral debug keystore when missing
+        shell: bash
+        run: scripts/ensure-debug-keystore.sh
+
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace -PVERSION_NAME=${{ steps.version.outputs.value }} -PVERSION_CODE=${{ steps.version.outputs.code }}
 
