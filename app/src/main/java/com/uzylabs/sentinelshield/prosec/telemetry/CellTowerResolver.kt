@@ -21,8 +21,8 @@ data class TowerLookupOutcome(
 )
 
 /**
- * Resolves verified geographic coordinates for cell towers via OpenCellID REST API v2.
- * Uses user-configured OpenCellID API key, enforces a 1-second rate limit,
+ * Resolves cell-tower coordinates via a device-local OpenCellID override or the
+ * App Check protected Cloudflare Worker. Enforces a 1-second client rate limit,
  * classifies explicit TowerLocationConfidence, and never invents tower coordinates.
  */
 class CellTowerResolver {
