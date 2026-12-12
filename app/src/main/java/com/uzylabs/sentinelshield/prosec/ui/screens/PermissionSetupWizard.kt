@@ -164,18 +164,12 @@ fun PermissionSetupWizard(
         buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.POST_NOTIFICATIONS)
-            }
         }
     }
     val coreBatchState = rememberMultiplePermissionsState(
         permissions = corePermissionsList,
         onPermissionsResult = { results ->
             hasRequestedLocation = true
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                hasRequestedNotifications = true
-            }
             val deniedCount = results.values.count { !it }
             feedbackBanner = if (deniedCount == 0) {
                 "All core runtime permissions granted. Full telemetry operational."
@@ -225,7 +219,7 @@ fun PermissionSetupWizard(
         classifySinglePermission(notificationsPermissionState.status, hasRequestedNotifications)
     }
 
-    val coreGrantedCount = listOf(locationFeedback, notificationsFeedback)
+    val coreGrantedCount = listOf(locationFeedback)
         .count { it == PermissionFeedbackState.GRANTED }
 
     val locationServicesEnabled = permissionState.items
@@ -261,7 +255,7 @@ fun PermissionSetupWizard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "ACCOMPANIST RUNTIME ACCESS · $coreGrantedCount/2 CORE GROUPS GRANTED",
+                    text = "ACCOMPANIST RUNTIME ACCESS · $coreGrantedCount/1 REQUIRED GROUP GRANTED",
                     style = MaterialTheme.typography.labelSmall,
                     color = PhosphorPrimary
                 )
@@ -279,12 +273,12 @@ fun PermissionSetupWizard(
 
         // Core Progress Bar
         LinearProgressIndicator(
-            progress = { coreGrantedCount / 2f },
+            progress = { coreGrantedCount.toFloat() },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp)),
-            color = if (coreGrantedCount == 2) PhosphorSecondaryGreen else PhosphorPrimary,
+            color = if (coreGrantedCount == 1) PhosphorSecondaryGreen else PhosphorPrimary,
             trackColor = PhosphorSurfaceElevated
         )
 
@@ -343,7 +337,7 @@ fun PermissionSetupWizard(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Requests Location and Notifications in one staged Android flow. SIM/Phone State access is optional and can be granted separately.",
+                            text = "Requests precise and coarse Location access. Phone State, Notifications, and BLE are optional and can be granted separately.",
                             style = MaterialTheme.typography.bodySmall,
                             color = PhosphorTextSecondary
                         )
@@ -419,7 +413,7 @@ fun PermissionSetupWizard(
             // 3. Notifications Card
             item(key = "notif_card") {
                 AccompanistPermissionCard(
-                    title = "Security & Monitor Notifications",
+                    title = "Security & Monitor Notifications (Optional)",
                     icon = Icons.Default.NotificationsActive,
                     feedbackState = notificationsFeedback,
                     explanation = "Displays persistent Foreground Telemetry status and high-priority cellular or Wi-Fi security anomaly alerts.",
@@ -428,7 +422,8 @@ fun PermissionSetupWizard(
                     impactText = "Affects: 5-Channel Security Alerts & Foreground Service Status Bar",
                     requestTestTag = "perm_enable_notifications",
                     onRequestPermission = { notificationsPermissionState?.launchPermissionRequest() },
-                    onOpenSettings = openAppSettings
+                    onOpenSettings = openAppSettings,
+                    optional = true
                 )
             }
 
@@ -481,12 +476,12 @@ fun PermissionSetupWizard(
                     .height(48.dp)
                     .testTag("wizard_continue_button"),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (coreGrantedCount < 2 || !locationServicesEnabled) PhosphorSurfaceElevated else PhosphorPrimary,
-                    contentColor = if (coreGrantedCount < 2 || !locationServicesEnabled) PhosphorCyan else PhosphorBgPrimary
+                    containerColor = if (coreGrantedCount < 1 || !locationServicesEnabled) PhosphorSurfaceElevated else PhosphorPrimary,
+                    contentColor = if (coreGrantedCount < 1 || !locationServicesEnabled) PhosphorCyan else PhosphorBgPrimary
                 )
             ) {
                 Text(
-                    text = if (coreGrantedCount < 2 || !locationServicesEnabled) {
+                    text = if (coreGrantedCount < 1 || !locationServicesEnabled) {
                         "CONTINUE IN LIMITED MODE"
                     } else {
                         "ALL CORE READY — OPEN DASHBOARD"
