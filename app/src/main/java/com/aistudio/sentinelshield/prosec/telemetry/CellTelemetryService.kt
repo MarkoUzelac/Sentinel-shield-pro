@@ -248,44 +248,33 @@ class CellTelemetryService : Service() {
     }
 
     private fun startForegroundCompat(notification: Notification): Boolean {
-        val hasLocationPermission =
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        // Cellular identity telemetry requires precise location and phone-state access.
+        // Never downgrade this location FGS to dataSync when permission or platform
+        // validation fails; callers handle false by stopping without collecting data.
+        if (!cellularRepository.hasFineLocationPermission() ||
+            !cellularRepository.hasPhoneStatePermission()
+        ) {
+            sharedRepository.updateServiceRunning(isRunning = false)
+            return false
+        }
 
-        val serviceType = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
-                if (hasLocationPermission) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                } else {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                }
-            }
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                if (hasLocationPermission) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
-            }
-            else -> 0
+        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        } else {
+            0
         }
 
         return try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
             true
         } catch (_: SecurityException) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                try {
-                    ServiceCompat.startForeground(
-                        this,
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                    )
-                    true
-                } catch (_: Throwable) {
-                    false
-                }
-            } else {
-                false
-            }
-        } catch (_: Throwable) {
+            sharedRepository.updateServiceRunning(isRunning = false)
+            false
+        } catch (_: IllegalStateException) {
+            sharedRepository.updateServiceRunning(isRunning = false)
+            false
+        } catch (_: RuntimeException) {
+            sharedRepository.updateServiceRunning(isRunning = false)
             false
         }
     }

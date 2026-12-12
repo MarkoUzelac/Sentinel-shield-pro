@@ -19,6 +19,14 @@
 
 ---
 
+## About
+
+Read the verified product overview, Android compatibility, permission model, privacy scope, security limitations and release policy in [About Sentinel Shield PRO](docs/ABOUT.md).
+
+### Interface screenshots
+
+The UI test suite captures private Robolectric Compose snapshots for the About screen into the Android CI reports artifact. These are rendered test snapshots, not physical-device screenshots. Authentic device/emulator captures and Play Console listing screenshots remain pending.
+
 ## 📲 Download Sentinel Shield PRO
 
 **Current status: verified TEST APK available; production release not yet created.** The TEST APK is a debuggable build signed with the Android debug certificate. It is intended for evaluation on a test device or emulator and is not a production-signed package.

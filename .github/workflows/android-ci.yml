@@ -44,13 +44,6 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Cache Android SDK platforms and build-tools
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.ANDROID_HOME }}/platforms
-            ${{ env.ANDROID_HOME }}/build-tools
-          key: android-sdk-36.1-${{ runner.os }}
 
       - name: Install Android SDK packages
         shell: bash

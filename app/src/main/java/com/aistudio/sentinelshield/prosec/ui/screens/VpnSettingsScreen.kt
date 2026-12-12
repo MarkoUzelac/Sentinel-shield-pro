@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aistudio.sentinelshield.prosec.BuildConfig
 import com.aistudio.sentinelshield.prosec.model.DnsBlockerConfig
 import com.aistudio.sentinelshield.prosec.model.EvidenceStatus
 import com.aistudio.sentinelshield.prosec.model.IocCategory
@@ -569,6 +571,114 @@ fun VpnSettingsScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("CONFIGURE BATTERY OPTIMIZATION", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
+            }
+
+            // About / Legal — compact AI Studio-inspired information panel.
+            TacticalCard(
+                title = "About Sentinel Shield PRO",
+                icon = Icons.Default.Info,
+                status = EvidenceStatus.ACTIVE_UNVERIFIED
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = PhosphorSurfaceElevated,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, PhosphorBorder)
+                    ) {
+                        Icon(
+                            Icons.Default.Shield,
+                            contentDescription = "Sentinel Shield PRO",
+                            tint = PhosphorPrimary,
+                            modifier = Modifier.padding(14.dp).size(28.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "SENTINEL SHIELD PRO",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = PhosphorTextPrimary
+                        )
+                        Text(
+                            "Android security awareness & wireless diagnostics",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PhosphorTextSecondary
+                        )
+                        Text(
+                            "VERSION ${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PhosphorPrimary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                TelemetryRow("Application ID", context.packageName)
+                TelemetryRow("Android API", "SDK ${android.os.Build.VERSION.SDK_INT}")
+                TelemetryRow("Minimum Android", "Android 7.0 · API 24")
+                TelemetryRow("UI & platform", "Kotlin · Jetpack Compose · Material 3")
+                TelemetryRow("Data status", "Device and permission dependent", accentColor = PhosphorAmber)
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "CAPABILITIES",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PhosphorPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Cellular signal and cell observations · Wi-Fi and BLE diagnostics · GNSS status · network checks · WireGuard VPN · local evidence history.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "PRIVACY & PERMISSIONS",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PhosphorPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Location, phone-state, Bluetooth and notification access are used only for corresponding features and remain subject to Android permission controls. SIM line/subscription metadata has a separate optional READ_PHONE_NUMBERS runtime permission on Android 8.0+; it does not grant access to call logs or audio. Denied or unavailable access must be shown as unavailable, not bypassed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "SECURITY LIMITATIONS",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PhosphorAmber,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "This app provides diagnostic observations and heuristic indicators. It cannot guarantee detection of all malware, spyware, rogue base stations or advanced network attacks. An anomaly is not proof of malicious activity. VPN use does not make a user anonymous.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "RELEASE VERIFICATION",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PhosphorPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Production release status: verification pending. Use only a signed, checksum-verified official release. Debug builds are for testing and are not production downloads.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+                Text(
+                    "Sentinel Shield PRO · Privacy-first diagnostics",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
             }
 
             // UI Polling Interval

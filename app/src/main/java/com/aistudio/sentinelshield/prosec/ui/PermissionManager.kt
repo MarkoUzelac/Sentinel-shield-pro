@@ -7,7 +7,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -95,17 +94,8 @@ enum class ManagedPermissionFeature(
         title = "Cellular Radio & Phone State",
         description = "Allows inspecting network generation (2G/3G/LTE/5G NR), MCC/MNC codes, and radio transitions.",
         impact = "Required for TelephonyManager telemetry and 2G downgrade alerts."
-    ),
-    PHONE_NUMBERS(
-        permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Manifest.permission.READ_PHONE_NUMBERS
-        } else {
-            Manifest.permission.READ_PHONE_STATE
-        },
-        title = "SIM Subscription Numbers",
-        description = "Allows reading carrier-provisioned line metadata on Android 8.0+ for multi-SIM correlation.",
-        impact = "Used strictly for local subscription verification; never transmitted externally."
     )
+
 }
 
 enum class RuntimeGrantDisposition {
@@ -164,7 +154,7 @@ class PermissionManagerController(
 
 /**
  * Creates and remembers a lifecycle-aware [PermissionManagerController] handling
- * `ACCESS_FINE_LOCATION`, `READ_PHONE_STATE`, and `READ_PHONE_NUMBERS` runtime requests
+ * `ACCESS_FINE_LOCATION` and `READ_PHONE_STATE` runtime requests
  * via Activity Result APIs without repetitive background prompting.
  */
 @Composable
@@ -270,7 +260,7 @@ fun rememberPermissionManager(
 
 /**
  * Reusable Phosphor Matrix UI Permission Manager panel covering
- * ACCESS_FINE_LOCATION, READ_PHONE_STATE, and READ_PHONE_NUMBERS.
+ * ACCESS_FINE_LOCATION and READ_PHONE_STATE.
  */
 @Composable
 fun PermissionManagerPanel(
@@ -367,7 +357,6 @@ fun PermissionManagerPanel(
                 val icon: ImageVector = when (item.feature) {
                     ManagedPermissionFeature.FINE_LOCATION -> Icons.Default.MyLocation
                     ManagedPermissionFeature.PHONE_STATE -> Icons.Default.CellTower
-                    ManagedPermissionFeature.PHONE_NUMBERS -> Icons.Default.SimCard
                 }
                 val badge = when (item.disposition) {
                     RuntimeGrantDisposition.GRANTED -> "GRANTED"
