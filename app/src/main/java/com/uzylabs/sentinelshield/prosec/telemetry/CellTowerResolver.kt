@@ -256,10 +256,13 @@ class CellTowerResolver {
             }
 
             if (code != 200 || responseBody.isBlank()) {
-                val status = when (code) {
-                    401 -> "APP_CHECK_REJECTED"
-                    429 -> "OPENCELLID_RATE_LIMITED"
-                    503 -> "BACKEND_NOT_CONFIGURED"
+                val upstreamError = runCatching { JSONObject(responseBody).optString("error") }.getOrDefault("")
+                val status = when {
+                    code == 401 -> "APP_CHECK_REJECTED"
+                    code == 429 -> "OPENCELLID_RATE_LIMITED"
+                    upstreamError == "APP_CHECK_VERIFICATION_UNAVAILABLE" -> "APP_CHECK_VERIFICATION_UNAVAILABLE"
+                    upstreamError == "OPENCELLID_NOT_CONFIGURED" -> "BACKEND_NOT_CONFIGURED"
+                    code == 503 -> "BACKEND_NOT_CONFIGURED"
                     else -> "HTTP_$code"
                 }
                 return@withContext TowerLookupOutcome(
@@ -311,7 +314,7 @@ class CellTowerResolver {
                     latitude = latitude,
                     longitude = longitude,
                     accuracyMeters = range,
-                    provenance = "opencellid_worker_\${confidence.name.lowercase()}",
+                    provenance = "opencellid_worker_${confidence.name.lowercase()}",
                     source = "OpenCellID API via Sentinel Worker"
                 ),
                 confidence = confidence,
@@ -323,7 +326,7 @@ class CellTowerResolver {
                 coordinates = null,
                 confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
                 samplesCount = null,
-                statusDetail = "NETWORK_ERROR: \${e.javaClass.simpleName}"
+                statusDetail = "NETWORK_ERROR: ${e.javaClass.simpleName}"
             )
         } finally {
             connection?.disconnect()
