@@ -123,7 +123,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Detailed inspection of serving and neighboring cell tower parameters.
 - **Elements:** Serving tower panel, neighbor list, OpenCellID cache status, and coordinate resolution indicators.
 - **Data Origin:** Android `TelephonyManager.getAllCellInfo()` and OpenCellID database cache.
-- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` for SIM/subscription metadata and continuous telephony listeners/service.
+- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` is optional for SIM/subscription metadata and event-driven telephony listener callbacks.
 
 ### 5. Signal Intelligence
 - **Purpose:** Deep technical breakdown of radio signal propagation metrics.
@@ -195,7 +195,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Configure 5-channel real-time notification preferences, severity thresholds, and quiet hours.
 - **Elements:** Category notification toggles, minimum severity filter dropdown, quiet hours time selector, and **Send Test Notification** diagnostic button.
 - **Data Store:** Android DataStore (`sentinel_notification_prefs`).
-- **Permissions:** `POST_NOTIFICATIONS` (Android 13+).
+- **Permissions:** Optional `POST_NOTIFICATIONS` (Android 13+); denying it hides notifications from the drawer but does not prevent foreground-service launch.
 
 ### 17. Permission Setup Wizard
 - **Purpose:** Guided walkthrough for granting necessary Android permissions and VPN consent.
