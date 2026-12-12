@@ -101,10 +101,10 @@ jobs:
         run: scripts/ensure-debug-keystore.sh
 
       - name: Run unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace -PVERSION_NAME=${{ steps.version.outputs.value }} -PVERSION_CODE=${{ steps.version.outputs.code }}
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace -PVERSION_NAME=${{ steps.version.outputs.value }} -PVERSION_CODE=${{ steps.version.outputs.code }}
 
       - name: Run Android lint
-        run: gradle :app:lintDebug --no-daemon --stacktrace -PVERSION_NAME=${{ steps.version.outputs.value }} -PVERSION_CODE=${{ steps.version.outputs.code }}
+        run: ./gradlew :app:lintDebug --no-daemon --stacktrace -PVERSION_NAME=${{ steps.version.outputs.value }} -PVERSION_CODE=${{ steps.version.outputs.code }}
 
       - name: Validate signing configuration and restore keystore
         env:
@@ -148,7 +148,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle :app:validateReleaseSigning :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace \
+          ./gradlew :app:validateReleaseSigning :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace \
             -PVERSION_NAME=${{ steps.version.outputs.value }} \
             -PVERSION_CODE=${{ steps.version.outputs.code }}
 
