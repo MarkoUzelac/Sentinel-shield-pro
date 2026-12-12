@@ -59,7 +59,7 @@ jobs:
 
       - name: Build debug APK, run unit tests and lint
         run: |
-          gradle :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
 
       - name: Verify TEST APK and prepare checksums
         shell: bash
