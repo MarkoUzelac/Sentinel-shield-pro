@@ -129,7 +129,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Deep technical breakdown of radio signal propagation metrics.
 - **Elements:** RSRP, RSRQ, RSSI, SINR, channel frequency (EARFCN / NRARFCN) displays, and signal quality meters.
 - **Data Origin:** Android telephony signal strength APIs.
-- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` for SIM/subscription metadata and continuous telephony listeners/service.
+- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` is optional for SIM/subscription metadata and event-driven telephony listener callbacks.
 
 ### 6. Tactical Map
 - **Purpose:** OpenGL vector map displaying device GPS position, cellular towers, and proximity overlays.
