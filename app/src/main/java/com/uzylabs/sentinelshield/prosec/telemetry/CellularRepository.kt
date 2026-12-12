@@ -29,12 +29,12 @@ class CellularRepository(private val context: Context) {
         val capturedAt = formatUtcTimestamp(System.currentTimeMillis())
         val nowElapsedRealtimeMs = SystemClock.elapsedRealtime()
 
-        if (!hasFineLocationPermission() || !hasPhoneStatePermission()) {
+        if (!hasFineLocationPermission()) {
             return CellularSnapshot(
-                source = "Android TelephonyManager/SubscriptionManager",
+                source = "Android TelephonyManager",
                 capturedAt = capturedAt,
                 status = EvidenceStatus.UNAVAILABLE,
-                provenance = "runtime_permission_missing",
+                provenance = "fine_location_permission_missing",
                 freshnessMs = null,
                 subscriptions = emptyList(),
                 cells = emptyList()
@@ -56,7 +56,9 @@ class CellularRepository(private val context: Context) {
             )
         }
 
-        val subscriptions = try {
+        // CellInfo access is authorized by ACCESS_FINE_LOCATION. SIM subscription
+        // metadata is a separate capability and remains optional without READ_PHONE_STATE.
+        val subscriptions = if (hasPhoneStatePermission()) try {
             sm?.activeSubscriptionInfoList.orEmpty().map { info ->
                 SubscriptionEvidence(
                     subscriptionId = info.subscriptionId,
@@ -73,7 +75,7 @@ class CellularRepository(private val context: Context) {
             emptyList()
         } catch (_: Exception) {
             emptyList()
-        }
+        } else emptyList()
 
         val rawCellInfos = try {
             tm.allCellInfo.orEmpty()
