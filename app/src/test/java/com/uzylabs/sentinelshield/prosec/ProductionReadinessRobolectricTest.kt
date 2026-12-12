@@ -116,7 +116,7 @@ class ProductionReadinessRobolectricTest {
             com.uzylabs.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
             snapshot.status
         )
-        assertEquals("runtime_permission_missing", snapshot.provenance)
+        assertEquals("fine_location_permission_missing", snapshot.provenance)
     }
 
     @Test
