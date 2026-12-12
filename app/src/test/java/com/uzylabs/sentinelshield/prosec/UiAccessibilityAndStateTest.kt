@@ -287,6 +287,7 @@ class UiAccessibilityAndStateTest {
             MyApplicationTheme {
                 VpnSettingsScreen(
                     state = emptySystemState(),
+                    vpnState = VpnTunnelState(),
                     persistedRecordCount = 0,
                     openCellIdConfig = OpenCellIdConfig(
                         apiKeyConfigured = false,
@@ -302,6 +303,8 @@ class UiAccessibilityAndStateTest {
                     onStartService = {},
                     onStopService = {},
                     onToggleWorkManager = {},
+                    onToggleDnsCategory = { _, _ -> },
+                    onUpdateDnsBlockerConfig = {},
                     onOpenPermissionWizard = {},
                     onOpenNotifications = {},
                     onOpenEvidenceArchive = {},
