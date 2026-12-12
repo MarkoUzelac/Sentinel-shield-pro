@@ -105,7 +105,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Centralized command center and system overview.
 - **Elements:** Status header, cellular summary card, radar preview, network/VPN status, threat card, refresh button, foreground service toggle.
 - **Data Origin:** Aggregated state flows from all active collectors and repositories.
-- **Permissions:** `ACCESS_FINE_LOCATION`; `READ_PHONE_STATE` is optional for SIM/subscription metadata and continuous telephony listeners.
+- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` is optional for SIM/subscription metadata and telephony listener callbacks.
 
 ### 2. Security Center (Threat Center)
 - **Purpose:** Inspects security events, device integrity anomalies, and AI security analysis.
@@ -117,7 +117,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Real-time stream of raw cellular telemetry events captured by the monitoring service.
 - **Elements:** Live scrolling list of cell observations, timestamps, signal levels, technology badges, and database record counters.
 - **Data Origin:** Room database (`cell_telemetry` table) populated by `CellTelemetryService` and `CellTelemetryWorker`.
-- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` for SIM/subscription metadata and continuous telephony listeners/service.
+- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo polling; `READ_PHONE_STATE` is optional for SIM/subscription metadata and event-driven telephony listener callbacks.
 
 ### 4. Cell Towers
 - **Purpose:** Detailed inspection of serving and neighboring cell tower parameters.
@@ -282,11 +282,11 @@ Features a 5-channel real-time notification engine categorized by severity (`CRI
 | Permission | Why It Is Needed | Feature Using It | What Happens If Denied |
 | :--- | :--- | :--- | :--- |
 | `ACCESS_FINE_LOCATION` | Required for Android CellInfo requests, GNSS/location, and nearby Wi-Fi scan results. | Cellular Intelligence, Tactical Map, GNSS Monitor, Wi-Fi Analysis | CellInfo, GNSS/location, and nearby Wi-Fi scan results become unavailable. |
-| `READ_PHONE_STATE` | Optional for SIM/subscription metadata and TelephonyCallback/PhoneStateListener registration; it is not the gate for direct CellInfo retrieval. | SIM details, subscription metadata, continuous cellular listener service | SIM/subscription details and listener-based updates are unavailable; direct CellInfo can still be requested with `ACCESS_FINE_LOCATION` on supported radio hardware. |
+| `READ_PHONE_STATE` | Optional for SIM/subscription metadata and TelephonyCallback/PhoneStateListener registration; it is not the gate for direct CellInfo retrieval. | SIM details, subscription metadata, event-driven telephony callbacks | SIM/subscription details and event-driven listener updates are unavailable; direct CellInfo polling can still run with `ACCESS_FINE_LOCATION` on supported radio hardware. |
 | `BLUETOOTH_SCAN` | Discover nearby Bluetooth Low Energy devices and beacons. | BLE Discovery, Radar BLE layer | Nearby Bluetooth device discovery is disabled. |
 | `BLUETOOTH_CONNECT` | Read permitted information about connected Bluetooth devices on Android 12+. | BLE Discovery | Connected-device metadata is unavailable where the OS requires this permission. |
 | `ACCESS_WIFI_STATE` | Read Wi-Fi adapter and connected-network state. | Wi-Fi Analysis | Connected Wi-Fi telemetry is unavailable. |
-| `POST_NOTIFICATIONS` | Deliver real-time security alerts (Android 13+). | Notification Engine | System security alerts will not appear in the notification shade. |
+| `POST_NOTIFICATIONS` | Optional permission for security alerts and visible foreground-service notifications (Android 13+). It is not required to launch a foreground service. | Notification Engine | Alerts and FGS notifications are hidden from the notification drawer; Android still shows foreground-service notices in Task Manager. |
 | `INTERNET` | Perform network audits, map tile loading, and VPN tunneling. | Network Audit, Map, VPN Center | Online features and map tile downloads are paused. |
 
 ---
