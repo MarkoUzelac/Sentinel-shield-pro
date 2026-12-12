@@ -417,40 +417,52 @@ class CompassSensorCollector(
         if (isRegistered) return
         val sm = sensorManager
         if (sm == null) {
-            repository.updateCompass(
-                CompassEvidence(
-                    azimuthDegrees = null,
-                    source = "Android SensorManager",
-                    status = EvidenceStatus.UNAVAILABLE,
-                    provenance = "sensor_service_unavailable",
-                    isHardwareSensorAvailable = false
-                )
-            )
+            publishUnavailable("sensor_service_unavailable")
             return
         }
 
-        val rotationSensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        if (rotationSensor != null) {
-            sm.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_UI)
+        val rotationSensor = runCatching {
+            sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        }.getOrNull()
+        if (rotationSensor != null && registerSensorSafely(sm, rotationSensor)) {
             isRegistered = true
             return
         }
 
-        val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        val mag = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+        val accel = runCatching { sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) }.getOrNull()
+        val mag = runCatching { sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) }.getOrNull()
         if (accel != null && mag != null) {
-            sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_UI)
-            sm.registerListener(this, mag, SensorManager.SENSOR_DELAY_UI)
-            isRegistered = true
-            return
+            val accelRegistered = registerSensorSafely(sm, accel)
+            val magRegistered = registerSensorSafely(sm, mag)
+            if (accelRegistered && magRegistered) {
+                isRegistered = true
+                return
+            }
         }
 
+        // A partial registration must not leave a listener active after Radar is closed.
+        runCatching { sm.unregisterListener(this) }
+        publishUnavailable(
+            if (rotationSensor == null && accel == null && mag == null) {
+                "compass_hardware_sensors_absent"
+            } else {
+                "sensor_registration_failed"
+            }
+        )
+    }
+
+    private fun registerSensorSafely(sm: SensorManager, sensor: Sensor): Boolean =
+        runCatching {
+            sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+        }.getOrDefault(false)
+
+    private fun publishUnavailable(provenance: String) {
         repository.updateCompass(
             CompassEvidence(
                 azimuthDegrees = null,
                 source = "Android SensorManager",
                 status = EvidenceStatus.UNAVAILABLE,
-                provenance = "compass_hardware_sensors_absent",
+                provenance = provenance,
                 isHardwareSensorAvailable = false
             )
         )
@@ -458,43 +470,50 @@ class CompassSensorCollector(
 
     fun stop() {
         if (!isRegistered) return
-        sensorManager?.unregisterListener(this)
+        runCatching { sensorManager?.unregisterListener(this) }
         isRegistered = false
     }
 
     override fun onSensorChanged(event: SensorEvent) {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastEmitMs < 120L) return // Smooth ~8 Hz UI update cap to protect battery
+        if (now - lastEmitMs < 120L) return
+        if (event.values.size < 3) return
 
         var azimuthDeg: Float? = null
         var sourceLabel = "Android SensorManager"
 
-        when (event.sensor.type) {
-            Sensor.TYPE_ROTATION_VECTOR -> {
-                SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-                SensorManager.getOrientation(rotationMatrix, orientationAngles)
-                azimuthDeg = ((Math.toDegrees(orientationAngles[0].toDouble()) + 360.0) % 360.0).toFloat()
-                sourceLabel = "Android RotationVector Sensor"
+        try {
+            when (event.sensor.type) {
+                Sensor.TYPE_ROTATION_VECTOR -> {
+                    SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                    SensorManager.getOrientation(rotationMatrix, orientationAngles)
+                    azimuthDeg = ((Math.toDegrees(orientationAngles[0].toDouble()) + 360.0) % 360.0).toFloat()
+                    sourceLabel = "Android RotationVector Sensor"
+                }
+                Sensor.TYPE_ACCELEROMETER -> {
+                    gravityValues = event.values.clone()
+                }
+                Sensor.TYPE_MAGNETIC_FIELD -> {
+                    geomagneticValues = event.values.clone()
+                }
             }
-            Sensor.TYPE_ACCELEROMETER -> {
-                gravityValues = event.values.clone()
+
+            if (azimuthDeg == null) {
+                val g = gravityValues
+                val m = geomagneticValues
+                if (g != null && m != null && SensorManager.getRotationMatrix(rotationMatrix, null, g, m)) {
+                    SensorManager.getOrientation(rotationMatrix, orientationAngles)
+                    azimuthDeg = ((Math.toDegrees(orientationAngles[0].toDouble()) + 360.0) % 360.0).toFloat()
+                    sourceLabel = "Android Accel+Mag Compass"
+                }
             }
-            Sensor.TYPE_MAGNETIC_FIELD -> {
-                geomagneticValues = event.values.clone()
-            }
+        } catch (_: RuntimeException) {
+            // Invalid or incomplete sensor samples must not crash the Radar screen.
+            publishUnavailable("sensor_event_invalid")
+            return
         }
 
-        if (azimuthDeg == null) {
-            val g = gravityValues
-            val m = geomagneticValues
-            if (g != null && m != null && SensorManager.getRotationMatrix(rotationMatrix, null, g, m)) {
-                SensorManager.getOrientation(rotationMatrix, orientationAngles)
-                azimuthDeg = ((Math.toDegrees(orientationAngles[0].toDouble()) + 360.0) % 360.0).toFloat()
-                sourceLabel = "Android Accel+Mag Compass"
-            }
-        }
-
-        if (azimuthDeg != null) {
+        if (azimuthDeg != null && azimuthDeg.isFinite()) {
             lastEmitMs = now
             repository.updateCompass(
                 CompassEvidence(
@@ -509,6 +528,6 @@ class CompassSensorCollector(
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-        // Accuracy changes handled implicitly via orientation output
+        // Accuracy changes handled implicitly via orientation output.
     }
 }
