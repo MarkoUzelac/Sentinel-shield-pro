@@ -94,7 +94,9 @@ fun RfBandScannerCard(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        onStartScan()
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            onStartScan()
+        }
     }
 
     val filteredBands = remember(summary.bands, activeDomain) {
