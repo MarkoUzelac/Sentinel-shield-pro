@@ -173,10 +173,12 @@ class RfBandScannerService : Service() {
 
         val wifiEvidence = runCatching { wifiCollector.collect() }.getOrNull()
         val diagnostic = when {
-            !cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission() ->
-                "Location and Phone State permissions required to query cellular bands & towers."
+            !cellularRepository.hasFineLocationPermission() ->
+                "ACCESS_FINE_LOCATION permission is required to query cellular cells and bands."
             cellularSnapshot.cells.isEmpty() ->
-                "Modem reported 0 cells (${cellularSnapshot.provenance})."
+                "Modem returned 0 cells (${cellularSnapshot.provenance}); device radio support, modem policy, and location settings may limit results."
+            !cellularRepository.hasPhoneStatePermission() ->
+                "Cell telemetry is available; SIM subscription metadata is unavailable without READ_PHONE_STATE."
             else -> null
         }
 
@@ -197,9 +199,9 @@ class RfBandScannerService : Service() {
 
     private suspend fun captureFreshCellularSnapshot(): CellularSnapshot {
         val tm = telephonyManager
-        val canQueryModem = tm != null &&
-            cellularRepository.hasFineLocationPermission() &&
-            cellularRepository.hasPhoneStatePermission()
+        // requestCellInfoUpdate requires ACCESS_FINE_LOCATION. Do not block
+        // modem cell identity retrieval merely because SIM metadata permission is absent.
+        val canQueryModem = tm != null && cellularRepository.hasFineLocationPermission()
 
         if (!canQueryModem || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return cellularRepository.getCellularSnapshot()
