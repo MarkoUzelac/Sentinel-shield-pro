@@ -252,7 +252,7 @@ class CellTelemetryService : Service() {
         // optional and is checked separately before registering telephony listeners.
         // Never downgrade this location FGS to dataSync when location/platform
         // validation fails; callers stop without collecting data.
-        if (!cellularRepository.hasFineLocationPermission()) {
+        if (!cellularRepository.hasTelephonyRadioAccess() || !cellularRepository.hasFineLocationPermission()) {
             sharedRepository.updateServiceRunning(isRunning = false)
             return false
         }
@@ -465,7 +465,7 @@ class CellTelemetryService : Service() {
         val tm = telephonyManager ?: return
         // TelephonyManager.requestCellInfoUpdate requires ACCESS_FINE_LOCATION;
         // READ_PHONE_STATE is not a prerequisite for the cell identity result.
-        if (!cellularRepository.hasFineLocationPermission()) {
+        if (!cellularRepository.hasTelephonyRadioAccess() || !cellularRepository.hasFineLocationPermission()) {
             return
         }
 
