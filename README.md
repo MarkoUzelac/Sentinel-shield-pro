@@ -117,19 +117,19 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Real-time stream of raw cellular telemetry events captured by the monitoring service.
 - **Elements:** Live scrolling list of cell observations, timestamps, signal levels, technology badges, and database record counters.
 - **Data Origin:** Room database (`cell_telemetry` table) populated by `CellTelemetryService` and `CellTelemetryWorker`.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` for SIM/subscription metadata and continuous telephony listeners/service.
 
 ### 4. Cell Towers
 - **Purpose:** Detailed inspection of serving and neighboring cell tower parameters.
 - **Elements:** Serving tower panel, neighbor list, OpenCellID cache status, and coordinate resolution indicators.
 - **Data Origin:** Android `TelephonyManager.getAllCellInfo()` and OpenCellID database cache.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` for SIM/subscription metadata and continuous telephony listeners/service.
 
 ### 5. Signal Intelligence
 - **Purpose:** Deep technical breakdown of radio signal propagation metrics.
 - **Elements:** RSRP, RSRQ, RSSI, SINR, channel frequency (EARFCN / NRARFCN) displays, and signal quality meters.
 - **Data Origin:** Android telephony signal strength APIs.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` for SIM/subscription metadata and continuous telephony listeners/service.
 
 ### 6. Tactical Map
 - **Purpose:** OpenGL vector map displaying device GPS position, cellular towers, and proximity overlays.
