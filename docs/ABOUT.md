@@ -3,13 +3,13 @@
 **Sentinel Shield PRO** is a native Android security-awareness and wireless diagnostics application built with Kotlin and Jetpack Compose.
 
 ## Product identity
-- **Application ID:** `com.aistudio.sentinelshield.prosec`
+- **Application ID:** `com.uzylabs.sentinelshield.prosec`
 - **Platform:** Android 7.0+ (API 24+); target SDK 36 in the current source configuration.
 - **Technology:** Kotlin, Jetpack Compose, AndroidX, Room, WorkManager, MapLibre and WireGuard Tunnel.
 - **Primary areas:** device security posture, cellular telemetry, Wi-Fi and BLE observations, GNSS diagnostics, network checks, VPN management and evidence export.
 
 ## Privacy and permissions
-The application uses Android runtime permissions for functions that access location, cellular state, SIM line/subscription metadata, Bluetooth and notifications. Cellular identity collection requires precise location and phone-state access. SIM line/subscription metadata is a separate optional capability guarded by READ_PHONE_NUMBERS on Android 8.0+ (or the legacy phone-state permission on older versions); this permission is not call-log or audio access. BLE scanning and connected-device metadata require the corresponding Bluetooth runtime permissions on supported Android versions. Permission denial or unavailable hardware must be represented as unavailable; it must not be bypassed or replaced with fabricated telemetry.
+The application uses Android runtime permissions for functions that access location, cellular state, Bluetooth and notifications. Cellular identity collection requires precise location and phone-state access. `READ_PHONE_NUMBERS` is not requested. BLE scanning and connected-device metadata require the corresponding Bluetooth runtime permissions on supported Android versions. Permission denial or unavailable hardware must be represented as unavailable; it must not be bypassed or replaced with fabricated telemetry.
 
 Local data handling, backup exclusions, optional external lookups and AI-processing consent must be reviewed in the in-app privacy notice and the linked security documentation before a production release.
 

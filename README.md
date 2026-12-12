@@ -4,6 +4,8 @@
 
 <h1 align="center">SENTINEL SHIELD PRO</h1>
 
+<p align="center"><strong>Developed by UZY LABS</strong></p>
+
 <p align="center">
   <strong>Professional Android Security Operations, Cellular Intelligence, RF Radar, Geospatial Mapping &amp; Encrypted VPN Suite</strong>
 </p>
@@ -29,7 +31,7 @@ The UI test suite captures private Robolectric Compose snapshots for the About s
 
 ## 📲 Download Sentinel Shield PRO
 
-**Current status: verified TEST APK available; production release not yet created.** The TEST APK is a debuggable build signed with the Android debug certificate. It is intended for evaluation on a test device or emulator and is not a production-signed package.
+**Current status: UZY LABS package migration is on a review branch; a post-migration TEST APK and production release have not yet been verified.** The linked baseline TEST APK predates the package migration and uses the previous application ID. It is a debuggable build, not a production-signed package.
 
 - **Verified TEST workflow #6:** [Build, verification and downloadable Actions artifact](https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/runs/48494910194)
 - **TEST build instructions:** [TEST build and signing policy](docs/TEST_BUILD.md)
@@ -37,7 +39,7 @@ The UI test suite captures private Robolectric Compose snapshots for the About s
 - **Android CI:** [Build, tests and lint workflow](.github/workflows/android-ci.yml)
 - **Production signing workflow:** [Strict signed production release](.github/workflows/release.yml)
 
-The successful TEST workflow verifies package identity, version metadata, APK ZIP alignment and APK signature with Android `apksigner`; it also runs unit tests and Android lint. Debug signing is not the production signing identity and does not guarantee update compatibility with a production-signed installation or debug builds from another runner.
+The TEST workflow is configured to verify the UZY LABS package identity, version metadata, APK ZIP alignment and APK signature with Android `apksigner`; it also runs unit tests and Android lint. The workflow must complete successfully on the migration branch before a new package artifact is considered verified. Debug signing is not the production signing identity and does not guarantee update compatibility with a production-signed installation or debug builds from another runner.
 
 For UI references, see the [repository screenshots](docs/screenshots/), including the [dashboard](docs/screenshots/screenshot_4_dashboard.png).
 
@@ -353,7 +355,7 @@ For bug reports, feature requests, or documentation inquiries, please open an is
 ## U. Version and Release Information
 - **Application Version:** 1.0.0 (versionCode 1)
 - **Current verified artifact:** TEST/debug APK from workflow run #6; not a production release
-- **Application ID:** `com.aistudio.sentinelshield.prosec`
+- **Application ID:** `com.uzylabs.sentinelshield.prosec`
 - **Supported Android Versions:** Android 7.0 (API 24) through Android 16 (API 36)
 - **License:** See the repository `LICENSE` file for the applicable project license.
 

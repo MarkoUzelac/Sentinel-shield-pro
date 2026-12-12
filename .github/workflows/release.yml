@@ -168,7 +168,7 @@ jobs:
           test -n "$AAPT"
 
           BADGING="$("$AAPT" dump badging "$APK")"
-          grep -F "package: name='com.aistudio.sentinelshield.prosec' versionCode='${VERSION_CODE}' versionName='${VERSION}'" <<<"$BADGING"
+          grep -F "package: name='com.uzylabs.sentinelshield.prosec' versionCode='${VERSION_CODE}' versionName='${VERSION}'" <<<"$BADGING"
           if grep -q "application-debuggable" <<<"$BADGING"; then
             echo "::error::Release APK is marked debuggable."
             exit 1

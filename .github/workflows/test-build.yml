@@ -80,7 +80,7 @@ jobs:
           test -x "$ZIPALIGN"
 
           BADGING="$("$AAPT" dump badging "$APK_SOURCE")"
-          grep -Fq "package: name='com.aistudio.sentinelshield.prosec'" <<< "$BADGING"
+          grep -Fq "package: name='com.uzylabs.sentinelshield.prosec'" <<< "$BADGING"
           grep -Fq "versionCode='${VERSION_CODE}'" <<< "$BADGING"
           grep -Fq "versionName='${VERSION_NAME}'" <<< "$BADGING"
           grep -q '^sdkVersion:' <<< "$BADGING"
@@ -98,7 +98,7 @@ jobs:
           {
             echo "Product: Sentinel Shield PRO"
             echo "Artifact class: TEST BUILD — DEBUG APK (not production)"
-            echo "Package ID: com.aistudio.sentinelshield.prosec"
+            echo "Package ID: com.uzylabs.sentinelshield.prosec"
             echo "Version name: $VERSION_NAME"
             echo "Version code: $VERSION_CODE"
             echo "Git commit: $GITHUB_SHA"
