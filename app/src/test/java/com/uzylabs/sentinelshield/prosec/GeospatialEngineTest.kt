@@ -52,6 +52,47 @@ class GeospatialEngineTest {
     }
 
     @Test
+    fun `distanceAndBearingToCell rejects non-finite and out-of-range coordinates`() {
+        val validGps = GpsEvidence(
+            capturedAt = "2026-12-12T00:00:00Z",
+            status = EvidenceStatus.ACTIVE,
+            provenance = "device_observed_gnss",
+            freshnessMs = 100L,
+            latitude = 44.8,
+            longitude = 20.4
+        )
+        val validCell = CellEntity(
+            id = "LTE_220_01_100_200",
+            cellId = 200L,
+            technology = "LTE",
+            registered = true,
+            mcc = "220",
+            mnc = "01",
+            areaCode = 100,
+            pci = 42,
+            coordinates = CellCoordinates(44.81, 20.4),
+            locationVerificationStatus = LocationVerificationStatus.VERIFIED_EXTERNAL,
+            lastObservationTimestamp = "2026-12-12T00:00:00Z",
+            provenance = "external_provider_verified"
+        )
+
+        assertNull(GeospatialEngine.distanceAndBearingToCell(validGps.copy(latitude = Double.NaN), validCell))
+        assertNull(GeospatialEngine.distanceAndBearingToCell(validGps.copy(longitude = Double.POSITIVE_INFINITY), validCell))
+        assertNull(
+            GeospatialEngine.distanceAndBearingToCell(
+                validGps,
+                validCell.copy(coordinates = CellCoordinates(Double.NaN, 20.4))
+            )
+        )
+        assertNull(
+            GeospatialEngine.distanceAndBearingToCell(
+                validGps,
+                validCell.copy(coordinates = CellCoordinates(91.0, 20.4))
+            )
+        )
+    }
+
+    @Test
     fun `distanceAndBearingToCell computes accurate North bearing and Haversine distance`() {
         val gps = GpsEvidence(
             capturedAt = "2026-11-25T00:00:00Z",
