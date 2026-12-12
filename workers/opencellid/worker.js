@@ -154,11 +154,18 @@ export default {
       return json({ error: "OPENCELLID_NOT_CONFIGURED" }, 503);
     }
 
+    if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+      return json({ error: "CONTENT_TYPE_MUST_BE_JSON" }, 415);
+    }
+
     let body;
     try {
       body = await request.json();
     } catch {
       return json({ error: "INVALID_JSON" }, 400);
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json({ error: "INVALID_JSON_OBJECT" }, 400);
     }
 
     const mcc = parseInteger(body.mcc, 100, 999);
