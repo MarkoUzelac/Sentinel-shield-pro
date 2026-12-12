@@ -421,16 +421,26 @@ class CompassSensorCollector(
             return
         }
 
-        val rotationSensor = runCatching {
+        val rotationSensor = try {
             sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        }.getOrNull()
+        } catch (_: RuntimeException) {
+            null
+        }
         if (rotationSensor != null && registerSensorSafely(sm, rotationSensor)) {
             isRegistered = true
             return
         }
 
-        val accel = runCatching { sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) }.getOrNull()
-        val mag = runCatching { sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) }.getOrNull()
+        val accel = try {
+            sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        } catch (_: RuntimeException) {
+            null
+        }
+        val mag = try {
+            sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+        } catch (_: RuntimeException) {
+            null
+        }
         if (accel != null && mag != null) {
             val accelRegistered = registerSensorSafely(sm, accel)
             val magRegistered = registerSensorSafely(sm, mag)
@@ -441,7 +451,11 @@ class CompassSensorCollector(
         }
 
         // A partial registration must not leave a listener active after Radar is closed.
-        runCatching { sm.unregisterListener(this) }
+        try {
+            sm.unregisterListener(this)
+        } catch (_: RuntimeException) {
+            // The listener is already detached or the sensor service is unavailable.
+        }
         publishUnavailable(
             if (rotationSensor == null && accel == null && mag == null) {
                 "compass_hardware_sensors_absent"
@@ -452,9 +466,11 @@ class CompassSensorCollector(
     }
 
     private fun registerSensorSafely(sm: SensorManager, sensor: Sensor): Boolean =
-        runCatching {
+        try {
             sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
-        }.getOrDefault(false)
+        } catch (_: RuntimeException) {
+            false
+        }
 
     private fun publishUnavailable(provenance: String) {
         repository.updateCompass(
@@ -470,7 +486,11 @@ class CompassSensorCollector(
 
     fun stop() {
         if (!isRegistered) return
-        runCatching { sensorManager?.unregisterListener(this) }
+        try {
+            sensorManager?.unregisterListener(this)
+        } catch (_: RuntimeException) {
+            // Ignore teardown failures; Radar must remain navigable.
+        }
         isRegistered = false
     }
 
