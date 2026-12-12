@@ -284,7 +284,9 @@ Features a 5-channel real-time notification engine categorized by severity (`CRI
 | `ACCESS_FINE_LOCATION` | Required for Android CellInfo requests, GNSS/location, and nearby Wi-Fi scan results. | Cellular Intelligence, Tactical Map, GNSS Monitor, Wi-Fi Analysis | CellInfo, GNSS/location, and nearby Wi-Fi scan results become unavailable. |
 | `READ_PHONE_STATE` | Optional for SIM/subscription metadata and TelephonyCallback/PhoneStateListener registration; it is not the gate for direct CellInfo retrieval. | SIM details, subscription metadata, continuous cellular listener service | SIM/subscription details and listener-based updates are unavailable; direct CellInfo can still be requested with `ACCESS_FINE_LOCATION` on supported radio hardware. |
 | `BLUETOOTH_SCAN` | Discover nearby Bluetooth Low Energy devices and beacons. | BLE Discovery, Radar BLE layer | Nearby Bluetooth device discovery is disabled. |
-| `BLUETOOTH_CONNECT` | Read permitted information about connected Bluetooth devices on Android 12+. | BLE Discovery | Connected-device metadata is unavailable where the OS requires this permission. |\n| `ACCESS_WIFI_STATE` | Read Wi-Fi adapter and connected-network state. | Wi-Fi Analysis | Connected Wi-Fi telemetry is unavailable. |\n| `POST_NOTIFICATIONS` | Deliver real-time security alerts (Android 13+). | Notification Engine | System security alerts will not appear in the notification shade. |
+| `BLUETOOTH_CONNECT` | Read permitted information about connected Bluetooth devices on Android 12+. | BLE Discovery | Connected-device metadata is unavailable where the OS requires this permission. |
+| `ACCESS_WIFI_STATE` | Read Wi-Fi adapter and connected-network state. | Wi-Fi Analysis | Connected Wi-Fi telemetry is unavailable. |
+| `POST_NOTIFICATIONS` | Deliver real-time security alerts (Android 13+). | Notification Engine | System security alerts will not appear in the notification shade. |
 | `INTERNET` | Perform network audits, map tile loading, and VPN tunneling. | Network Audit, Map, VPN Center | Online features and map tile downloads are paused. |
 
 ---
