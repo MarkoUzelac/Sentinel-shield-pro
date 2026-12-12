@@ -102,6 +102,7 @@ class ProductionReadinessRobolectricTest {
 
     @Test
     fun cellularIdentityCollection_requiresFineLocation_notCoarseOnly() {
+        shadowOf(context.packageManager).addSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
         val shadowApp = shadowOf(context as Application)
         shadowApp.grantPermissions(
             Manifest.permission.ACCESS_COARSE_LOCATION,
