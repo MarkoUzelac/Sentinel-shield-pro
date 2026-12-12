@@ -342,6 +342,10 @@ For bug reports, feature requests, or documentation inquiries, please open an is
 
 ---
 
+## Integration configuration
+
+See [Firebase and OpenCellID integration requirements](docs/FIREBASE_OPENCELLID_INTEGRATION.md) for the GitHub Actions secrets, Firebase App Check setup, and OpenCellID key handling. Firebase release builds require both `FIREBASE_RECAPTCHA_SITE_KEY` and `FIREBASE_CONFIG_JSON`; CI and TEST builds remain buildable without Firebase configuration. OpenCellID lookups remain unavailable until a valid provider key is configured; do not embed provider secrets in the APK.
+
 ## U. Version and Release Information
 - **Application Version:** 1.0.0 (versionCode 1)
 - **Current verified artifact:** none yet for this package ID. The TEST workflow on `main` publishes the debug APK artifact. It is not a production release.
