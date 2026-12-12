@@ -248,12 +248,11 @@ class CellTelemetryService : Service() {
     }
 
     private fun startForegroundCompat(notification: Notification): Boolean {
-        // Cellular identity telemetry requires precise location and phone-state access.
-        // Never downgrade this location FGS to dataSync when permission or platform
-        // validation fails; callers handle false by stopping without collecting data.
-        if (!cellularRepository.hasFineLocationPermission() ||
-            !cellularRepository.hasPhoneStatePermission()
-        ) {
+        // Direct CellInfo polling requires precise location. Phone-state permission is
+        // optional and is checked separately before registering telephony listeners.
+        // Never downgrade this location FGS to dataSync when location/platform
+        // validation fails; callers stop without collecting data.
+        if (!cellularRepository.hasFineLocationPermission()) {
             sharedRepository.updateServiceRunning(isRunning = false)
             return false
         }
