@@ -281,10 +281,10 @@ class CellTelemetryService : Service() {
 
     private fun registerTelephonyListeners() {
         val tm = telephonyManager ?: return
-        // Android's CellInfo APIs require fine location; READ_PHONE_STATE is
-        // not required for requestCellInfoUpdate itself. Listener/subscription
-        // metadata remains separately permission-gated.
-        if (!cellularRepository.hasFineLocationPermission()) {
+        // TelephonyCallback / PhoneStateListener registration is kept behind
+        // both runtime permissions; the direct CellInfo request below has a
+        // narrower ACCESS_FINE_LOCATION requirement.
+        if (!cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission()) {
             return
         }
 
@@ -464,7 +464,9 @@ class CellTelemetryService : Service() {
     private fun requestModemCellInfoUpdate() {
         if (!isStarted || isStopping) return
         val tm = telephonyManager ?: return
-        if (!cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission()) {
+        // TelephonyManager.requestCellInfoUpdate requires ACCESS_FINE_LOCATION;
+        // READ_PHONE_STATE is not a prerequisite for the cell identity result.
+        if (!cellularRepository.hasFineLocationPermission()) {
             return
         }
 
