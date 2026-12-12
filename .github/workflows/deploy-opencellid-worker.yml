@@ -24,9 +24,9 @@ jobs:
     timeout-minutes: 15
     env:
       CLOUDFLARE_ACCOUNT_ID: b6862858031761049b4249796d815d6f
-      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-      OPENCELLID_API_KEY: \${{ secrets.OPENCELLID_API_KEY }}
-      FIREBASE_CONFIG_JSON: \${{ secrets.FIREBASE_CONFIG_JSON }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      OPENCELLID_API_KEY: ${{ secrets.OPENCELLID_API_KEY }}
+      FIREBASE_CONFIG_JSON: ${{ secrets.FIREBASE_CONFIG_JSON }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           for name in CLOUDFLARE_API_TOKEN OPENCELLID_API_KEY FIREBASE_CONFIG_JSON; do
-            if [[ -z "\${!name:-}" ]]; then
+            if [[ -z "${!name:-}" ]]; then
               echo "::error title=Missing deployment secret::Add the missing repository Actions secret: $name"
               exit 1
             fi
