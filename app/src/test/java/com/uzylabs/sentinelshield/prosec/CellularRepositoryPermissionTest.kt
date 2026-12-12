@@ -3,6 +3,7 @@ package com.uzylabs.sentinelshield.prosec
 import android.Manifest
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import com.uzylabs.sentinelshield.prosec.telemetry.CellularRepository
 import org.junit.Assert.assertEquals
@@ -21,6 +22,7 @@ class CellularRepositoryPermissionTest {
     @Test
     fun cellInfoIsNotBlockedWhenPhoneStatePermissionIsDenied() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).addSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
         val app = shadowOf(context as Application)
         app.grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         app.denyPermissions(Manifest.permission.READ_PHONE_STATE)
@@ -39,6 +41,7 @@ class CellularRepositoryPermissionTest {
     @Test
     fun fineLocationPermissionRemainsRequiredForCellInfo() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).addSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
         val app = shadowOf(context as Application)
         app.grantPermissions(Manifest.permission.READ_PHONE_STATE)
         app.denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
