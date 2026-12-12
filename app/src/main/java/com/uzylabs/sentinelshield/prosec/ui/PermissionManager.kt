@@ -159,7 +159,7 @@ class PermissionManagerController(
 
 /**
  * Creates and remembers a lifecycle-aware [PermissionManagerController] handling
- * `ACCESS_FINE_LOCATION` and `READ_PHONE_STATE` runtime requests
+ * required `ACCESS_FINE_LOCATION` and optional `READ_PHONE_STATE` runtime requests
  * via Activity Result APIs without repetitive background prompting.
  */
 @Composable
