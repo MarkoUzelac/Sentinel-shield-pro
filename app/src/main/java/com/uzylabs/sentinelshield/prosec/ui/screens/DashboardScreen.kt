@@ -58,12 +58,11 @@ fun DashboardScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         onRefresh()
-        val hasLocation =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasFineLocation =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val hasPhone =
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        if (hasLocation && hasPhone) {
+        if (hasFineLocation && hasPhone) {
             onStartService()
         }
     }
