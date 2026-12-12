@@ -323,15 +323,18 @@ fun DashboardScreen(
             ) {
                 if (servingCell == null) {
                     TacticalEmptyState(
-                        title = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                            "Cellular Radio Access Restricted"
-                        } else {
-                            "Awaiting Serving Cell Telemetry"
+                        title = when {
+                            state.cellular.provenance == "telephony_radio_access_unsupported" -> "Cellular Radio Hardware Unsupported"
+                            state.cellular.status == EvidenceStatus.UNAVAILABLE -> "Cellular Radio Access Restricted"
+                            else -> "Awaiting Serving Cell Telemetry"
                         },
-                        description = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                            "Grant ACCESS_FINE_LOCATION and enable Android Location Services. READ_PHONE_STATE only adds SIM/subscription metadata and event-driven listener updates."
-                        } else {
-                            "No registered serving cell reported by the device modem yet. Tap Scan Radio to re-poll TelephonyManager."
+                        description = when {
+                            state.cellular.provenance == "telephony_radio_access_unsupported" ->
+                                "This device does not expose FEATURE_TELEPHONY_RADIO_ACCESS. Android cannot provide cellular CellInfo on this hardware; Wi-Fi/BLE scanning remains separate."
+                            state.cellular.status == EvidenceStatus.UNAVAILABLE ->
+                                "Grant ACCESS_FINE_LOCATION and enable Android Location Services. READ_PHONE_STATE only adds SIM/subscription metadata and event-driven listener updates."
+                            else ->
+                                "No registered serving cell reported by the device modem yet. Tap Scan Radio to re-poll TelephonyManager."
                         },
                         icon = Icons.Default.CellTower,
                         accentColor = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) PhosphorAmber else PhosphorCyan,
