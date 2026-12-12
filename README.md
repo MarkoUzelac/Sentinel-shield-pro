@@ -105,7 +105,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Centralized command center and system overview.
 - **Elements:** Status header, cellular summary card, radar preview, network/VPN status, threat card, refresh button, foreground service toggle.
 - **Data Origin:** Aggregated state flows from all active collectors and repositories.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+- **Permissions:** `ACCESS_FINE_LOCATION`; `READ_PHONE_STATE` is optional for SIM/subscription metadata and continuous telephony listeners.
 
 ### 2. Security Center (Threat Center)
 - **Purpose:** Inspects security events, device integrity anomalies, and AI security analysis.
@@ -153,7 +153,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Audit connected Wi-Fi network security and nearby wireless access points.
 - **Elements:** Connected SSID/BSSID, link speed, frequency, encryption type (WPA2/WPA3 vs. Open/WEP), and nearby scan results.
 - **Data Origin:** Android `WifiManager` and connectivity manager.
-- **Permissions:** `ACCESS_FINE_LOCATION`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`.
+- **Permissions:** `ACCESS_WIFI_STATE`; `ACCESS_FINE_LOCATION` is required for nearby Wi-Fi scan results. The collector does not request `CHANGE_WIFI_STATE`.
 
 ### 10. BLE Discovery
 - **Purpose:** Scan and log nearby Bluetooth Low Energy devices and tracking beacons.
@@ -281,10 +281,10 @@ Features a 5-channel real-time notification engine categorized by severity (`CRI
 
 | Permission | Why It Is Needed | Feature Using It | What Happens If Denied |
 | :--- | :--- | :--- | :--- |
-| `ACCESS_FINE_LOCATION` | Required by Android OS to read cellular tower IDs and GPS coordinates. | Cellular Intelligence, Tactical Map, GNSS Monitor | Cellular tower ID extraction and GPS mapping become unavailable. |
-| `READ_PHONE_STATE` | Access telephony subscription info and signal strength. | Cellular Telemetry, Signal Intel | Cellular radio metrics cannot be read. |
-| `BLUETOOTH_SCAN` | Discover nearby Bluetooth Low Energy devices and beacons. | BLE Discovery | Nearby Bluetooth device discovery is disabled. |
-| `POST_NOTIFICATIONS` | Deliver real-time security alerts (Android 13+). | Notification Engine | System security alerts will not appear in the notification shade. |
+| `ACCESS_FINE_LOCATION` | Required for Android CellInfo requests, GNSS/location, and nearby Wi-Fi scan results. | Cellular Intelligence, Tactical Map, GNSS Monitor, Wi-Fi Analysis | CellInfo, GNSS/location, and nearby Wi-Fi scan results become unavailable. |
+| `READ_PHONE_STATE` | Optional for SIM/subscription metadata and TelephonyCallback/PhoneStateListener registration; it is not the gate for direct CellInfo retrieval. | SIM details, subscription metadata, continuous cellular listener service | SIM/subscription details and listener-based updates are unavailable; direct CellInfo can still be requested with `ACCESS_FINE_LOCATION` on supported radio hardware. |
+| `BLUETOOTH_SCAN` | Discover nearby Bluetooth Low Energy devices and beacons. | BLE Discovery, Radar BLE layer | Nearby Bluetooth device discovery is disabled. |
+| `BLUETOOTH_CONNECT` | Read permitted information about connected Bluetooth devices on Android 12+. | BLE Discovery | Connected-device metadata is unavailable where the OS requires this permission. |\n| `ACCESS_WIFI_STATE` | Read Wi-Fi adapter and connected-network state. | Wi-Fi Analysis | Connected Wi-Fi telemetry is unavailable. |\n| `POST_NOTIFICATIONS` | Deliver real-time security alerts (Android 13+). | Notification Engine | System security alerts will not appear in the notification shade. |
 | `INTERNET` | Perform network audits, map tile loading, and VPN tunneling. | Network Audit, Map, VPN Center | Online features and map tile downloads are paused. |
 
 ---
