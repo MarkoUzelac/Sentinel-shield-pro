@@ -4,8 +4,9 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.uzylabs.sentinelshield.prosec.BuildConfig
 import com.uzylabs.sentinelshield.prosec.data.local.CachedCellTowerDao
+import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.FirebaseAppCheck
 import com.uzylabs.sentinelshield.prosec.data.local.CachedCellTowerEntity
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogDao
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
@@ -25,6 +26,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -58,7 +61,7 @@ class CellTowerRepository(
             _config.update {
                 it.copy(
                     apiKeyConfigured = effectiveKey.isNotBlank(),
-                    lastSyncStatus = if (effectiveKey.isNotBlank()) "READY" else "API_KEY_REQUIRED"
+                    lastSyncStatus = if (effectiveKey.isNotBlank()) "READY" else "SERVER_PROXY_PENDING"
                 )
             }
             cachedTowerDao.observeLocatedTowerCount().collect { count ->
@@ -72,27 +75,34 @@ class CellTowerRepository(
         context.openCellIdDataStore.edit { prefs ->
             if (clean.isEmpty()) prefs.remove(keyPref) else prefs[keyPref] = clean
         }
-        val effectiveKey = if (clean.isNotEmpty()) clean else readBuildConfigApiKey()
         _config.update {
             it.copy(
-                apiKeyConfigured = effectiveKey.isNotEmpty(),
-                lastSyncStatus = when {
-                    clean.isNotEmpty() -> "API_KEY_SAVED"
-                    effectiveKey.isNotEmpty() -> "READY"
-                    else -> "API_KEY_CLEARED"
-                }
+                apiKeyConfigured = clean.isNotEmpty(),
+                lastSyncStatus = if (clean.isNotEmpty()) "API_KEY_SAVED" else "SERVER_PROXY_PENDING"
             )
         }
     }
 
     suspend fun getSavedApiKey(): String {
         val localKey = context.openCellIdDataStore.data.map { it[keyPref].orEmpty() }.first().trim()
-        return localKey.ifBlank { readBuildConfigApiKey() }
+        return sanitizeApiKey(localKey)
     }
 
-    private fun readBuildConfigApiKey(): String {
-        val candidate = runCatching { BuildConfig.OPENCELLID_API_KEY }.getOrDefault("").trim()
-        return sanitizeApiKey(candidate)
+    private suspend fun getAppCheckToken(): String? {
+        val firebaseApp = FirebaseApp.getApps(context).firstOrNull() ?: return null
+        return suspendCancellableCoroutine { continuation ->
+            try {
+                FirebaseAppCheck.getInstance(firebaseApp).getAppCheckToken(false)
+                    .addOnSuccessListener { result ->
+                        if (continuation.isActive) continuation.resume(result.token)
+                    }
+                    .addOnFailureListener {
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+            } catch (_: Exception) {
+                if (continuation.isActive) continuation.resume(null)
+            }
+        }
     }
 
     companion object {
@@ -127,16 +137,26 @@ class CellTowerRepository(
             }
         }
 
-        val apiKey = getSavedApiKey()
-        if (apiKey.isBlank()) {
-            _config.update { it.copy(apiKeyConfigured = false, lastSyncStatus = "API_KEY_REQUIRED") }
-            return null
+        val localApiKey = getSavedApiKey()
+        val outcome = if (localApiKey.isNotBlank()) {
+            resolver.resolveWithKey(cell, localApiKey)
+        } else {
+            val appCheckToken = getAppCheckToken()
+            if (appCheckToken.isNullOrBlank()) {
+                _config.update {
+                    it.copy(apiKeyConfigured = false, lastSyncStatus = "APP_CHECK_TOKEN_UNAVAILABLE")
+                }
+                return null
+            }
+            resolver.resolveViaWorker(cell, appCheckToken)
         }
-
-        val outcome = resolver.resolveWithKey(cell, apiKey)
         _config.update {
             it.copy(
-                apiKeyConfigured = true,
+                apiKeyConfigured = localApiKey.isNotBlank() || outcome.statusDetail !in setOf(
+                    "BACKEND_NOT_CONFIGURED",
+                    "APP_CHECK_REJECTED",
+                    "APP_CHECK_VERIFICATION_UNAVAILABLE"
+                ),
                 lastSyncStatus = outcome.statusDetail
             )
         }
