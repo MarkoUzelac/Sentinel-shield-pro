@@ -123,6 +123,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Detailed inspection of serving and neighboring cell tower parameters.
 - **Elements:** Serving tower panel, neighbor list, OpenCellID cache status, and coordinate resolution indicators.
 - **Data Origin:** Android `TelephonyManager.getAllCellInfo()` and OpenCellID database cache.
+- **Hardware requirement:** Android must expose `FEATURE_TELEPHONY_RADIO_ACCESS`. Devices without that feature cannot provide CellInfo; the app reports hardware unsupported rather than asking for extra permissions.
 - **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` is optional for SIM/subscription metadata and event-driven telephony listener callbacks.
 
 ### 5. Signal Intelligence
@@ -327,7 +328,7 @@ Features a 5-channel real-time notification engine categorized by severity (`CRI
 ---
 
 ## Q. Troubleshooting
-- **Missing Cell ID:** Ensure Location Permission (`ACCESS_FINE_LOCATION`) is granted and device Location Services (GPS) are turned on. Android requires location permission to read cellular tower identifiers.
+- **Missing Cell ID:** Ensure `ACCESS_FINE_LOCATION` is granted and Android Location Services are turned on. The device must also expose `FEATURE_TELEPHONY_RADIO_ACCESS`; without that hardware capability, Android cannot provide CellInfo and the app reports `telephony_radio_access_unsupported`. A missing SIM/phone-state permission alone must not block direct CellInfo polling.
 - **Wi-Fi Scan Empty:** Android throttles background Wi-Fi scans. Ensure Wi-Fi is enabled and location permissions are active.
 - **VPN Connection Fails:** Verify internet connectivity or switch VPN protocols in the VPN Center settings.
 
