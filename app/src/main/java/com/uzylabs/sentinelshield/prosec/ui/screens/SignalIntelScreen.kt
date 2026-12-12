@@ -92,11 +92,20 @@ fun SignalIntelScreen(
 
             if (servingCell == null) {
                 TacticalEmptyState(
-                    title = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) "RF Physical Layer Unavailable" else "No Active Serving Radio",
-                    description = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                        "CellInfo signal measurements require ACCESS_FINE_LOCATION and supported telephony radio hardware. READ_PHONE_STATE only adds SIM/subscription metadata and listener-based updates."
+                    title = if (state.cellular.provenance == "telephony_radio_access_unsupported") {
+                        "Cellular Radio Hardware Unsupported"
+                    } else if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
+                        "RF Physical Layer Unavailable"
                     } else {
-                        "No serving cell currently broadcasting physical layer telemetry to the modem."
+                        "No Active Serving Radio"
+                    },
+                    description = when {
+                        state.cellular.provenance == "telephony_radio_access_unsupported" ->
+                            "This device does not expose FEATURE_TELEPHONY_RADIO_ACCESS. Cellular physical-layer data cannot be read; Wi-Fi/BLE band scanning remains separate."
+                        state.cellular.status == EvidenceStatus.UNAVAILABLE ->
+                            "CellInfo signal measurements require ACCESS_FINE_LOCATION and supported telephony radio hardware. READ_PHONE_STATE only adds SIM/subscription metadata and listener-based updates."
+                        else ->
+                            "No serving cell currently broadcasting physical layer telemetry to the modem."
                     },
                     icon = Icons.Default.SignalCellularAlt,
                     accentColor = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) PhosphorAmber else NeonCyan,
