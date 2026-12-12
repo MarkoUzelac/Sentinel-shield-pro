@@ -113,7 +113,7 @@ fun PermissionSetupWizard(
             feedbackBanner = if (stateGranted) {
                 "Phone State granted; cellular and SIM subscription metadata are available where Android permits."
             } else {
-                "Phone State denied. Carrier subscription metadata and cellular radio telemetry are unavailable."
+                "Phone State denied. SIM/subscription metadata and continuous telephony listener updates are unavailable; direct CellInfo can still work with ACCESS_FINE_LOCATION."
             }
             onPermissionsUpdated()
         }
@@ -159,7 +159,7 @@ fun PermissionSetupWizard(
         )
     } else null
 
-    // Combined Accompanist state for core runtime permissions (Location + Phone State + Notifications)
+    // Combined Accompanist state for required runtime permissions (Location + Notifications). Phone State is optional.
     val corePermissionsList = remember {
         buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION)
