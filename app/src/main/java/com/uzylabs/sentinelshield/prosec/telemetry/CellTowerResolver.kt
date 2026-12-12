@@ -232,6 +232,14 @@ class CellTowerResolver {
             .put("cellid", cellId)
             .put("radio", radio)
 
+        rateMutex.withLock {
+            val elapsed = System.currentTimeMillis() - lastRequestAtMs
+            if (elapsed < 1000L) {
+                kotlinx.coroutines.delay(1000L - elapsed)
+            }
+            lastRequestAtMs = System.currentTimeMillis()
+        }
+
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(OPENCELLID_WORKER_URL).openConnection() as HttpURLConnection).apply {
