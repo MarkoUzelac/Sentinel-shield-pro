@@ -329,7 +329,7 @@ fun DashboardScreen(
                             "Awaiting Serving Cell Telemetry"
                         },
                         description = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                            "Grant ACCESS_FINE_LOCATION and READ_PHONE_STATE permissions to capture live modem cell identity and signal metrics."
+                            "Grant ACCESS_FINE_LOCATION and enable Android Location Services. READ_PHONE_STATE only adds SIM/subscription metadata and event-driven listener updates."
                         } else {
                             "No registered serving cell reported by the device modem yet. Tap Scan Radio to re-poll TelephonyManager."
                         },
