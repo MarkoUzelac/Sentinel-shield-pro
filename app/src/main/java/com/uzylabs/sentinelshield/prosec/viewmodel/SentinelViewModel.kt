@@ -339,11 +339,11 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             sharedRepo.ingestCellSnapshot(cellSnap, fromServiceCallback = false)
             val cellStatus = when {
                 tm == null -> InitStepStatus.HARDWARE_UNSUPPORTED to "TelephonyManager unavailable"
-                !permissionRepository.hasPhoneState() || !permissionRepository.hasFineLocation() ->
-                    InitStepStatus.PERMISSION_REQUIRED to "READ_PHONE_STATE + Fine Location needed"
+                !permissionRepository.hasFineLocation() ->
+                    InitStepStatus.PERMISSION_REQUIRED to "ACCESS_FINE_LOCATION required for CellInfo"
                 cellSnap.cells.isEmpty() ->
-                    InitStepStatus.UNAVAILABLE to "No cellular registration (${cellSnap.provenance})"
-                else -> InitStepStatus.READY to "${cellSnap.cells.size} cells observed (${cellSnap.servingCell?.technology ?: "IDLE"})"
+                    InitStepStatus.UNAVAILABLE to "No cellular registration (${cellSnap.provenance}); verify radio hardware, location services and modem availability"
+                else -> InitStepStatus.READY to "${cellSnap.cells.size} cells observed (${cellSnap.servingCell?.technology ?: "IDLE"}); SIM metadata ${if (permissionRepository.hasPhoneState()) "available" else "not granted"}"
             }
             updateInitStep("05", cellStatus.first, cellStatus.second)
             delay(120)
