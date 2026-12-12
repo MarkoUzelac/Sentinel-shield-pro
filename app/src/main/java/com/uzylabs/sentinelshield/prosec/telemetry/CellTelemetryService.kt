@@ -281,7 +281,10 @@ class CellTelemetryService : Service() {
 
     private fun registerTelephonyListeners() {
         val tm = telephonyManager ?: return
-        if (!cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission()) {
+        // Android's CellInfo APIs require fine location; READ_PHONE_STATE is
+        // not required for requestCellInfoUpdate itself. Listener/subscription
+        // metadata remains separately permission-gated.
+        if (!cellularRepository.hasFineLocationPermission()) {
             return
         }
 
