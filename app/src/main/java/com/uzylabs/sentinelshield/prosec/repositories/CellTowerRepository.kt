@@ -36,8 +36,8 @@ import java.util.TimeZone
 private val Context.openCellIdDataStore by preferencesDataStore(name = "sentinel_opencellid_prefs")
 
 /**
- * Coordinates OpenCellID API key storage (DataStore override or BuildConfig secret),
- * Room caching, rate-limited tower lookup, and CC BY-SA 4.0 attribution.
+ * Coordinates an optional device-local OpenCellID key override, App Check protected
+ * Cloudflare Worker lookups, Room caching, rate limiting, and CC BY-SA 4.0 attribution.
  * Never invents fallback tower coordinates.
  */
 class CellTowerRepository(
