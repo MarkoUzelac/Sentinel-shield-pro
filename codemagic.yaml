@@ -3,6 +3,13 @@ workflows:
     name: Sentinel Shield PRO - Android validation
     max_build_duration: 120
     instance_type: mac_mini_m2
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: 'recovery/*'
+          include: true
+      cancel_previous_builds: true
     scripts:
       - name: Verify Java and Android SDK
         script: |
