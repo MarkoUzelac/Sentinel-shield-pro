@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'work/**'
+      - 'recovery/**'
   pull_request:
     branches:
       - main
