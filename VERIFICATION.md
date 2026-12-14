@@ -59,3 +59,16 @@ It does not prove that heuristic cell-anomaly results are confirmed surveillance
 3. Check the signing certificate.
 4. Optionally upload the APK to VirusTotal.
 5. Install only the file you checked. Turn off "install unknown apps" again afterward.
+
+
+## Recovery integration gate — 2026-12-14
+
+Integration pull request: https://github.com/MarkoUzelac/Sentinel-shield-pro/pull/18
+
+- PR #18 combines the CellInfo permission model, Radar/geospatial lifecycle hardening, App Check-protected OpenCellID Worker integration, Gradle/release workflow changes, and explicit external tower-lookup consent.
+- External tower lookup is disabled by default. Consent is persisted on-device and revocation prevents subsequent external lookups. Local evidence and cached tower records remain available.
+- Radar scope plotting is limited to externally geolocated cellular observations with a valid device GPS fix; Wi-Fi, BLE and unlocated cells are signal-feed items, not invented bearings or ranges.
+- The production branch and production signing identity were not changed. The Worker deployment workflow is restricted to `main` pushes or manual dispatch.
+- CI on the initial integrated commit and its follow-up attempts failed before visible job steps. GitHub returned `steps: null`; job-log downloads returned `BlobNotFound`. No Gradle compilation, unit-test, lint or CodeQL result was produced by those attempts. These failures are not evidence of a source-level test failure and are not passing validation.
+- Physical-device checks for GPS/compass, CellInfo with/without optional phone-state access, RF scanner lifecycle, BLE/Wi-Fi and consent revocation remain outstanding.
+- Do not merge this draft or publish a production APK/AAB until a fresh CI run on the exact PR head succeeds and the physical-device, Worker/App Check and production signing gates are independently verified.
