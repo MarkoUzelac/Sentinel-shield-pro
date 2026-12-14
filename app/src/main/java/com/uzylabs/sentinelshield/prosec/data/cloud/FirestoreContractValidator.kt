@@ -2,6 +2,8 @@ package com.uzylabs.sentinelshield.prosec.data.cloud
 
 /** Client-side guard for shared Firestore field constraints. Rules remain authoritative. */
 object FirestoreContractValidator {
+    private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
+
     private fun validateLength(field: String, value: String, min: Int, max: Int) {
         val length = value.codePointCount(0, value.length)
         require(length in min..max) { "$field must contain $min..$max Unicode code points" }
@@ -18,9 +20,12 @@ object FirestoreContractValidator {
         require(userId == authenticatedUid) { "userId must match authenticated UID" }
         validateLength("displayName", displayName, 1, 80)
         email?.let { validateLength("email", it, 0, 160) }
-        require(lastSyncAtMs >= 0L) { "lastSyncAtMs must be >= 0" }
+        require(lastSyncAtMs in 0L..MAX_SAFE_INTEGER) {
+            "lastSyncAtMs must be a non-negative JavaScript-safe integer"
+        }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun validatePreferences(
         dnsSpywareC2Enabled: Boolean,
         dnsMalwareEnabled: Boolean,
@@ -30,8 +35,6 @@ object FirestoreContractValidator {
         telemetryRefreshSeconds: Int,
         audioVolumeLevel: Double
     ) {
-        // The Boolean parameters intentionally mirror the client payload schema.
-        listOf(dnsSpywareC2Enabled, dnsMalwareEnabled, dnsTrackersEnabled, dnsIncludeUnverified)
         require(notifMinSeverity in setOf("INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL")) {
             "notifMinSeverity is not an allowed severity"
         }
@@ -54,6 +57,8 @@ object FirestoreContractValidator {
         validateLength("title", title, 1, 200)
         validateLength("description", description, 0, 1000)
         validateLength("observedAt", observedAt, 1, 64)
-        require(timestampMs >= 0L) { "timestampMs must be >= 0" }
+        require(timestampMs in 0L..MAX_SAFE_INTEGER) {
+            "timestampMs must be a non-negative JavaScript-safe integer"
+        }
     }
 }
