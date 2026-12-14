@@ -87,8 +87,9 @@ describe("Firestore Security Rules — named database", () => {
   it("rejects profile UID spoofing and overlength display names", async () => {
     const db = env.authenticatedContext("owner-profile-invalid").firestore(DATABASE_ID);
     await assertFails(setDoc(doc(db, "users/owner-profile-invalid"), profile("someone-else")));
+    const longNameDb = env.authenticatedContext("owner-profile-invalid-2").firestore(DATABASE_ID);
     await assertFails(setDoc(
-      doc(db, "users/owner-profile-invalid-2"),
+      doc(longNameDb, "users/owner-profile-invalid-2"),
       profile("owner-profile-invalid-2", "x".repeat(81))
     ));
   });
