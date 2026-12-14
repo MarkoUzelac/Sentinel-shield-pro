@@ -11,8 +11,21 @@ import android.os.PowerManager
 import android.telephony.TelephonyManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.uzylabs.sentinelshield.prosec.ai.GeminiAnalysisState
 import com.uzylabs.sentinelshield.prosec.ai.GeminiApiService
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudAppPreferences
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudAuthState
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudEvidenceLog
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudSecurityFinding
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudStreamState
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudSyncStatus
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudSyncSummary
+import com.uzylabs.sentinelshield.prosec.data.cloud.FirestoreSyncRepository
+import com.uzylabs.sentinelshield.prosec.data.cloud.GoogleAuthManager
+import com.uzylabs.sentinelshield.prosec.data.cloud.authStateFlow
 import com.uzylabs.sentinelshield.prosec.data.local.CachedCellTowerEntity
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceExportManager
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
@@ -22,6 +35,7 @@ import com.uzylabs.sentinelshield.prosec.audio.*
 import com.uzylabs.sentinelshield.prosec.model.*
 import com.uzylabs.sentinelshield.prosec.repositories.*
 import com.uzylabs.sentinelshield.prosec.telemetry.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -117,6 +131,25 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         }
     )
     private val geminiApiService = GeminiApiService()
+    private val cloudSyncRepository: FirestoreSyncRepository? = FirestoreSyncRepository.createOptional(application)
+
+    private val _cloudAuthState = MutableStateFlow(
+        CloudAuthState(firebaseConfigured = GoogleAuthManager.isFirebaseConfigured(application))
+    )
+    val cloudAuthState: StateFlow<CloudAuthState> = _cloudAuthState.asStateFlow()
+
+    private val _cloudSyncSummary = MutableStateFlow(CloudSyncSummary())
+    val cloudSyncSummary: StateFlow<CloudSyncSummary> = _cloudSyncSummary.asStateFlow()
+
+    private val _cloudEvidenceState = MutableStateFlow<CloudStreamState<List<CloudEvidenceLog>>>(CloudStreamState.Success(emptyList()))
+    val cloudEvidenceState: StateFlow<CloudStreamState<List<CloudEvidenceLog>>> = _cloudEvidenceState.asStateFlow()
+
+    private val _cloudFindingsState = MutableStateFlow<CloudStreamState<List<CloudSecurityFinding>>>(CloudStreamState.Success(emptyList()))
+    val cloudFindingsState: StateFlow<CloudStreamState<List<CloudSecurityFinding>>> = _cloudFindingsState.asStateFlow()
+
+    private var cloudSessionJob: Job? = null
+    private var manualCloudSyncJob: Job? = null
+    private var activeCloudUid: String? = null
 
     private val _geminiAnalysisState = MutableStateFlow<GeminiAnalysisState>(GeminiAnalysisState.Idle)
     val geminiAnalysisState: StateFlow<GeminiAnalysisState> = _geminiAnalysisState.asStateFlow()
@@ -207,6 +240,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
 
     init {
         observeReactiveCollectors()
+        observeCloudAuthentication()
         syncIdleWorkerOnStartup()
         observeAnomalyAudits()
         runInitializationAudit()
@@ -245,7 +279,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             }.collect { (snapshot, entities, compass, serviceState) ->
                 val battery = readBatteryEvidence()
                 _systemState.update { current ->
-                    val threats = threatEngine.analyze(snapshot, current.wifi, current.network, current.vpn)
+                    val threats = threatEngine.analyze(snapshot, current.wifi, current.network, current.vpn, current.ble)
                     current.copy(
                         cellular = snapshot,
                         cellEntities = entities,
@@ -269,7 +303,12 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         // Live BLE ScanCallback updates directly from BluetoothRepository
         viewModelScope.launch {
             bluetoothRepository.bleEvidence.collect { ble ->
-                _systemState.update { it.copy(ble = ble) }
+                _systemState.update { current ->
+                    current.copy(
+                        ble = ble,
+                        threats = threatEngine.analyze(current.cellular, current.wifi, current.network, current.vpn, ble)
+                    )
+                }
             }
         }
     }
@@ -497,7 +536,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                 val battery = readBatteryEvidence()
 
                 val latestCellular = sharedRepo.cellularSnapshot.value
-                val threats = threatEngine.analyze(latestCellular, wifiEvidence, netAudit.network, netAudit.vpn)
+                val threats = threatEngine.analyze(latestCellular, wifiEvidence, netAudit.network, netAudit.vpn, bleEvidence)
                 val secEvents = securityRepository.evaluateTelemetry(
                     cellular = latestCellular,
                     wifi = wifiEvidence,
@@ -563,8 +602,14 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     fun startManualScan() = refreshAllTelemetry(manual = true)
 
     fun playSound(effect: SentinelSoundEffect) = audioManager.play(effect)
-    fun updateAudioPrefs(prefs: AudioPreferences) = audioPreferencesRepository.updatePreferences(prefs)
-    fun resetAudioPrefs() = audioPreferencesRepository.resetToDefaults()
+    fun updateAudioPrefs(prefs: AudioPreferences) {
+        audioPreferencesRepository.updatePreferences(prefs)
+        scheduleCloudPreferencesSync()
+    }
+    fun resetAudioPrefs() {
+        audioPreferencesRepository.resetToDefaults()
+        scheduleCloudPreferencesSync()
+    }
     fun runCellAnomalyAudit() = cellAnomalyDetector.audit(persistedCellTelemetry.value)
 
     fun startLocationAndGnss() = locationRepository.startTracking()
@@ -578,12 +623,25 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     fun setOpenCellIdExternalLookupConsent(enabled: Boolean) {
         viewModelScope.launch {
             cellTowerRepository.setExternalLookupConsent(enabled)
+            scheduleCloudPreferencesSync()
         }
     }
 
     fun saveOpenCellIdKey(key: String) {
         viewModelScope.launch {
             cellTowerRepository.saveApiKey(key)
+        }
+    }
+
+    fun saveDualOpenCellIdKeys(primary: String, secondary: String) {
+        viewModelScope.launch {
+            cellTowerRepository.saveDualApiKeys(primary, secondary)
+        }
+    }
+
+    fun clearOpenCellIdOverrides() {
+        viewModelScope.launch {
+            cellTowerRepository.clearApiKeyOverrides()
         }
     }
 
@@ -598,7 +656,10 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         securityRepository.refreshDeviceSecurity()
     }
 
-    fun updateNotificationPrefs(updated: NotificationPreferences) = notificationRepository.updatePreferences(updated)
+    fun updateNotificationPrefs(updated: NotificationPreferences) {
+        notificationRepository.updatePreferences(updated)
+        scheduleCloudPreferencesSync()
+    }
     fun sendTestNotification() = notificationRepository.sendTestAlert()
     fun markNotificationAsRead(id: Long) {
         viewModelScope.launch { notificationRepository.markAsRead(id) }
@@ -624,8 +685,14 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     fun runIpLeakCheck() = vpnRepository.runIpCheck()
     fun fetchFreeOpenVpnDirectory() = vpnRepository.fetchFreeOpenVpnDirectory()
     fun selectOpenVpnServer(ip: String) = vpnRepository.selectOpenVpnServer(ip)
-    fun updateDnsBlockerConfig(config: DnsBlockerConfig) = vpnRepository.updateDnsBlockerConfig(config)
-    fun toggleDnsCategory(category: IocCategory, enabled: Boolean) = vpnRepository.toggleDnsCategory(category, enabled)
+    fun updateDnsBlockerConfig(config: DnsBlockerConfig) {
+        vpnRepository.updateDnsBlockerConfig(config)
+        scheduleCloudPreferencesSync()
+    }
+    fun toggleDnsCategory(category: IocCategory, enabled: Boolean) {
+        vpnRepository.toggleDnsCategory(category, enabled)
+        scheduleCloudPreferencesSync()
+    }
     fun exportSelectedOpenVpnProfile(onReady: (Result<android.net.Uri>) -> Unit) {
         viewModelScope.launch {
             onReady(vpnRepository.exportSelectedOpenVpnProfile())
@@ -732,6 +799,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     fun setRefreshInterval(seconds: Int) {
         _systemState.update { it.copy(autoRefreshIntervalSec = seconds) }
         startAutoRefresh()
+        scheduleCloudPreferencesSync()
     }
 
     private fun startAutoRefresh() {
@@ -826,13 +894,299 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private fun observeCloudAuthentication() {
+        val ctx = getApplication<Application>()
+        if (!GoogleAuthManager.isFirebaseConfigured(ctx) || cloudSyncRepository == null) return
+        viewModelScope.launch {
+            Firebase.auth.authStateFlow().collect { user ->
+                if (user == null) {
+                    activeCloudUid = null
+                    cloudSessionJob?.cancel()
+                    cloudSessionJob = null
+                    manualCloudSyncJob?.cancel()
+                    manualCloudSyncJob = null
+                    _cloudAuthState.update {
+                        it.copy(
+                            isSignedIn = false,
+                            uid = null,
+                            displayName = null,
+                            email = null,
+                            isBusy = false
+                        )
+                    }
+                    _cloudEvidenceState.value = CloudStreamState.Success(emptyList())
+                    _cloudFindingsState.value = CloudStreamState.Success(emptyList())
+                    _cloudSyncSummary.value = CloudSyncSummary(
+                        status = CloudSyncStatus.OFFLINE_LOCAL_ONLY,
+                        lastSyncLabel = "Offline / Local Only"
+                    )
+                } else {
+                    if (activeCloudUid == user.uid && cloudSessionJob?.isActive == true) return@collect
+                    activeCloudUid = user.uid
+                    _cloudAuthState.update {
+                        it.copy(
+                            isSignedIn = true,
+                            uid = user.uid,
+                            displayName = user.displayName ?: "Sentinel Operator",
+                            email = user.email,
+                            isBusy = false,
+                            errorMessage = null
+                        )
+                    }
+                    startAuthenticatedCloudSession(user.uid, user.displayName, user.email)
+                }
+            }
+        }
+    }
+
+    private fun startAuthenticatedCloudSession(uid: String, displayName: String?, email: String?) {
+        val repo = cloudSyncRepository ?: return
+        cloudSessionJob?.cancel()
+        cloudSessionJob = viewModelScope.launch {
+            _cloudSyncSummary.update {
+                it.copy(status = CloudSyncStatus.SYNCING, errorMessage = null)
+            }
+            repo.upsertUserProfile(displayName, email)
+
+            // Hydrate saved cloud preferences once on sign-in if available
+            repo.fetchAppPreferences().onSuccess { cloudPrefs ->
+                if (cloudPrefs != null) {
+                    applyCloudPreferencesLocally(cloudPrefs)
+                }
+            }
+
+            // Launch two-tier Firestore snapshot observers gated strictly to active uid
+            launch {
+                repo.observeEvidenceLogs(uid)
+                    .map<List<CloudEvidenceLog>, CloudStreamState<List<CloudEvidenceLog>>> { CloudStreamState.Success(it) }
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val rootError = firestoreError ?: error
+                        emit(CloudStreamState.Error(rootError.message ?: "Failed to sync evidence logs"))
+                    }
+                    .collect { state ->
+                        _cloudEvidenceState.value = state
+                        if (state is CloudStreamState.Success) {
+                            _cloudSyncSummary.update { it.copy(syncedEvidenceCount = state.data.size) }
+                        }
+                    }
+            }
+
+            launch {
+                repo.observeSecurityFindings(uid)
+                    .map<List<CloudSecurityFinding>, CloudStreamState<List<CloudSecurityFinding>>> { CloudStreamState.Success(it) }
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val rootError = firestoreError ?: error
+                        emit(CloudStreamState.Error(rootError.message ?: "Failed to sync findings"))
+                    }
+                    .collect { state ->
+                        _cloudFindingsState.value = state
+                        if (state is CloudStreamState.Success) {
+                            _cloudSyncSummary.update { it.copy(syncedFindingsCount = state.data.size) }
+                        }
+                    }
+            }
+
+            performCloudSyncInternal(repo)
+        }
+    }
+
+    private suspend fun applyCloudPreferencesLocally(cloudPrefs: CloudAppPreferences) {
+        vpnRepository.updateDnsBlockerConfig(
+            DnsBlockerConfig(
+                spywareC2Enabled = cloudPrefs.dnsSpywareC2Enabled,
+                malwareEnabled = cloudPrefs.dnsMalwareEnabled,
+                trackersEnabled = cloudPrefs.dnsTrackersEnabled,
+                includeUnverified = cloudPrefs.dnsIncludeUnverified
+            )
+        )
+        val mappedCategories = cloudPrefs.notifEnabledCategories
+            .mapNotNull { name -> NotificationCategory.entries.firstOrNull { it.name == name } }
+            .toSet()
+            .ifEmpty { NotificationCategory.entries.toSet() }
+        val mappedSeverity = SecuritySeverity.entries.firstOrNull {
+            it.name == cloudPrefs.notifMinSeverity
+        } ?: SecuritySeverity.LOW
+        notificationRepository.updatePreferences(
+            NotificationPreferences(
+                enabledCategories = mappedCategories,
+                minimumSeverity = mappedSeverity,
+                quietHoursEnabled = cloudPrefs.notifQuietHoursActive,
+                quietStartHour = cloudPrefs.notifQuietStartHour.toInt().coerceIn(0, 23),
+                quietEndHour = cloudPrefs.notifQuietEndHour.toInt().coerceIn(0, 23),
+                signalThresholdDbm = cloudPrefs.notifSignalThresholdDbm.toInt().coerceIn(-150, -30)
+            )
+        )
+        val currentAudio = audioPreferencesRepository.preferences.value
+        audioPreferencesRepository.updatePreferences(
+            currentAudio.copy(
+                masterAudioEnabled = cloudPrefs.audioMasterEnabled,
+                detectionSoundsEnabled = cloudPrefs.audioDetectionEnabled,
+                vibrationEnabled = cloudPrefs.audioVibrationEnabled,
+                volumeLevel = cloudPrefs.audioVolumeLevel.toFloat().coerceIn(0f, 1f)
+            )
+        )
+        cellTowerRepository.setExternalLookupConsent(cloudPrefs.openCellIdConsent)
+        val refreshSec = cloudPrefs.telemetryRefreshSeconds.toInt().coerceIn(0, 3600)
+        _systemState.update { it.copy(autoRefreshIntervalSec = refreshSec) }
+        startAutoRefresh()
+    }
+
+    fun attemptSilentCloudSignIn(context: Context) {
+        if (!GoogleAuthManager.isFirebaseConfigured(context)) return
+        GoogleAuthManager.attemptAutoSignIn(
+            context = context,
+            scope = viewModelScope,
+            onAuthSuccess = {
+                _cloudAuthState.update { it.copy(errorMessage = null) }
+            },
+            onUnauthenticated = {
+                // Silent check leaves local offline mode untouched
+            }
+        )
+    }
+
+    fun signInWithGoogle(context: Context) {
+        _cloudAuthState.update { it.copy(isBusy = true, errorMessage = null) }
+        GoogleAuthManager.signInWithGoogle(
+            context = context,
+            scope = viewModelScope,
+            onAuthSuccess = {
+                _cloudAuthState.update { it.copy(isBusy = false, errorMessage = null) }
+            },
+            onAuthCancelled = {
+                _cloudAuthState.update { it.copy(isBusy = false) }
+            },
+            onAuthError = { msg ->
+                _cloudAuthState.update { it.copy(isBusy = false, errorMessage = msg) }
+            }
+        )
+    }
+
+    fun signOutFromCloud(context: Context) {
+        _cloudAuthState.update { it.copy(isBusy = true, errorMessage = null) }
+        GoogleAuthManager.signOut(
+            context = context,
+            scope = viewModelScope,
+            onBeforeAuthSignOut = {
+                activeCloudUid = null
+                cloudSessionJob?.cancel()
+                cloudSessionJob = null
+                manualCloudSyncJob?.cancel()
+                manualCloudSyncJob = null
+            },
+            onSignOutComplete = {
+                _cloudAuthState.update {
+                    it.copy(
+                        isSignedIn = false,
+                        uid = null,
+                        displayName = null,
+                        email = null,
+                        isBusy = false,
+                        errorMessage = null
+                    )
+                }
+                _cloudEvidenceState.value = CloudStreamState.Success(emptyList())
+                _cloudFindingsState.value = CloudStreamState.Success(emptyList())
+                _cloudSyncSummary.value = CloudSyncSummary(
+                    status = CloudSyncStatus.OFFLINE_LOCAL_ONLY,
+                    lastSyncLabel = "Offline / Local Only"
+                )
+            }
+        )
+    }
+
+    fun dismissCloudAuthError() {
+        _cloudAuthState.update { it.copy(errorMessage = null) }
+    }
+
+    fun syncNowToCloud() {
+        val repo = cloudSyncRepository ?: return
+        if (!_cloudAuthState.value.isSignedIn) return
+        manualCloudSyncJob?.cancel()
+        manualCloudSyncJob = viewModelScope.launch {
+            performCloudSyncInternal(repo)
+        }
+    }
+
+    private fun scheduleCloudPreferencesSync() {
+        val repo = cloudSyncRepository ?: return
+        if (!_cloudAuthState.value.isSignedIn || activeCloudUid == null) return
+        viewModelScope.launch {
+            repo.syncPreferences(
+                dnsConfig = vpnRepository.vpnState.value.dnsBlockerConfig,
+                notificationPrefs = notificationRepository.preferences.value,
+                audioPrefs = audioPreferencesRepository.preferences.value,
+                telemetryRefreshSeconds = _systemState.value.autoRefreshIntervalSec,
+                openCellIdConsent = cellTowerRepository.config.value.externalLookupConsentEnabled
+            )
+        }
+    }
+
+    private suspend fun performCloudSyncInternal(repo: FirestoreSyncRepository) {
+        _cloudSyncSummary.update { it.copy(status = CloudSyncStatus.SYNCING, errorMessage = null) }
+        val prefsResult = repo.syncPreferences(
+            dnsConfig = vpnRepository.vpnState.value.dnsBlockerConfig,
+            notificationPrefs = notificationRepository.preferences.value,
+            audioPrefs = audioPreferencesRepository.preferences.value,
+            telemetryRefreshSeconds = _systemState.value.autoRefreshIntervalSec,
+            openCellIdConsent = cellTowerRepository.config.value.externalLookupConsentEnabled
+        )
+        val localLogs = withContext(Dispatchers.IO) {
+            database.evidenceLogDao().getSnapshotLogs(50)
+        }
+        val evidenceResult = repo.syncEvidenceLogs(localLogs)
+        val findingsResult = repo.syncSecurityFindings(
+            anomalies = cellAnomalyDetector.recentFindings.value,
+            events = securityRepository.securityEvents.value
+        )
+        val user = Firebase.auth.currentUser
+        if (user != null) {
+            repo.upsertUserProfile(user.displayName, user.email)
+        }
+
+        val firstFailure = prefsResult.exceptionOrNull()
+            ?: evidenceResult.exceptionOrNull()
+            ?: findingsResult.exceptionOrNull()
+        if (firstFailure != null) {
+            _cloudSyncSummary.update {
+                it.copy(
+                    status = CloudSyncStatus.ERROR,
+                    errorMessage = firstFailure.localizedMessage ?: "Cloud sync failed."
+                )
+            }
+        } else {
+            val timestamp = formatUtcTimestamp(System.currentTimeMillis())
+            _cloudSyncSummary.update { current ->
+                current.copy(
+                    status = CloudSyncStatus.SYNCED,
+                    syncedEvidenceCount = maxOf(current.syncedEvidenceCount, evidenceResult.getOrDefault(0)),
+                    syncedFindingsCount = maxOf(current.syncedFindingsCount, findingsResult.getOrDefault(0)),
+                    preferencesSynced = true,
+                    lastSyncLabel = "Synced $timestamp",
+                    errorMessage = null
+                )
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         autoRefreshJob?.cancel()
         geminiJob?.cancel()
+        cloudSessionJob?.cancel()
+        manualCloudSyncJob?.cancel()
         compassCollector.stop()
         locationCollector.stopListening()
         bleCollector.stopScan()
+        wifiCollector.release()
         audioManager.release()
     }
 

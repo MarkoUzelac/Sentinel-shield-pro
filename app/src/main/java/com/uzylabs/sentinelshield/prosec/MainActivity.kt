@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -136,6 +137,13 @@ fun SentinelMainApp(
     val audioPrefs by viewModel.audioPrefs.collectAsStateWithLifecycle()
     val cellAnomalyRisk by viewModel.cellAnomalyRisk.collectAsStateWithLifecycle()
     val cellAnomalies by viewModel.cellAnomalies.collectAsStateWithLifecycle()
+    val cloudAuthState by viewModel.cloudAuthState.collectAsStateWithLifecycle()
+    val cloudSyncSummary by viewModel.cloudSyncSummary.collectAsStateWithLifecycle()
+
+    val appContext = LocalContext.current
+    LaunchedEffect(Unit) {
+        viewModel.attemptSilentCloudSignIn(appContext)
+    }
 
     var showStartupSplash by remember { mutableStateOf(true) }
     var currentTab by remember { mutableStateOf(SentinelTab.DASHBOARD) }
@@ -607,6 +615,8 @@ fun SentinelMainApp(
                                 permissionState = permissionState,
                                 onToggleOpenCellIdConsent = { viewModel.setOpenCellIdExternalLookupConsent(it) },
                                 onSaveOpenCellIdKey = { viewModel.saveOpenCellIdKey(it) },
+                                onSaveDualOpenCellIdKeys = { primary, secondary -> viewModel.saveDualOpenCellIdKeys(primary, secondary) },
+                                onClearOpenCellIdOverrides = { viewModel.clearOpenCellIdOverrides() },
                                 onClearTowerCache = { viewModel.clearTowerCache() },
                                 onSaveSatelliteUrl = { viewModel.setSatelliteTileUrl(it) },
                                 onSetRefreshInterval = { viewModel.setRefreshInterval(it) },
@@ -620,7 +630,13 @@ fun SentinelMainApp(
                                 onOpenNotifications = { commandSubTab = CommandSubTab.ALERTS },
                                 onOpenEvidenceArchive = { commandSubTab = CommandSubTab.EVIDENCE },
                                 onOpenVpnCenter = { commandSubTab = CommandSubTab.VPN },
-                                onRefresh = { viewModel.startManualScan() }
+                                onRefresh = { viewModel.startManualScan() },
+                                cloudAuthState = cloudAuthState,
+                                cloudSyncSummary = cloudSyncSummary,
+                                onGoogleSignIn = { viewModel.signInWithGoogle(appContext) },
+                                onGoogleSignOut = { viewModel.signOutFromCloud(appContext) },
+                                onCloudSyncNow = { viewModel.syncNowToCloud() },
+                                onDismissCloudError = { viewModel.dismissCloudAuthError() }
                             )
                             CommandSubTab.VPN -> VpnCenterScreen(
                                 vpnState = vpnState,
@@ -645,7 +661,8 @@ fun SentinelMainApp(
                                 onDeleteLog = { viewModel.deleteEvidenceEntry(it) },
                                 onClearAll = { viewModel.clearAllEvidence() },
                                 onExportCsv = { cb -> viewModel.exportEvidenceCsv(cb) },
-                                onExportPdf = { cb -> viewModel.exportEvidencePdf(cb) }
+                                onExportPdf = { cb -> viewModel.exportEvidencePdf(cb) },
+                                cloudSyncSummary = cloudSyncSummary
                             )
                             CommandSubTab.ALERTS -> NotificationCenterScreen(
                                 notifications = notificationHistory,

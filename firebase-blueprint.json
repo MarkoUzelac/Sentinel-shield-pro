@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Sentinel Shield PRO operator profile scoped to Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this profile."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Operator display name from Google Sign-In."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional verified Google account email."
+        },
+        "lastSyncAtMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds of the last completed cloud sync."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "CloudAppPreferences": {
+      "title": "CloudAppPreferences",
+      "description": "Synced non-secret DNS blocker, notification, audio, and telemetry polling preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dnsSpywareC2Enabled": { "type": "boolean" },
+        "dnsMalwareEnabled": { "type": "boolean" },
+        "dnsTrackersEnabled": { "type": "boolean" },
+        "dnsIncludeUnverified": { "type": "boolean" },
+        "notifEnabledCategories": { "type": "array" },
+        "notifMinSeverity": {
+          "type": "string",
+          "enum": ["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
+        },
+        "notifQuietHoursActive": { "type": "boolean" },
+        "notifQuietStartHour": { "type": "integer" },
+        "notifQuietEndHour": { "type": "integer" },
+        "notifSignalThresholdDbm": { "type": "integer" },
+        "audioMasterEnabled": { "type": "boolean" },
+        "audioDetectionEnabled": { "type": "boolean" },
+        "audioVibrationEnabled": { "type": "boolean" },
+        "audioVolumeLevel": { "type": "number" },
+        "telemetryRefreshSeconds": { "type": "integer" },
+        "openCellIdConsent": { "type": "boolean" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "dnsSpywareC2Enabled",
+        "dnsMalwareEnabled",
+        "dnsTrackersEnabled",
+        "dnsIncludeUnverified",
+        "notifEnabledCategories",
+        "notifMinSeverity",
+        "notifQuietHoursActive",
+        "notifQuietStartHour",
+        "notifQuietEndHour",
+        "notifSignalThresholdDbm",
+        "audioMasterEnabled",
+        "audioDetectionEnabled",
+        "audioVibrationEnabled",
+        "audioVolumeLevel",
+        "telemetryRefreshSeconds",
+        "openCellIdConsent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudEvidenceLog": {
+      "title": "CloudEvidenceLog",
+      "description": "Synced evidence archive entry captured by Sentinel Shield PRO.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "localRecordId": { "type": "integer" },
+        "domain": { "type": "string" },
+        "timestampMs": { "type": "integer" },
+        "capturedAt": { "type": "string" },
+        "source": { "type": "string" },
+        "measurement": { "type": "string" },
+        "confidence": { "type": "string" },
+        "verificationStatus": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "localRecordId",
+        "domain",
+        "timestampMs",
+        "capturedAt",
+        "source",
+        "measurement",
+        "confidence",
+        "verificationStatus",
+        "details",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudSecurityFinding": {
+      "title": "CloudSecurityFinding",
+      "description": "Synced heuristic cellular anomaly finding or security audit event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "findingKind": {
+          "type": "string",
+          "enum": ["ANOMALY", "SECURITY_EVENT"]
+        },
+        "category": { "type": "string" },
+        "severity": { "type": "string" },
+        "classification": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "technicalEvidence": { "type": "string" },
+        "recommendedAction": { "type": "string" },
+        "confidence": { "type": "string" },
+        "observedAt": { "type": "string" },
+        "timestampMs": { "type": "integer" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "findingKind",
+        "category",
+        "severity",
+        "classification",
+        "title",
+        "description",
+        "technicalEvidence",
+        "recommendedAction",
+        "confidence",
+        "observedAt",
+        "timestampMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private operator profile keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/CloudAppPreferences" },
+      "description": "Synced non-secret DNS, notification, audio, and telemetry preferences."
+    },
+    "/users/{userId}/evidence_logs/{logId}": {
+      "schema": { "$ref": "#/entities/CloudEvidenceLog" },
+      "description": "Per-user synced security and telemetry evidence archive records."
+    },
+    "/users/{userId}/security_findings/{findingId}": {
+      "schema": { "$ref": "#/entities/CloudSecurityFinding" },
+      "description": "Per-user synced cellular anomaly findings and security events."
+    }
+  }
+}

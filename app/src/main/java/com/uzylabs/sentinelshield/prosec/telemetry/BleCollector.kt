@@ -110,7 +110,11 @@ class BleCollector(private val context: Context) {
 
         val history = ((existing?.signalHistory ?: emptyList()) + (nowMs to result.rssi)).takeLast(25)
         val isRandomized = isRandomizedMac(address)
-        val category = classifyBleDevice(resolvedName, serviceUuids, manufacturerIds)
+        val parsedBeacon = BleBeaconParser.parse(result, resolvedName, serviceUuids, manufacturerIds)
+        val category = parsedBeacon.category
+        val beaconProtocol = parsedBeacon.protocol ?: existing?.beaconProtocol
+        val beaconIdentifier = parsedBeacon.identifier ?: existing?.beaconIdentifier
+        val txPowerDbm = parsedBeacon.txPowerDbm ?: existing?.txPowerDbm
 
         val bondStateLabel = try {
             if (hasConnectPermission()) getBondStateLabel(device.bondState) else "UNKNOWN"
@@ -135,6 +139,9 @@ class BleCollector(private val context: Context) {
             serviceUuids = serviceUuids,
             manufacturerIds = manufacturerIds,
             deviceCategory = category,
+            beaconProtocol = beaconProtocol,
+            beaconIdentifier = beaconIdentifier,
+            txPowerDbm = txPowerDbm,
             signalHistory = history
         )
 
@@ -332,21 +339,6 @@ class BleCollector(private val context: Context) {
     private fun isRandomizedMac(address: String): Boolean {
         val firstOctet = address.split(":").firstOrNull()?.toIntOrNull(16) ?: return false
         return (firstOctet and 0x02) != 0
-    }
-
-    private fun classifyBleDevice(name: String?, uuids: List<String>, manufacturerIds: List<Int>): String {
-        val uuidJoined = uuids.joinToString(",")
-        return when {
-            uuidJoined.contains("180D") -> "HEART_RATE"
-            uuidJoined.contains("180F") -> "BATTERY_SERVICE"
-            uuidJoined.contains("FEAA") || uuidJoined.contains("FE9F") -> "BEACON"
-            uuidJoined.contains("FD6F") -> "EXPOSURE_BEACON"
-            manufacturerIds.contains(0x004C) -> "APPLE_BLE"
-            manufacturerIds.contains(0x0006) -> "MICROSOFT_BLE"
-            manufacturerIds.contains(0x00E0) -> "GOOGLE_BLE"
-            !name.isNullOrBlank() -> "NAMED_PERIPHERAL"
-            else -> "UNCLASSIFIED"
-        }
     }
 
     private fun hasScanPermission(): Boolean =

@@ -1,0 +1,283 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('lastSyncAtMs' in data) || (data.lastSyncAtMs is int && data.lastSyncAtMs >= 0)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidAppPreferences(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.dnsSpywareC2Enabled is bool &&
+             data.dnsMalwareEnabled is bool &&
+             data.dnsTrackersEnabled is bool &&
+             data.dnsIncludeUnverified is bool &&
+             data.notifEnabledCategories is list &&
+             data.notifEnabledCategories.size() <= 10 &&
+             (data.notifEnabledCategories.size() == 0 || (data.notifEnabledCategories[0] is string && data.notifEnabledCategories[0].size() <= 40)) &&
+             data.notifMinSeverity is string &&
+             data.notifMinSeverity in ['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] &&
+             data.notifQuietHoursActive is bool &&
+             data.notifQuietStartHour is int &&
+             data.notifQuietStartHour >= 0 &&
+             data.notifQuietStartHour <= 23 &&
+             data.notifQuietEndHour is int &&
+             data.notifQuietEndHour >= 0 &&
+             data.notifQuietEndHour <= 23 &&
+             data.notifSignalThresholdDbm is int &&
+             data.notifSignalThresholdDbm >= -150 &&
+             data.notifSignalThresholdDbm <= -30 &&
+             data.audioMasterEnabled is bool &&
+             data.audioDetectionEnabled is bool &&
+             data.audioVibrationEnabled is bool &&
+             data.audioVolumeLevel is number &&
+             data.audioVolumeLevel >= 0.0 &&
+             data.audioVolumeLevel <= 1.0 &&
+             data.telemetryRefreshSeconds is int &&
+             data.telemetryRefreshSeconds >= 0 &&
+             data.telemetryRefreshSeconds <= 3600 &&
+             data.openCellIdConsent is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidEvidenceLog(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.localRecordId is int &&
+             data.localRecordId >= 0 &&
+             data.domain is string &&
+             data.domain.size() >= 1 &&
+             data.domain.size() <= 40 &&
+             data.timestampMs is int &&
+             data.timestampMs >= 0 &&
+             data.capturedAt is string &&
+             data.capturedAt.size() >= 1 &&
+             data.capturedAt.size() <= 64 &&
+             data.source is string &&
+             data.source.size() >= 1 &&
+             data.source.size() <= 120 &&
+             data.measurement is string &&
+             data.measurement.size() >= 1 &&
+             data.measurement.size() <= 300 &&
+             data.confidence is string &&
+             data.confidence.size() >= 1 &&
+             data.confidence.size() <= 64 &&
+             data.verificationStatus is string &&
+             data.verificationStatus.size() >= 1 &&
+             data.verificationStatus.size() <= 64 &&
+             data.details is string &&
+             data.details.size() <= 1000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidSecurityFinding(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.findingKind is string &&
+             data.findingKind in ['ANOMALY', 'SECURITY_EVENT'] &&
+             data.category is string &&
+             data.category.size() >= 1 &&
+             data.category.size() <= 64 &&
+             data.severity is string &&
+             data.severity.size() >= 1 &&
+             data.severity.size() <= 64 &&
+             data.classification is string &&
+             data.classification.size() >= 1 &&
+             data.classification.size() <= 64 &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 200 &&
+             data.description is string &&
+             data.description.size() <= 1000 &&
+             data.technicalEvidence is string &&
+             data.technicalEvidence.size() <= 1000 &&
+             data.recommendedAction is string &&
+             data.recommendedAction.size() <= 600 &&
+             data.confidence is string &&
+             data.confidence.size() <= 64 &&
+             data.observedAt is string &&
+             data.observedAt.size() >= 1 &&
+             data.observedAt.size() <= 64 &&
+             data.timestampMs is int &&
+             data.timestampMs >= 0 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'lastSyncAtMs', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'lastSyncAtMs', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /preferences/{prefId} {
+        allow get: if isOwner(userId) && isValidId(prefId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(prefId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'dnsSpywareC2Enabled', 'dnsMalwareEnabled', 'dnsTrackersEnabled',
+                           'dnsIncludeUnverified', 'notifEnabledCategories', 'notifMinSeverity',
+                           'notifQuietHoursActive', 'notifQuietStartHour', 'notifQuietEndHour',
+                           'notifSignalThresholdDbm', 'audioMasterEnabled', 'audioDetectionEnabled',
+                           'audioVibrationEnabled', 'audioVolumeLevel', 'telemetryRefreshSeconds',
+                           'openCellIdConsent', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'dnsSpywareC2Enabled', 'dnsMalwareEnabled', 'dnsTrackersEnabled',
+                           'dnsIncludeUnverified', 'notifEnabledCategories', 'notifMinSeverity',
+                           'notifQuietHoursActive', 'notifQuietStartHour', 'notifQuietEndHour',
+                           'notifSignalThresholdDbm', 'audioMasterEnabled', 'audioDetectionEnabled',
+                           'audioVibrationEnabled', 'audioVolumeLevel', 'telemetryRefreshSeconds',
+                           'openCellIdConsent', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAppPreferences(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(prefId) &&
+                         isValidAppPreferences(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'dnsSpywareC2Enabled', 'dnsMalwareEnabled', 'dnsTrackersEnabled',
+                           'dnsIncludeUnverified', 'notifEnabledCategories', 'notifMinSeverity',
+                           'notifQuietHoursActive', 'notifQuietStartHour', 'notifQuietEndHour',
+                           'notifSignalThresholdDbm', 'audioMasterEnabled', 'audioDetectionEnabled',
+                           'audioVibrationEnabled', 'audioVolumeLevel', 'telemetryRefreshSeconds',
+                           'openCellIdConsent', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(prefId);
+      }
+
+      match /evidence_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'localRecordId', 'domain', 'timestampMs', 'capturedAt',
+                           'source', 'measurement', 'confidence', 'verificationStatus', 'details',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'localRecordId', 'domain', 'timestampMs', 'capturedAt',
+                           'source', 'measurement', 'confidence', 'verificationStatus', 'details',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidEvidenceLog(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         isValidEvidenceLog(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'localRecordId', 'domain', 'timestampMs', 'capturedAt',
+                           'source', 'measurement', 'confidence', 'verificationStatus', 'details',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /security_findings/{findingId} {
+        allow get: if isOwner(userId) && isValidId(findingId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(findingId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'findingKind', 'category', 'severity', 'classification',
+                           'title', 'description', 'technicalEvidence', 'recommendedAction',
+                           'confidence', 'observedAt', 'timestampMs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'findingKind', 'category', 'severity', 'classification',
+                           'title', 'description', 'technicalEvidence', 'recommendedAction',
+                           'confidence', 'observedAt', 'timestampMs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSecurityFinding(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(findingId) &&
+                         isValidSecurityFinding(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'findingKind', 'category', 'severity', 'classification',
+                           'title', 'description', 'technicalEvidence', 'recommendedAction',
+                           'confidence', 'observedAt', 'timestampMs', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(findingId);
+      }
+    }
+  }
+}

@@ -360,9 +360,28 @@ fun VpnCenterScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 TelemetryRow("Rx / Tx Bytes", "${formatBytes(vpnState.rxBytes)} / ${formatBytes(vpnState.txBytes)}", accentColor = PhosphorCyan)
                 TelemetryRow(
+                    "Cryptographic Handshake",
+                    when (vpnState.handshakeStatus) {
+                        com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus.ESTABLISHED -> "VERIFIED (Active NoiseIK)"
+                        com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus.INITIATING -> "INITIATING..."
+                        com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus.STALE -> "STALE (>180s)"
+                        com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus.UNRESPONSIVE -> "UNRESPONSIVE"
+                        com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus.NOT_ATTEMPTED -> if (vpnState.connectionStatus == VpnConnectionStatus.CONNECTED) "WAITING FOR FRAMES" else "IDLE"
+                    },
+                    accentColor = when (vpnState.handshakeStatus) {
+                        com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus.ESTABLISHED -> PhosphorSecondaryGreen
+                        com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus.INITIATING -> PhosphorCyan
+                        com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus.STALE -> PhosphorAmber
+                        com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus.UNRESPONSIVE -> PhosphorRed
+                        com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus.NOT_ATTEMPTED -> TextMuted
+                    }
+                )
+                TelemetryRow(
                     "Latest Handshake",
                     vpnState.lastHandshakeEpochMs?.let {
-                        SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(it))
+                        val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(it))
+                        val elapsed = vpnState.handshakeEvidence.elapsedSinceHandshakeSec
+                        if (elapsed != null) "$timeStr (${elapsed}s ago)" else timeStr
                     } ?: "NO HANDSHAKE YET"
                 )
                 TelemetryRow(

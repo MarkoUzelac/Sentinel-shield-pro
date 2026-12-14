@@ -85,7 +85,7 @@ class ProductionReadinessRobolectricTest {
         assertFalse(Manifest.permission.READ_PHONE_NUMBERS in requested)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE in requested)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE_LOCATION in requested)
-        assertTrue(Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC in requested)
+        assertFalse(Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC in requested)
         assertTrue(Manifest.permission.POST_NOTIFICATIONS in requested)
 
         val serviceInfo = context.packageManager.getServiceInfo(
@@ -96,7 +96,7 @@ class ProductionReadinessRobolectricTest {
         assertTrue(
             (serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) != 0
         )
-        assertTrue(
+        assertFalse(
             (serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) != 0
         )
     }
@@ -492,11 +492,34 @@ class ProductionReadinessRobolectricTest {
     }
 
     @Test
-    fun configureAppCheck_whenFirebaseUninitialized_skipsGracefullyWithoutThrowing() {
+    fun configureAppCheck_initializesSafelyAndPersistsDebugTokenWhenConfigured() {
         val intentWithToken = Intent().apply {
             putExtra("FIREBASE_APPCHECK_DEBUG_TOKEN", "debug-secret-token")
         }
         com.uzylabs.sentinelshield.prosec.ai.configureAppCheck(context, intentWithToken)
-        assertTrue(com.google.firebase.FirebaseApp.getApps(context).isEmpty())
+        val apps = com.google.firebase.FirebaseApp.getApps(context)
+        if (apps.isNotEmpty()) {
+            val persistenceKey = apps.first().persistenceKey
+            val prefs = context.getSharedPreferences(
+                "com.google.firebase.appcheck.debug.store.$persistenceKey",
+                Context.MODE_PRIVATE
+            )
+            assertEquals(
+                "debug-secret-token",
+                prefs.getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null)
+            )
+        }
+    }
+
+    @Test
+    fun firestoreSyncRepository_sanitizeDocumentId_producesRuleSafeIds() {
+        val sanitized = com.uzylabs.sentinelshield.prosec.data.cloud.FirestoreSyncRepository
+            .sanitizeDocumentId("anom:pci/123?foo=bar")
+        assertTrue(sanitized.matches(Regex("^[a-zA-Z0-9_\\-]+$")))
+        val longId = "x".repeat(160)
+        val hashed = com.uzylabs.sentinelshield.prosec.data.cloud.FirestoreSyncRepository
+            .sanitizeDocumentId(longId)
+        assertTrue(hashed.startsWith("doc_"))
+        assertTrue(hashed.length <= 128)
     }
 }

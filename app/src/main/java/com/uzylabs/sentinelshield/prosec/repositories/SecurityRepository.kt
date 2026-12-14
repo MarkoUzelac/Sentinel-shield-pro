@@ -180,21 +180,38 @@ class SecurityRepository(
             )
         }
 
-        // 4. Wi-Fi open or WEP detection
-        if (wifi.security == "OPEN" || wifi.security == "WEP") {
+        // 4. Wi-Fi BSSID, encryption & Evil Twin detection
+        if (wifi.security == "OPEN" || wifi.security == "WEP" || wifi.security == "WPA") {
+            val isOpenOrWep = wifi.security == "OPEN" || wifi.security == "WEP"
             events += SecurityEvent(
                 id = "wifi_insecure_${wifi.bssid ?: "current"}",
                 timestamp = capturedAt,
-                source = "Android WifiManager",
-                technicalEvidence = "SSID=${wifi.connectedSsid ?: "Unknown"} Security=${wifi.security} BSSID=${wifi.bssid ?: "N/A"}",
-                severity = SecuritySeverity.HIGH,
+                source = wifi.source,
+                technicalEvidence = "SSID=${wifi.connectedSsid ?: "Unknown"} Security=${wifi.security} BSSID=${wifi.bssid ?: "N/A"} RSSI=${wifi.rssi ?: "N/A"} dBm",
+                severity = if (isOpenOrWep) SecuritySeverity.HIGH else SecuritySeverity.MEDIUM,
                 classification = SecurityClassification.SUSPICIOUS,
                 confidence = "DIRECT_MEASUREMENT",
                 title = "Insecure Wi-Fi Encryption (${wifi.security})",
-                explanation = "Current Wi-Fi access point uses ${wifi.security}, exposing unencrypted local network traffic to passive sniffing.",
+                explanation = "Current Wi-Fi access point uses ${wifi.security}, exposing local wireless traffic to passive sniffing or downgrade risks.",
                 recommendedAction = "Activate WireGuard VPN immediately or switch to a WPA2/WPA3 network.",
                 category = "WIFI",
                 targetScreen = "VPN_CENTER"
+            )
+        }
+        if ("EVIL_TWIN_MIXED_SECURITY" in wifi.auditFlags) {
+            events += SecurityEvent(
+                id = "wifi_evil_twin_${wifi.connectedSsid ?: "ssid"}",
+                timestamp = capturedAt,
+                source = wifi.source,
+                technicalEvidence = "SSID=${wifi.connectedSsid ?: "Unknown"} ConnectedBSSID=${wifi.bssid ?: "N/A"} AuditFlags=${wifi.auditFlags.joinToString()}",
+                severity = SecuritySeverity.HIGH,
+                classification = SecurityClassification.SUSPICIOUS,
+                confidence = "CIRCUMSTANTIAL",
+                title = "Potential Evil Twin AP Detected (${wifi.connectedSsid ?: "SSID"})",
+                explanation = "A neighboring BSSID is broadcasting the same SSID using unencrypted OPEN or WEP security while you are connected to an encrypted AP.",
+                recommendedAction = "Verify BSSID in Wi-Fi Spectrum Audit and route traffic through WireGuard VPN.",
+                category = "WIFI",
+                targetScreen = "WIFI_SCAN"
             )
         }
 
@@ -216,8 +233,30 @@ class SecurityRepository(
             )
         }
 
-        // 6. BLE randomized-burst / high-density observation (informational)
+        // 6. BLE tracker beacons & randomized-burst / high-density observation
         val activeBle = ble.devices.filter { it.rssi != null }
+        val closeTrackers = activeBle.filter { dev ->
+            (dev.rssi ?: Int.MIN_VALUE) >= -75 &&
+                (dev.deviceCategory.startsWith("TRACKER_") ||
+                    dev.beaconProtocol in setOf("Apple FindMy", "Tile Tracker", "Samsung SmartTag"))
+        }
+        if (closeTrackers.isNotEmpty()) {
+            val lead = closeTrackers.first()
+            events += SecurityEvent(
+                id = "ble_tracker_${lead.address}",
+                timestamp = capturedAt,
+                source = ble.source,
+                technicalEvidence = "Count=${closeTrackers.size} Protocol=${lead.beaconProtocol ?: lead.deviceCategory} BeaconId=${lead.beaconIdentifier ?: "N/A"} MAC=${lead.address} RSSI=${lead.rssi} dBm",
+                severity = SecuritySeverity.MEDIUM,
+                classification = SecurityClassification.UNUSUAL,
+                confidence = "DIRECT_MEASUREMENT",
+                title = "Close-Range BLE Tracker Beacon (${lead.beaconProtocol ?: "Tracker"})",
+                explanation = "Observed ${closeTrackers.size} BLE tracker frame(s) at close range (${lead.rssi} dBm). Verify whether this tag belongs to your belongings.",
+                recommendedAction = "Inspect beacon identifier and RSSI sparkline in BLE Discovery.",
+                category = "BLUETOOTH",
+                targetScreen = "BLE_DISCOVERY"
+            )
+        }
         if (activeBle.size >= 15) {
             val randomizedCount = activeBle.count { it.isRandomizedAddress }
             events += SecurityEvent(

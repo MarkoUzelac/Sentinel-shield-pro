@@ -224,17 +224,19 @@ secrets {
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // secrets-gradle-plugin 2.0.1 copies a blank property straight into BuildConfig.
-// OPENCELLID_API_KEY is empty in .env.example, which otherwise generates
-// `public static final String OPENCELLID_API_KEY = ;`. Quote it as an empty string
+// OpenCellID keys may be empty in .env.example, which otherwise generates
+// `public static final String OPENCELLID_API_KEY = ;`. Quote them as empty strings
 // without editing .env.example. A non-empty .env value is left for the plugin.
 androidComponents {
   onVariants { variant ->
-    val key = readOptionalSecret("OPENCELLID_API_KEY")
-    if (key.isEmpty()) {
-      variant.buildConfigFields!!.put(
-        "OPENCELLID_API_KEY",
-        BuildConfigField("String", "\"\"", "Optional OpenCellID API key")
-      )
+    listOf("OPENCELLID_API_KEY_PRIMARY", "OPENCELLID_API_KEY_SECONDARY", "OPENCELLID_API_KEY").forEach { secretName ->
+      val key = readOptionalSecret(secretName)
+      if (key.isEmpty()) {
+        variant.buildConfigFields!!.put(
+          secretName,
+          BuildConfigField("String", "\"\"", "Optional OpenCellID token $secretName")
+        )
+      }
     }
   }
 }
@@ -260,6 +262,11 @@ dependencies {
   implementation(libs.firebase.ai)
   implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.firebase.appcheck.debug)
+  implementation(libs.firebase.firestore)
+  implementation(libs.firebase.auth)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
   implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)

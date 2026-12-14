@@ -48,8 +48,19 @@ class CellTowerRepository(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val keyPref = stringPreferencesKey("opencellid_api_key")
+    private val keyPrimaryPref = stringPreferencesKey("opencellid_api_key_primary")
+    private val keySecondaryPref = stringPreferencesKey("opencellid_api_key_secondary")
     private val consentPref = booleanPreferencesKey("opencellid_external_lookup_consent")
     private val cacheTtlMs = 7L * 24L * 60L * 60L * 1000L // 7 days
+
+    @Volatile
+    private var primaryCooldownUntilMs: Long = 0L
+    @Volatile
+    private var secondaryCooldownUntilMs: Long = 0L
+    @Volatile
+    private var failoverCount: Int = 0
+    @Volatile
+    private var lastFailoverTimestampMs: Long? = null
 
     private val _config = MutableStateFlow(OpenCellIdConfig())
     val config: StateFlow<OpenCellIdConfig> = _config.asStateFlow()
@@ -58,19 +69,7 @@ class CellTowerRepository(
 
     init {
         scope.launch {
-            val effectiveKey = getSavedApiKey()
-            val consentEnabled = isExternalLookupConsentedAsync()
-            _config.update {
-                it.copy(
-                    apiKeyConfigured = effectiveKey.isNotBlank(),
-                    externalLookupConsentEnabled = consentEnabled,
-                    lastSyncStatus = when {
-                        !consentEnabled -> "OPT_IN_DISABLED"
-                        effectiveKey.isNotBlank() -> "READY"
-                        else -> "API_KEY_REQUIRED"
-                    }
-                )
-            }
+            updateConfigState()
             cachedTowerDao.observeLocatedTowerCount().collect { count ->
                 _config.update { it.copy(cachedTowerCount = count) }
             }
@@ -86,47 +85,121 @@ class CellTowerRepository(
         context.openCellIdDataStore.edit { prefs ->
             prefs[consentPref] = enabled
         }
-        val effectiveKey = getSavedApiKey()
-        _config.update {
-            it.copy(
-                apiKeyConfigured = effectiveKey.isNotBlank(),
-                externalLookupConsentEnabled = enabled,
-                lastSyncStatus = when {
-                    !enabled -> "OPT_IN_REVOKED"
-                    effectiveKey.isNotBlank() -> "READY"
-                    else -> "API_KEY_REQUIRED"
-                }
-            )
-        }
+        updateConfigState(if (enabled) "READY" else "OPT_IN_REVOKED")
     }
 
     suspend fun saveApiKey(apiKey: String) {
         val clean = apiKey.trim()
         context.openCellIdDataStore.edit { prefs ->
-            if (clean.isEmpty()) prefs.remove(keyPref) else prefs[keyPref] = clean
+            if (clean.isEmpty()) {
+                prefs.remove(keyPref)
+                prefs.remove(keyPrimaryPref)
+            } else {
+                prefs[keyPref] = clean
+                prefs[keyPrimaryPref] = clean
+            }
         }
-        val effectiveKey = if (clean.isNotEmpty()) clean else readBuildConfigApiKey()
+        updateConfigState(if (clean.isNotEmpty()) "API_KEY_SAVED" else null)
+    }
+
+    suspend fun saveDualApiKeys(primaryKey: String, secondaryKey: String) {
+        val cleanPrimary = primaryKey.trim()
+        val cleanSecondary = secondaryKey.trim()
+        context.openCellIdDataStore.edit { prefs ->
+            if (cleanPrimary.isEmpty()) {
+                prefs.remove(keyPref)
+                prefs.remove(keyPrimaryPref)
+            } else {
+                prefs[keyPref] = cleanPrimary
+                prefs[keyPrimaryPref] = cleanPrimary
+            }
+            if (cleanSecondary.isEmpty()) {
+                prefs.remove(keySecondaryPref)
+            } else {
+                prefs[keySecondaryPref] = cleanSecondary
+            }
+        }
+        updateConfigState("API_KEYS_UPDATED")
+    }
+
+    suspend fun clearApiKeyOverrides() {
+        context.openCellIdDataStore.edit { prefs ->
+            prefs.remove(keyPref)
+            prefs.remove(keyPrimaryPref)
+            prefs.remove(keySecondaryPref)
+        }
+        primaryCooldownUntilMs = 0L
+        secondaryCooldownUntilMs = 0L
+        updateConfigState("OVERRIDES_CLEARED")
+    }
+
+    suspend fun getSavedPrimaryApiKey(): String {
+        val localPrimary = context.openCellIdDataStore.data.map {
+            val p = it[keyPrimaryPref]
+            if (!p.isNullOrBlank()) p else it[keyPref].orEmpty()
+        }.first().trim()
+        return localPrimary.ifBlank { readBuildConfigPrimaryApiKey() }
+    }
+
+    suspend fun getSavedSecondaryApiKey(): String {
+        val localSecondary = context.openCellIdDataStore.data.map { it[keySecondaryPref].orEmpty() }.first().trim()
+        return localSecondary.ifBlank { readBuildConfigSecondaryApiKey() }
+    }
+
+    suspend fun getSavedApiKey(): String =
+        getSavedPrimaryApiKey().ifBlank { getSavedSecondaryApiKey() }
+
+    private fun readBuildConfigPrimaryApiKey(): String {
+        val candidate = runCatching { BuildConfig.OPENCELLID_API_KEY_PRIMARY }.getOrDefault("").trim()
+        val clean = sanitizeApiKey(candidate)
+        if (clean.isNotEmpty()) return clean
+        val legacy = runCatching { BuildConfig.OPENCELLID_API_KEY }.getOrDefault("").trim()
+        return sanitizeApiKey(legacy)
+    }
+
+    private fun readBuildConfigSecondaryApiKey(): String {
+        val candidate = runCatching { BuildConfig.OPENCELLID_API_KEY_SECONDARY }.getOrDefault("").trim()
+        return sanitizeApiKey(candidate)
+    }
+
+    private suspend fun updateConfigState(statusOverride: String? = null) {
+        val primary = getSavedPrimaryApiKey()
+        val secondary = getSavedSecondaryApiKey()
+        val consentEnabled = isExternalLookupConsentedAsync()
+        val now = System.currentTimeMillis()
+        val primaryCool = (primaryCooldownUntilMs - now).coerceAtLeast(0L) / 1000L
+        val secondaryCool = (secondaryCooldownUntilMs - now).coerceAtLeast(0L) / 1000L
+
+        val hasAnyKey = primary.isNotBlank() || secondary.isNotBlank()
+        val tier = when {
+            !hasAnyKey -> "NONE"
+            primary.isNotBlank() && primaryCool == 0L -> "PRIMARY"
+            secondary.isNotBlank() && secondaryCool == 0L -> "SECONDARY"
+            primaryCool > 0L && secondaryCool > 0L -> "COOLDOWN_EXHAUSTED"
+            primary.isNotBlank() -> "PRIMARY_COOLING_DOWN"
+            else -> "SECONDARY"
+        }
+
         _config.update {
             it.copy(
-                apiKeyConfigured = effectiveKey.isNotEmpty(),
-                lastSyncStatus = when {
-                    !it.externalLookupConsentEnabled -> "OPT_IN_DISABLED"
-                    clean.isNotEmpty() -> "API_KEY_SAVED"
-                    effectiveKey.isNotEmpty() -> "READY"
-                    else -> "API_KEY_CLEARED"
+                apiKeyConfigured = hasAnyKey,
+                primaryKeyConfigured = primary.isNotBlank(),
+                secondaryKeyConfigured = secondary.isNotBlank(),
+                activeTokenTier = tier,
+                primaryCooldownRemainingSec = primaryCool,
+                secondaryCooldownRemainingSec = secondaryCool,
+                lastFailoverTimestamp = lastFailoverTimestampMs,
+                failoverCount = failoverCount,
+                externalLookupConsentEnabled = consentEnabled,
+                lastSyncStatus = statusOverride ?: when {
+                    !consentEnabled -> "OPT_IN_DISABLED"
+                    primaryCool > 0L && secondary.isNotBlank() -> "FAILOVER_ACTIVE (SEC_KEY)"
+                    primaryCool > 0L -> "PRIMARY_RATE_LIMITED"
+                    hasAnyKey -> "READY"
+                    else -> "API_KEY_REQUIRED"
                 }
             )
         }
-    }
-
-    suspend fun getSavedApiKey(): String {
-        val localKey = context.openCellIdDataStore.data.map { it[keyPref].orEmpty() }.first().trim()
-        return localKey.ifBlank { readBuildConfigApiKey() }
-    }
-
-    private fun readBuildConfigApiKey(): String {
-        val candidate = runCatching { BuildConfig.OPENCELLID_API_KEY }.getOrDefault("").trim()
-        return sanitizeApiKey(candidate)
     }
 
     companion object {
@@ -195,27 +268,34 @@ class CellTowerRepository(
             return null
         }
 
-        val apiKey = getSavedApiKey()
-        if (apiKey.isBlank()) {
-            _config.update {
-                it.copy(
-                    apiKeyConfigured = false,
-                    externalLookupConsentEnabled = true,
-                    lastSyncStatus = "API_KEY_REQUIRED"
-                )
-            }
+        val primaryKey = getSavedPrimaryApiKey()
+        val secondaryKey = getSavedSecondaryApiKey()
+        if (primaryKey.isBlank() && secondaryKey.isBlank()) {
+            updateConfigState("API_KEY_REQUIRED")
             return null
         }
 
-        // Only minimal radio identifiers (MCC, MNC, TAC/LAC, Cell ID, radio tech) are sent.
-        val outcome = resolver.resolveWithKey(cell, apiKey)
-        _config.update {
-            it.copy(
-                apiKeyConfigured = true,
-                externalLookupConsentEnabled = true,
-                lastSyncStatus = outcome.statusDetail
-            )
+        val isPrimaryCooling = nowMs < primaryCooldownUntilMs
+        val outcome = resolver.resolveWithDualKeys(
+            cell = cell,
+            primaryKey = primaryKey,
+            secondaryKey = secondaryKey,
+            skipPrimary = isPrimaryCooling
+        )
+
+        if (outcome.failedOver) {
+            primaryCooldownUntilMs = nowMs + 15L * 60L * 1000L
+            failoverCount++
+            lastFailoverTimestampMs = nowMs
+        } else if (CellTowerResolver.isRateLimitOrQuotaExhausted(outcome.statusDetail)) {
+            if (outcome.tokenTierUsed == "PRIMARY") {
+                primaryCooldownUntilMs = nowMs + 15L * 60L * 1000L
+            } else {
+                secondaryCooldownUntilMs = nowMs + 15L * 60L * 1000L
+            }
         }
+
+        updateConfigState(outcome.statusDetail)
 
         val mcc = cell.mcc ?: return null
         val mnc = cell.mnc ?: return null
@@ -258,7 +338,7 @@ class CellTowerRepository(
                     } else {
                         "LIMITED_CONFIDENCE"
                     },
-                    details = "MCC=$mcc MNC=$mnc TAC=$areaCode Range=${validatedCoords.accuracyMeters ?: "--"}m Samples=${outcome.samplesCount ?: "--"}"
+                    details = "MCC=$mcc MNC=$mnc TAC=$areaCode Range=${validatedCoords.accuracyMeters ?: "--"}m Samples=${outcome.samplesCount ?: "--"} Token=${outcome.tokenTierUsed}${if (outcome.failedOver) " [FAILOVER]" else ""}"
                 )
             )
         }

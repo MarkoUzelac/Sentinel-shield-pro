@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <resources>
-    <string name="recaptcha_site_key" translatable="false">6LdUSTMuAAAAALPWWRlJUOVKPo6va-0jMtKoah7O</string>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-sentinel-4c969cfa-c14e-49eb-80ee-c1317b231b24</string>
+    <string name="recaptcha_site_key" translatable="false">6LdiukcuAAAAAK6oS9KZ5W6jCsSQ38jfC1h9zMEM</string>
 </resources>

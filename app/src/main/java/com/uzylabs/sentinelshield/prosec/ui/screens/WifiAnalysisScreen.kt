@@ -115,6 +115,16 @@ fun WifiAnalysisScreen(
                     TelemetryRow("Security Protocol", wifi.security ?: "N/A", accentColor = secColor)
                     TelemetryRow("RSSI / Link Speed", "${wifi.rssi?.let { "$it dBm" } ?: "--"} · ${wifi.linkSpeedMbps?.let { "$it Mbps" } ?: "--"}")
                     TelemetryRow("Frequency / Channel", "${wifi.frequencyMhz?.let { "$it MHz" } ?: "--"} · Ch ${wifi.channel ?: "--"}")
+                    wifi.wifiStandard?.let { std ->
+                        TelemetryRow("PHY Standard", std)
+                    }
+                    if (wifi.auditFlags.isNotEmpty()) {
+                        TelemetryRow(
+                            "Security Audit Flags",
+                            wifi.auditFlags.joinToString(", "),
+                            accentColor = PhosphorAmber
+                        )
+                    }
                     TelemetryRow("Local IPv4", wifi.ipAddress ?: "N/A")
                     EvidenceProvenanceFooter(
                         source = wifi.source,

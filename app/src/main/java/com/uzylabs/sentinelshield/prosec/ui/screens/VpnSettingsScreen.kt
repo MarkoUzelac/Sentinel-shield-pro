@@ -5,13 +5,17 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -20,6 +24,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudAuthState
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudSyncStatus
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudSyncSummary
 import com.uzylabs.sentinelshield.prosec.model.DnsBlockerConfig
 import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
 import com.uzylabs.sentinelshield.prosec.model.IocCategory
@@ -41,6 +48,8 @@ fun VpnSettingsScreen(
     permissionState: PermissionDashboardState,
     onToggleOpenCellIdConsent: (Boolean) -> Unit = {},
     onSaveOpenCellIdKey: (String) -> Unit = {},
+    onSaveDualOpenCellIdKeys: ((String, String) -> Unit)? = null,
+    onClearOpenCellIdOverrides: (() -> Unit)? = null,
     onClearTowerCache: () -> Unit,
     onSaveSatelliteUrl: (String) -> Unit,
     onSetRefreshInterval: (Int) -> Unit,
@@ -55,6 +64,12 @@ fun VpnSettingsScreen(
     onOpenEvidenceArchive: () -> Unit,
     onOpenVpnCenter: () -> Unit,
     onRefresh: () -> Unit,
+    cloudAuthState: CloudAuthState = CloudAuthState(),
+    cloudSyncSummary: CloudSyncSummary = CloudSyncSummary(),
+    onGoogleSignIn: () -> Unit = {},
+    onGoogleSignOut: () -> Unit = {},
+    onCloudSyncNow: () -> Unit = {},
+    onDismissCloudError: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -63,6 +78,7 @@ fun VpnSettingsScreen(
     val isBatteryUnrestricted = remember(context, state.serviceState.isForegroundRunning) {
         powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
     }
+    var showTokenOverrideDialog by rememberSaveable { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -178,6 +194,152 @@ fun VpnSettingsScreen(
                 }
             }
 
+            // Optional Cloud Account & Firestore Sync Card
+            TacticalCard(
+                title = "Cloud Account & Firestore Sync",
+                icon = Icons.Default.CloudSync,
+                status = when {
+                    cloudAuthState.isSignedIn && cloudSyncSummary.status == CloudSyncStatus.SYNCED -> EvidenceStatus.ACTIVE
+                    cloudAuthState.isSignedIn -> EvidenceStatus.ACTIVE_UNVERIFIED
+                    else -> EvidenceStatus.UNAVAILABLE
+                },
+                modifier = Modifier.testTag("cloud_sync_card")
+            ) {
+                if (!cloudAuthState.isSignedIn) {
+                    TelemetryRow(
+                        "Cloud Status",
+                        if (cloudAuthState.firebaseConfigured) "OFFLINE / LOCAL ONLY" else "FIREBASE NOT CONFIGURED",
+                        accentColor = PhosphorAmber
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "RF, cellular, GNSS, BLE, and WireGuard tools stay functional offline. Sign in with Google to sync evidence logs, detected cell anomalies, security events, and non-secret DNS/alert settings across devices.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PhosphorTextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onGoogleSignIn,
+                        enabled = !cloudAuthState.isBusy && cloudAuthState.firebaseConfigured,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PhosphorPrimary,
+                            contentColor = PhosphorBgPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("google_sign_in_button")
+                    ) {
+                        if (cloudAuthState.isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = PhosphorBgPrimary,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("CONNECTING GOOGLE...", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("SIGN IN WITH GOOGLE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    TelemetryRow(
+                        "Operator Account",
+                        cloudAuthState.displayName ?: "Sentinel Operator",
+                        accentColor = PhosphorPrimary
+                    )
+                    if (!cloudAuthState.email.isNullOrBlank()) {
+                        TelemetryRow("Account Email", cloudAuthState.email, accentColor = PhosphorCyan)
+                    }
+                    TelemetryRow(
+                        "Sync State",
+                        cloudSyncSummary.lastSyncLabel,
+                        accentColor = when (cloudSyncSummary.status) {
+                            CloudSyncStatus.SYNCED -> PhosphorSecondaryGreen
+                            CloudSyncStatus.SYNCING -> PhosphorCyan
+                            CloudSyncStatus.ERROR -> PhosphorRed
+                            else -> PhosphorAmber
+                        }
+                    )
+                    TelemetryRow("Synced Evidence Logs", "${cloudSyncSummary.syncedEvidenceCount} records")
+                    TelemetryRow("Synced Findings", "${cloudSyncSummary.syncedFindingsCount} items")
+                    TelemetryRow(
+                        "DNS & Alert Prefs",
+                        if (cloudSyncSummary.preferencesSynced) "SYNCED" else "PENDING",
+                        accentColor = if (cloudSyncSummary.preferencesSynced) PhosphorSecondaryGreen else PhosphorAmber
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onCloudSyncNow,
+                            enabled = !cloudAuthState.isBusy && cloudSyncSummary.status != CloudSyncStatus.SYNCING,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PhosphorPrimary,
+                                contentColor = PhosphorBgPrimary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("cloud_sync_now_button")
+                        ) {
+                            if (cloudSyncSummary.status == CloudSyncStatus.SYNCING) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = PhosphorBgPrimary,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("SYNC NOW", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onGoogleSignOut,
+                            enabled = !cloudAuthState.isBusy,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorAmber),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("google_sign_out_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("SIGN OUT", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                val activeCloudError = cloudAuthState.errorMessage ?: cloudSyncSummary.errorMessage
+                AnimatedVisibility(visible = !activeCloudError.isNullOrBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .testTag("cloud_auth_error_banner")
+                    ) {
+                        Text(
+                            text = activeCloudError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PhosphorRed
+                        )
+                        if (cloudAuthState.errorMessage != null) {
+                            TextButton(
+                                onClick = onDismissCloudError,
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Text("DISMISS", fontSize = 10.sp, color = PhosphorCyan)
+                            }
+                        }
+                    }
+                }
+            }
+
             // OpenCellID Real Database Status, Consent Opt-In & Cache Management (API key stays server-side / Build Secrets)
             TacticalCard(
                 title = "OpenCellID Tower Registry API",
@@ -221,25 +383,165 @@ fun VpnSettingsScreen(
                     accentColor = if (openCellIdConfig.externalLookupConsentEnabled) PhosphorSecondaryGreen else PhosphorAmber
                 )
                 TelemetryRow(
-                    "Server / Worker Key Status",
-                    if (openCellIdConfig.apiKeyConfigured) "CONFIGURED (BUILD SECRETS)" else "NOT CONFIGURED IN SECRETS",
-                    accentColor = if (openCellIdConfig.apiKeyConfigured) PhosphorSecondaryGreen else PhosphorAmber
+                    "Primary Token (Secrets)",
+                    when {
+                        openCellIdConfig.primaryCooldownRemainingSec > 0 -> "RATE LIMITED (${openCellIdConfig.primaryCooldownRemainingSec}s COOLDOWN)"
+                        openCellIdConfig.primaryKeyConfigured -> "CONFIGURED (READY)"
+                        else -> "NOT CONFIGURED IN SECRETS"
+                    },
+                    accentColor = when {
+                        openCellIdConfig.primaryCooldownRemainingSec > 0 -> PhosphorAmber
+                        openCellIdConfig.primaryKeyConfigured -> PhosphorSecondaryGreen
+                        else -> PhosphorRed
+                    }
                 )
+                TelemetryRow(
+                    "Secondary Token (Secrets)",
+                    when {
+                        openCellIdConfig.secondaryCooldownRemainingSec > 0 -> "RATE LIMITED (${openCellIdConfig.secondaryCooldownRemainingSec}s COOLDOWN)"
+                        openCellIdConfig.secondaryKeyConfigured -> "CONFIGURED (STANDBY)"
+                        else -> "NOT CONFIGURED IN SECRETS"
+                    },
+                    accentColor = when {
+                        openCellIdConfig.secondaryCooldownRemainingSec > 0 -> PhosphorAmber
+                        openCellIdConfig.secondaryKeyConfigured -> PhosphorCyan
+                        else -> TextMuted
+                    }
+                )
+                TelemetryRow(
+                    "Active Token Tier",
+                    openCellIdConfig.activeTokenTier,
+                    accentColor = when (openCellIdConfig.activeTokenTier) {
+                        "PRIMARY" -> PhosphorSecondaryGreen
+                        "SECONDARY" -> PhosphorCyan
+                        "COOLDOWN_EXHAUSTED" -> PhosphorRed
+                        else -> PhosphorAmber
+                    }
+                )
+                if (openCellIdConfig.failoverCount > 0) {
+                    TelemetryRow(
+                        "Failover Events",
+                        "${openCellIdConfig.failoverCount} automated failovers",
+                        accentColor = PhosphorAmber
+                    )
+                }
                 TelemetryRow("Cached Cell Towers", "${openCellIdConfig.cachedTowerCount} towers cached")
                 TelemetryRow("Last Lookup Status", openCellIdConfig.lastSyncStatus)
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = onClearTowerCache,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 48.dp)
-                        .testTag("settings_clear_tower_cache_button")
-                ) {
-                    Text("CLEAR TOWER CACHE", fontSize = 10.sp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { showTokenOverrideDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_token_overrides_button")
+                    ) {
+                        Icon(Icons.Default.VpnKey, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("KEY OVERRIDES", fontSize = 10.sp)
+                    }
+                    OutlinedButton(
+                        onClick = onClearTowerCache,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_clear_tower_cache_button")
+                    ) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("CLEAR CACHE", fontSize = 10.sp)
+                    }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = openCellIdConfig.attribution, fontSize = 9.sp, color = TextMuted)
+            }
+
+            if (showTokenOverrideDialog) {
+                var primaryInput by rememberSaveable { mutableStateOf("") }
+                var secondaryInput by rememberSaveable { mutableStateOf("") }
+
+                AlertDialog(
+                    onDismissRequest = { showTokenOverrideDialog = false },
+                    title = {
+                        Text(
+                            "OpenCellID Access Tokens",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PhosphorPrimary
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Configure manual access tokens to override build secrets, or reset to use environment secrets.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PhosphorTextSecondary
+                            )
+                            OutlinedTextField(
+                                value = primaryInput,
+                                onValueChange = { primaryInput = it },
+                                label = { Text("Primary Token Override", fontSize = 12.sp) },
+                                placeholder = { Text("Leave blank to keep BuildConfig primary", fontSize = 11.sp) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("opencellid_primary_override_input")
+                            )
+                            OutlinedTextField(
+                                value = secondaryInput,
+                                onValueChange = { secondaryInput = it },
+                                label = { Text("Secondary Token Override", fontSize = 12.sp) },
+                                placeholder = { Text("Leave blank to keep BuildConfig secondary", fontSize = 11.sp) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("opencellid_secondary_override_input")
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                onSaveDualOpenCellIdKeys?.invoke(primaryInput, secondaryInput)
+                                    ?: onSaveOpenCellIdKey(primaryInput)
+                                showTokenOverrideDialog = false
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PhosphorPrimary,
+                                contentColor = PhosphorBgPrimary
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("save_token_overrides_btn")
+                        ) {
+                            Text("SAVE", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+                    },
+                    dismissButton = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = {
+                                    onClearOpenCellIdOverrides?.invoke()
+                                    showTokenOverrideDialog = false
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("clear_token_overrides_btn")
+                            ) {
+                                Text("RESET TO SECRETS", color = PhosphorAmber, fontSize = 10.sp)
+                            }
+                            TextButton(
+                                onClick = { showTokenOverrideDialog = false },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Text("CANCEL", color = PhosphorTextSecondary, fontSize = 10.sp)
+                            }
+                        }
+                    },
+                    containerColor = PhosphorSurface,
+                    textContentColor = PhosphorTextPrimary
+                )
             }
 
             // Local DNS Blocker & IOC Feed Categories Card

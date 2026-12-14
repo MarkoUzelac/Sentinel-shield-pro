@@ -8,7 +8,7 @@ import java.util.TimeZone
 
 /**
  * Evidence-based Threat and Anomaly Engine.
- * Evaluates real telemetry across cellular, Wi-Fi, and network domains.
+ * Evaluates real telemetry across cellular, Wi-Fi, BLE beacon, and network domains.
  * Never invents threats, IMSI catchers, or arbitrary security scores.
  */
 class ThreatEngine {
@@ -17,7 +17,8 @@ class ThreatEngine {
         cellular: CellularSnapshot,
         wifi: WifiEvidence,
         network: NetworkEvidence,
-        vpn: VpnEvidence
+        vpn: VpnEvidence,
+        ble: BleEvidence? = null
     ): List<ThreatFinding> {
         val findings = mutableListOf<ThreatFinding>()
         val timestamp = formatUtcTimestamp(System.currentTimeMillis())
@@ -82,27 +83,109 @@ class ThreatEngine {
             }
         }
 
-        // 2. Wi-Fi Security Analysis
-        if (wifi.status == EvidenceStatus.ACTIVE && wifi.connectedSsid != null) {
-            val isUnencrypted = wifi.nearbyScans.find { it.bssid == wifi.bssid }?.capabilities?.contains("WEP") == true ||
-                    wifi.nearbyScans.find { it.bssid == wifi.bssid }?.capabilities?.contains("WPA") == false
+        // 2. Wi-Fi BSSID, RSSI & Encryption Security Audit
+        if (wifi.status == EvidenceStatus.ACTIVE && (wifi.connectedSsid != null || wifi.bssid != null)) {
+            val matchedCap = wifi.nearbyScans.find { it.bssid.equals(wifi.bssid, ignoreCase = true) }?.capabilities
+            val effectiveSec = wifi.security ?: WifiCollector.classifyCapabilities(matchedCap)
 
-            if (isUnencrypted) {
+            when (effectiveSec?.uppercase(Locale.US)) {
+                "OPEN", "WEP" -> {
+                    findings += ThreatFinding(
+                        id = "WIFI_OPEN_NETWORK",
+                        title = "Unencrypted or Broken Wi-Fi (${effectiveSec})",
+                        classification = ThreatClassification.POTENTIAL_ANOMALY,
+                        category = "WIFI",
+                        summary = "Connected to a $effectiveSec Wi-Fi access point lacking modern WPA2/WPA3 link-layer encryption.",
+                        evidenceDetails = "SSID: ${wifi.connectedSsid ?: "Hidden"}, BSSID: ${wifi.bssid ?: "N/A"}, RSSI: ${wifi.rssi?.let { "$it dBm" } ?: "N/A"}, Freq: ${wifi.frequencyMhz?.let { "$it MHz" } ?: "N/A"}",
+                        provenance = wifi.provenance,
+                        timestamp = timestamp,
+                        riskLevel = "HIGH"
+                    )
+                }
+                "WPA" -> {
+                    findings += ThreatFinding(
+                        id = "WIFI_LEGACY_WPA1",
+                        title = "Legacy WPA1 Wi-Fi Cipher Active",
+                        classification = ThreatClassification.POTENTIAL_ANOMALY,
+                        category = "WIFI",
+                        summary = "Connected AP negotiates legacy WPA1 instead of WPA2/WPA3-SAE.",
+                        evidenceDetails = "SSID: ${wifi.connectedSsid ?: "Hidden"}, BSSID: ${wifi.bssid ?: "N/A"}, RSSI: ${wifi.rssi?.let { "$it dBm" } ?: "N/A"}",
+                        provenance = wifi.provenance,
+                        timestamp = timestamp,
+                        riskLevel = "MEDIUM"
+                    )
+                }
+            }
+
+            if ("EVIL_TWIN_MIXED_SECURITY" in wifi.auditFlags) {
                 findings += ThreatFinding(
-                    id = "WIFI_OPEN_NETWORK",
-                    title = "Unencrypted Wi-Fi Connection",
+                    id = "WIFI_EVIL_TWIN_SUSPECTED",
+                    title = "Same-SSID Security Mismatch (Evil Twin Risk)",
                     classification = ThreatClassification.POTENTIAL_ANOMALY,
                     category = "WIFI",
-                    summary = "Connected to an open Wi-Fi network without WPA2/WPA3 link-layer encryption.",
-                    evidenceDetails = "SSID: ${wifi.connectedSsid}, BSSID: ${wifi.bssid ?: "N/A"}, Freq: ${wifi.frequencyMhz?.let { "$it MHz" } ?: "N/A"}",
+                    summary = "Another nearby BSSID broadcasts '${wifi.connectedSsid}' with unencrypted OPEN/WEP security alongside your encrypted AP.",
+                    evidenceDetails = "Connected BSSID: ${wifi.bssid ?: "N/A"}, Security: ${effectiveSec ?: "UNKNOWN"}, Nearby APs: ${wifi.nearbyScans.size}",
                     provenance = wifi.provenance,
                     timestamp = timestamp,
                     riskLevel = "HIGH"
                 )
             }
+
+            if ("BSSID_ROAM_TRANSITION" in wifi.auditFlags) {
+                findings += ThreatFinding(
+                    id = "WIFI_BSSID_ROAM_OBSERVED",
+                    title = "Connected BSSID Transition Observed",
+                    classification = ThreatClassification.NO_DETECTED_ANOMALY,
+                    category = "WIFI",
+                    summary = "Device roamed to a different BSSID on SSID '${wifi.connectedSsid ?: "Unknown"}'. Logged for forensic continuity.",
+                    evidenceDetails = "New BSSID: ${wifi.bssid ?: "N/A"}, RSSI: ${wifi.rssi?.let { "$it dBm" } ?: "N/A"}",
+                    provenance = wifi.provenance,
+                    timestamp = timestamp,
+                    riskLevel = "INFO"
+                )
+            }
+
+            val rssi = wifi.rssi
+            if (rssi != null && rssi <= -82) {
+                findings += ThreatFinding(
+                    id = "WIFI_WEAK_RSSI",
+                    title = "Weak Wi-Fi Link RSSI ($rssi dBm)",
+                    classification = ThreatClassification.NO_DETECTED_ANOMALY,
+                    category = "WIFI",
+                    summary = "Connected Wi-Fi signal power ($rssi dBm) is near link floor, increasing disassociation and downgrade susceptibility.",
+                    evidenceDetails = "BSSID: ${wifi.bssid ?: "N/A"}, RSSI: $rssi dBm, Ch: ${wifi.channel ?: "N/A"}",
+                    provenance = wifi.provenance,
+                    timestamp = timestamp,
+                    riskLevel = "LOW"
+                )
+            }
         }
 
-        // 3. Network Transport & VPN Security Analysis
+        // 3. Bluetooth LE Beacon Security Audit
+        if (ble != null && ble.isBluetoothEnabled) {
+            val nearbyTrackers = ble.devices.filter { dev ->
+                dev.rssi != null &&
+                    dev.rssi >= -75 &&
+                    (dev.deviceCategory.startsWith("TRACKER_") ||
+                        dev.beaconProtocol in setOf("Apple FindMy", "Tile Tracker", "Samsung SmartTag"))
+            }
+            if (nearbyTrackers.isNotEmpty()) {
+                val sample = nearbyTrackers.first()
+                findings += ThreatFinding(
+                    id = "BLE_TRACKER_PROXIMITY",
+                    title = "Close-Range BLE Tracker Beacon Detected (${nearbyTrackers.size})",
+                    classification = ThreatClassification.POTENTIAL_ANOMALY,
+                    category = "BLUETOOTH",
+                    summary = "Observed ${nearbyTrackers.size} BLE tracker frame(s) within strong proximity (>= -75 dBm).",
+                    evidenceDetails = "Protocol=${sample.beaconProtocol ?: sample.deviceCategory}, Id=${sample.beaconIdentifier ?: sample.address}, MAC=${sample.address}, RSSI=${sample.rssi} dBm",
+                    provenance = ble.provenance,
+                    timestamp = timestamp,
+                    riskLevel = "MEDIUM"
+                )
+            }
+        }
+
+        // 4. Network Transport & VPN Security Analysis
         if (network.isConnected) {
             if (!vpn.isVpnActive) {
                 findings += ThreatFinding(
@@ -138,8 +221,8 @@ class ThreatEngine {
                 title = "No Anomalies Detected in Telemetry",
                 classification = ThreatClassification.NO_DETECTED_ANOMALY,
                 category = "SYSTEM",
-                summary = "Active cellular, network, and radio telemetry match expected operational parameters.",
-                evidenceDetails = "Cellular: ${cellular.status}, Network: ${network.status}, Wi-Fi: ${wifi.status}",
+                summary = "Active cellular, Wi-Fi, BLE, and network telemetry match expected operational parameters.",
+                evidenceDetails = "Cellular: ${cellular.status}, Network: ${network.status}, Wi-Fi: ${wifi.status}, BLE: ${ble?.status ?: EvidenceStatus.UNAVAILABLE}",
                 provenance = "sentinel_evidence_correlation_engine",
                 timestamp = timestamp,
                 riskLevel = "INFO"

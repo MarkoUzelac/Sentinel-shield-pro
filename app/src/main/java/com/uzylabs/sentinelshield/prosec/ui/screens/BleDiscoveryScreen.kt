@@ -11,8 +11,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -147,7 +147,7 @@ fun BleDiscoveryScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("ble_start_scan_button")
                             ) {
-                                Icon(Icons.Default.BluetoothSearching, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Filled.BluetoothSearching, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("SCAN BLE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
@@ -307,8 +307,16 @@ private fun BleDeviceCard(
 
         if (isExpanded) {
             HorizontalDivider(color = PhosphorBorder)
+            if (!device.beaconProtocol.isNullOrBlank() || !device.beaconIdentifier.isNullOrBlank()) {
+                Text(
+                    text = "Beacon: ${device.beaconProtocol ?: "BLE"} · ${device.beaconIdentifier ?: "Frame observed"}",
+                    fontSize = 10.sp,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    color = PhosphorPrimary
+                )
+            }
             Text(
-                text = "Bond: ${device.bondState} · Mfg IDs: ${device.manufacturerIds.takeIf { it.isNotEmpty() }?.joinToString { "0x${it.toString(16).uppercase()}" } ?: "None"}",
+                text = "Bond: ${device.bondState} · TxPwr: ${device.txPowerDbm?.let { "$it dBm" } ?: "N/A"} · Mfg IDs: ${device.manufacturerIds.takeIf { it.isNotEmpty() }?.joinToString { "0x${it.toString(16).uppercase()}" } ?: "None"}",
                 fontSize = 10.sp,
                 fontFamily = JetBrainsMonoFontFamily,
                 color = PhosphorTextSecondary

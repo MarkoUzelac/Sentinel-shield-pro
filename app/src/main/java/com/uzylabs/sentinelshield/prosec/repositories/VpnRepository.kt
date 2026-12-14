@@ -15,6 +15,8 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogDao
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
+import com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeEvidence
+import com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus
 import com.uzylabs.sentinelshield.prosec.model.DnsBlockerConfig
 import com.uzylabs.sentinelshield.prosec.model.FreeOpenVpnServer
 import com.uzylabs.sentinelshield.prosec.model.IocCategory
@@ -22,6 +24,7 @@ import com.uzylabs.sentinelshield.prosec.model.VpnConnectionStatus
 import com.uzylabs.sentinelshield.prosec.model.VpnProtocol
 import com.uzylabs.sentinelshield.prosec.model.VpnTunnelState
 import com.uzylabs.sentinelshield.prosec.model.WireGuardConfigSummary
+import com.uzylabs.sentinelshield.prosec.vpn.WireGuardTunnelManager
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
@@ -139,9 +142,11 @@ class VpnRepository(
     private var goBackend: GoBackend? = null
     private var statsJob: Job? = null
 
-    private val sentinelTunnel = object : Tunnel {
-        override fun getName(): String = "sentinel-wg0"
-        override fun onStateChange(newState: Tunnel.State) {
+    val wireGuardTunnelManager: WireGuardTunnelManager = WireGuardTunnelManager(
+        context = context,
+        customBackend = null,
+        tunnelName = "sentinel-wg0",
+        onStateChangedListener = { newState ->
             val mapped = when (newState) {
                 Tunnel.State.UP -> VpnConnectionStatus.CONNECTED
                 Tunnel.State.DOWN -> VpnConnectionStatus.DISCONNECTED
@@ -150,7 +155,9 @@ class VpnRepository(
             _vpnState.update { it.copy(connectionStatus = mapped, errorMessage = null) }
             if (mapped == VpnConnectionStatus.CONNECTED) startStatsPolling() else stopStatsPolling()
         }
-    }
+    )
+
+    private val sentinelTunnel: Tunnel get() = wireGuardTunnelManager
 
     private val _vpnState = MutableStateFlow(VpnTunnelState())
     val vpnState: StateFlow<VpnTunnelState> = _vpnState.asStateFlow()
@@ -342,6 +349,8 @@ class VpnRepository(
                 rxBytes = 0L,
                 txBytes = 0L,
                 lastHandshakeEpochMs = null,
+                handshakeStatus = CryptographicHandshakeStatus.NOT_ATTEMPTED,
+                handshakeEvidence = CryptographicHandshakeEvidence(),
                 errorMessage = null
             )
         }
@@ -402,10 +411,9 @@ class VpnRepository(
                 }
                 val parsed = Config.parse(BufferedReader(StringReader(effectiveConfig)))
                 val resultState = if (tunnelConnectExecutor != null) {
-                    tunnelConnectExecutor.invoke(sentinelTunnel, parsed)
+                    tunnelConnectExecutor.invoke(wireGuardTunnelManager, parsed)
                 } else {
-                    val backend = goBackend ?: GoBackend(context.applicationContext).also { goBackend = it }
-                    backend.setState(sentinelTunnel, Tunnel.State.UP, parsed)
+                    wireGuardTunnelManager.start(parsed).getOrThrow()
                 }
                 val connected = resultState == Tunnel.State.UP
                 _vpnState.update {
@@ -434,19 +442,19 @@ class VpnRepository(
 
     fun disconnect() {
         stopStatsPolling()
-        val backend = goBackend
-        if (backend == null) {
-            _vpnState.update { it.copy(connectionStatus = VpnConnectionStatus.DISCONNECTED) }
-            return
-        }
         scope.launch {
             try {
-                backend.setState(sentinelTunnel, Tunnel.State.DOWN, null)
+                if (tunnelConnectExecutor != null) {
+                    goBackend?.setState(wireGuardTunnelManager, Tunnel.State.DOWN, null)
+                } else {
+                    wireGuardTunnelManager.stop()
+                }
             } catch (_: Exception) {
             }
             _vpnState.update {
                 it.copy(
                     connectionStatus = VpnConnectionStatus.DISCONNECTED,
+                    handshakeStatus = CryptographicHandshakeStatus.NOT_ATTEMPTED,
                     activeDnsServers = readActiveDnsServers()
                 )
             }
@@ -487,29 +495,16 @@ class VpnRepository(
         statsJob = scope.launch {
             while (_vpnState.value.connectionStatus == VpnConnectionStatus.CONNECTED) {
                 try {
-                    val stats = goBackend?.getStatistics(sentinelTunnel)
-                    if (stats != null) {
-                        var rx = 0L
-                        var tx = 0L
-                        var handshake = 0L
-                        stats.peers().forEach { key ->
-                            val peer = stats.peer(key)
-                            if (peer != null) {
-                                rx += peer.rxBytes
-                                tx += peer.txBytes
-                                if (peer.latestHandshakeEpochMillis > handshake) {
-                                    handshake = peer.latestHandshakeEpochMillis
-                                }
-                            }
-                        }
-                        _vpnState.update {
-                            it.copy(
-                                rxBytes = rx,
-                                txBytes = tx,
-                                lastHandshakeEpochMs = handshake.takeIf { h -> h > 0L },
-                                activeDnsServers = readActiveDnsServers()
-                            )
-                        }
+                    val handshakeEv = wireGuardTunnelManager.evaluateHandshakeStatus()
+                    _vpnState.update {
+                        it.copy(
+                            rxBytes = handshakeEv.rxBytes,
+                            txBytes = handshakeEv.txBytes,
+                            lastHandshakeEpochMs = handshakeEv.lastHandshakeEpochMs,
+                            handshakeStatus = handshakeEv.status,
+                            handshakeEvidence = handshakeEv,
+                            activeDnsServers = readActiveDnsServers()
+                        )
                     }
                 } catch (_: Exception) {
                 }
@@ -774,27 +769,8 @@ class VpnRepository(
         }
     }
 
-    private fun summarizeConfig(parsed: Config): WireGuardConfigSummary {
-        val iface = parsed.`interface`
-        val peer = parsed.peers.firstOrNull()
-        val addresses = iface.addresses.map { "${it.address.hostAddress}/${it.mask}" }
-        val dns = iface.dnsServers.mapNotNull { it.hostAddress }
-        val mtu = if (iface.mtu.isPresent) iface.mtu.get() else null
-        val endpoint = peer?.endpoint?.let { if (it.isPresent) it.get().toString() else null }
-        val allowed = peer?.allowedIps?.map { "${it.address.hostAddress}/${it.mask}" }.orEmpty()
-        val hasPsk = peer?.preSharedKey?.isPresent == true
-
-        return WireGuardConfigSummary(
-            tunnelName = "sentinel-wg0",
-            interfaceAddresses = addresses,
-            dnsServers = dns,
-            mtu = mtu,
-            endpoint = endpoint,
-            allowedIps = allowed,
-            hasPreSharedKey = hasPsk,
-            isConfigured = true
-        )
-    }
+    private fun summarizeConfig(parsed: Config): WireGuardConfigSummary =
+        WireGuardTunnelManager.summarizeConfig(parsed, "sentinel-wg0")
 
     private fun readActiveDnsServers(): List<String> {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return emptyList()
@@ -854,51 +830,10 @@ class VpnRepository(
         fun materializeWireGuardTemplate(
             templateText: String,
             generatedPrivateKeyBase64: String = KeyPair().privateKey.toBase64()
-        ): String {
-            return if (templateText.contains(PRIVATE_KEY_PLACEHOLDER)) {
-                templateText.replace(PRIVATE_KEY_PLACEHOLDER, generatedPrivateKeyBase64)
-            } else {
-                templateText
-            }.trim()
-        }
+        ): String = WireGuardTunnelManager.materializeTemplate(templateText, generatedPrivateKeyBase64)
 
-        fun parseWarpRegistrationResponse(jsonBody: String, privateKeyBase64: String): String {
-            val root = JSONObject(jsonBody)
-            val configObj = root.getJSONObject("config")
-            val addressesObj = configObj.getJSONObject("interface").getJSONObject("addresses")
-            val ipv4 = addressesObj.optString("v4").trim().takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("WARP registration response missing interface IPv4 address")
-
-            val peers: JSONArray = configObj.getJSONArray("peers")
-            if (peers.length() == 0) {
-                throw IllegalStateException("WARP registration response missing peer list")
-            }
-            val peerObj = peers.getJSONObject(0)
-            val peerPublicKey = peerObj.optString("public_key").trim().ifBlank { DEFAULT_WARP_PUBLIC_KEY }
-            val endpointObj = peerObj.optJSONObject("endpoint")
-            val rawHost = endpointObj?.optString("host").orEmpty().trim()
-            val rawV4 = endpointObj?.optString("v4").orEmpty().trim()
-            val endpoint = when {
-                rawHost.isNotBlank() && !rawHost.endsWith(":0") -> rawHost
-                rawV4.isNotBlank() && !rawV4.endsWith(":0") -> rawV4
-                rawV4.endsWith(":0") -> rawV4.removeSuffix(":0") + ":2408"
-                else -> DEFAULT_WARP_ENDPOINT
-            }
-
-            return buildString {
-                appendLine("[Interface]")
-                appendLine("PrivateKey = $privateKeyBase64")
-                appendLine("Address = $ipv4/32")
-                appendLine("DNS = 1.1.1.1, 1.0.0.1")
-                appendLine("MTU = 1280")
-                appendLine()
-                appendLine("[Peer]")
-                appendLine("PublicKey = $peerPublicKey")
-                appendLine("Endpoint = $endpoint")
-                appendLine("AllowedIPs = 0.0.0.0/0")
-                appendLine("PersistentKeepalive = 25")
-            }.trim()
-        }
+        fun parseWarpRegistrationResponse(jsonBody: String, privateKeyBase64: String): String =
+            WireGuardTunnelManager.parseWarpRegistrationResponse(jsonBody, privateKeyBase64)
 
         fun parseVpnGateCsv(csvText: String, maxEntries: Int = 20): List<FreeOpenVpnServer> {
             val results = mutableListOf<FreeOpenVpnServer>()

@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudSyncStatus
+import com.uzylabs.sentinelshield.prosec.data.cloud.CloudSyncSummary
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
 import com.uzylabs.sentinelshield.prosec.ui.components.TacticalEmptyState
 import com.uzylabs.sentinelshield.prosec.ui.theme.*
@@ -40,6 +42,7 @@ fun EvidenceReportsScreen(
     onClearAll: () -> Unit,
     onExportCsv: ((Intent) -> Unit) -> Unit,
     onExportPdf: ((Intent) -> Unit) -> Unit,
+    cloudSyncSummary: CloudSyncSummary = CloudSyncSummary(),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -75,7 +78,14 @@ fun EvidenceReportsScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${logs.size} ROOM RECORDS · SEARCHABLE · CSV & PDF EXPORT",
+                        text = buildString {
+                            append("${logs.size} ROOM RECORDS · CSV & PDF")
+                            if (cloudSyncSummary.status == CloudSyncStatus.SYNCED ||
+                                cloudSyncSummary.status == CloudSyncStatus.SYNCING
+                            ) {
+                                append(" · CLOUD ${cloudSyncSummary.syncedEvidenceCount}")
+                            }
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = PhosphorPrimary,
                         maxLines = 1,

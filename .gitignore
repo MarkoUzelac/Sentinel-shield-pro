@@ -15,6 +15,7 @@ local.properties
 .env.*
 !.env.example
 google-services.json
+*-debug.log
 *.jks
 *.keystore
 *.p12

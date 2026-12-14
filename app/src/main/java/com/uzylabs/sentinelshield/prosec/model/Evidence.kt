@@ -133,6 +133,8 @@ data class WifiEvidence(
     val ipAddress: String? = null,
     val channel: Int? = null,
     val security: String? = null,
+    val wifiStandard: String? = null,
+    val auditFlags: List<String> = emptyList(),
     val nearbyScans: List<WifiScanItem> = emptyList()
 ) : EvidenceRecord
 
@@ -152,6 +154,9 @@ data class BleDeviceItem(
     val serviceUuids: List<String> = emptyList(),
     val manufacturerIds: List<Int> = emptyList(),
     val deviceCategory: String = "UNCLASSIFIED",
+    val beaconProtocol: String? = null,
+    val beaconIdentifier: String? = null,
+    val txPowerDbm: Int? = null,
     val signalHistory: List<Pair<Long, Int>> = emptyList()
 )
 

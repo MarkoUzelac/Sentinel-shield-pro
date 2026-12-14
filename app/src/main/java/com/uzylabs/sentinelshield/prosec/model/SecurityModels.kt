@@ -88,6 +88,13 @@ enum class MapStyleMode(val label: String) {
 
 data class OpenCellIdConfig(
     val apiKeyConfigured: Boolean = false,
+    val primaryKeyConfigured: Boolean = false,
+    val secondaryKeyConfigured: Boolean = false,
+    val activeTokenTier: String = "NONE",
+    val primaryCooldownRemainingSec: Long = 0L,
+    val secondaryCooldownRemainingSec: Long = 0L,
+    val lastFailoverTimestamp: Long? = null,
+    val failoverCount: Int = 0,
     val externalLookupConsentEnabled: Boolean = false,
     val lastSyncStatus: String = "OPT_IN_DISABLED",
     val cachedTowerCount: Int = 0,
@@ -229,6 +236,36 @@ data class DnsBlockerConfig(
     val includeUnverified: Boolean = false
 )
 
+enum class CryptographicHandshakeStatus(val displayName: String) {
+    NOT_ATTEMPTED("Not Attempted"),
+    INITIATING("Handshake Initiating"),
+    ESTABLISHED("Handshake Verified (Active)"),
+    STALE("Handshake Stale (>180s)"),
+    UNRESPONSIVE("Handshake Unresponsive")
+}
+
+data class WireGuardPeerHandshakeStatus(
+    val publicKeyBase64: String,
+    val endpoint: String? = null,
+    val lastHandshakeEpochMs: Long = 0L,
+    val elapsedSinceHandshakeSec: Long? = null,
+    val rxBytes: Long = 0L,
+    val txBytes: Long = 0L,
+    val status: CryptographicHandshakeStatus = CryptographicHandshakeStatus.NOT_ATTEMPTED
+)
+
+data class CryptographicHandshakeEvidence(
+    val status: CryptographicHandshakeStatus = CryptographicHandshakeStatus.NOT_ATTEMPTED,
+    val lastHandshakeEpochMs: Long? = null,
+    val elapsedSinceHandshakeSec: Long? = null,
+    val rxBytes: Long = 0L,
+    val txBytes: Long = 0L,
+    val peerCount: Int = 0,
+    val peerEndpoints: List<String> = emptyList(),
+    val peers: List<WireGuardPeerHandshakeStatus> = emptyList(),
+    val isCryptographicallyVerified: Boolean = false
+)
+
 data class VpnTunnelState(
     val protocol: VpnProtocol = VpnProtocol.WIREGUARD,
     val connectionStatus: VpnConnectionStatus = VpnConnectionStatus.DISCONNECTED,
@@ -242,6 +279,8 @@ data class VpnTunnelState(
     val rxBytes: Long = 0L,
     val txBytes: Long = 0L,
     val lastHandshakeEpochMs: Long? = null,
+    val handshakeStatus: CryptographicHandshakeStatus = CryptographicHandshakeStatus.NOT_ATTEMPTED,
+    val handshakeEvidence: CryptographicHandshakeEvidence = CryptographicHandshakeEvidence(),
     val activeDnsServers: List<String> = emptyList(),
     val ipLeakCheckResult: String? = null,
     val errorMessage: String? = null,

@@ -17,13 +17,16 @@ data class TowerLookupOutcome(
     val confidence: TowerLocationConfidence,
     val samplesCount: Int?,
     val statusDetail: String,
-    val attribution: String = "Cell data © OpenCelliD (CC BY-SA 4.0)"
+    val attribution: String = "Cell data © OpenCelliD (CC BY-SA 4.0)",
+    val tokenTierUsed: String = "PRIMARY",
+    val failedOver: Boolean = false
 )
 
 /**
  * Resolves verified geographic coordinates for cell towers via OpenCellID REST API v2.
- * Uses user-configured OpenCellID API key, enforces a 1-second rate limit,
- * classifies explicit TowerLocationConfidence, and never invents tower coordinates.
+ * Uses user-configured OpenCellID API keys (primary with automatic secondary failover),
+ * enforces a 1-second rate limit, classifies explicit TowerLocationConfidence,
+ * and never invents tower coordinates.
  */
 class CellTowerResolver {
 
@@ -44,6 +47,56 @@ class CellTowerResolver {
                 TowerLocationConfidence.DATABASE_LOCATION_LIMITED_CONFIDENCE
             }
         }
+
+        fun isRateLimitOrQuotaExhausted(statusDetail: String): Boolean {
+            val upper = statusDetail.uppercase()
+            return upper.contains("429") ||
+                upper.contains("LIMIT") ||
+                upper.contains("RATE") ||
+                upper.contains("QUOTA") ||
+                upper.contains("TOO MANY REQUESTS") ||
+                upper.contains("BALANCE") ||
+                upper.contains("401") ||
+                upper.contains("INVALID KEY")
+        }
+    }
+
+    suspend fun resolveWithDualKeys(
+        cell: CellEvidence,
+        primaryKey: String,
+        secondaryKey: String,
+        skipPrimary: Boolean = false
+    ): TowerLookupOutcome {
+        val cleanPrimary = primaryKey.trim()
+        val cleanSecondary = secondaryKey.trim()
+
+        if (cleanPrimary.isEmpty() && cleanSecondary.isEmpty()) {
+            return TowerLookupOutcome(
+                coordinates = null,
+                confidence = TowerLocationConfidence.UNKNOWN_LOCATION,
+                samplesCount = null,
+                statusDetail = "API_KEY_NOT_CONFIGURED",
+                tokenTierUsed = "NONE"
+            )
+        }
+
+        if (skipPrimary || cleanPrimary.isEmpty()) {
+            val outcome = resolveWithKey(cell, cleanSecondary)
+            return outcome.copy(tokenTierUsed = "SECONDARY", failedOver = skipPrimary && cleanPrimary.isNotEmpty())
+        }
+
+        val primaryOutcome = resolveWithKey(cell, cleanPrimary)
+        if (!isRateLimitOrQuotaExhausted(primaryOutcome.statusDetail) || cleanSecondary.isEmpty()) {
+            return primaryOutcome.copy(tokenTierUsed = "PRIMARY")
+        }
+
+        // Automatic failover to secondary token on rate limit or quota exhaustion
+        val secondaryOutcome = resolveWithKey(cell, cleanSecondary)
+        return secondaryOutcome.copy(
+            tokenTierUsed = "SECONDARY",
+            failedOver = true,
+            statusDetail = "${secondaryOutcome.statusDetail} [FAILOVER_FROM_PRIMARY]"
+        )
     }
 
     suspend fun resolveWithKey(
