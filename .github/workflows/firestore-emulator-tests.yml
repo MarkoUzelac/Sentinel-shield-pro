@@ -1,0 +1,67 @@
+name: Firestore Emulator Contract Tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "firestore.rules"
+      - "firebase.json"
+      - "app/src/main/java/**/data/cloud/**"
+      - "app/src/test/**"
+      - "tests/firestore/**"
+      - ".github/workflows/firestore-emulator-tests.yml"
+  push:
+    branches: [main, "test/**", "work/**"]
+    paths:
+      - "firestore.rules"
+      - "firebase.json"
+      - "app/src/main/java/**/data/cloud/**"
+      - "app/src/test/**"
+      - "tests/firestore/**"
+      - ".github/workflows/firestore-emulator-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kotlin-validation:
+    name: Android Kotlin contract unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run Android unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+  firestore-emulator:
+    name: TypeScript contract and named Firestore rules emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install test dependencies
+        working-directory: tests/firestore
+        run: npm install --no-audit --no-fund
+      - name: TypeScript typecheck
+        working-directory: tests/firestore
+        run: npm run typecheck
+      - name: Run TypeScript and Firestore Emulator tests
+        working-directory: tests/firestore
+        run: npm test
