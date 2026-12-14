@@ -42,7 +42,7 @@ The current repository Security Rules are stricter/different from the simplified
 2. Preferences: current rules require userId, notifEnabledCategories, quiet-hour fields, signal threshold, audio toggles and openCellIdConsent in addition to the requested fields.
 3. Security findings: current rules require userId, category, severity, classification, technicalEvidence, recommendedAction and confidence in addition to the requested fields.
 
-The emulator tests explicitly demonstrate that the simplified preferences and finding payloads are rejected by the current rules. This is an intentional compatibility/drift test, not a passing production-contract assertion.
+The emulator suite includes explicit PREPROD PARITY GATE tests for all three requested schemas. They assert the target payloads are accepted by Security Rules; they are expected to fail against the current rules until the schema migration is completed. This keeps the CI gate red rather than allowing a green run while Android/Web client contracts and deployed rules disagree. Separate legacy-behavior tests document which current payloads still pass.
 
 Do not deploy simplified rules or remove legacy fields until existing Firestore documents and every Android/Web writer have been migrated. A separate schema migration decision is required.
 
@@ -54,7 +54,7 @@ The inspected MarkoUzelac/Sentinel-shield-pro repository has no root TypeScript/
 
 These tests validate local emulator behavior only. They do not deploy rules, verify the live database, or prove production billing/permissions. Before deployment:
 
-1. Resolve the schema drift decision.
+1. Resolve and implement the schema migration; the parity-gate tests must pass.
 2. Run Android unit tests.
 3. Run Web typecheck/build in the actual Web panel repository.
 4. Run this emulator suite.
