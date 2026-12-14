@@ -201,4 +201,44 @@ describe("Firestore Security Rules — named database", () => {
       { ...profile("extra-field"), admin: true }
     ));
   });
+
+  // These are deliberate pre-production parity gates. They must pass only after
+  // firestore.rules has been migrated to the requested client schema.
+  it("PREPROD PARITY GATE: requires lastSyncAtMs on profile creation", async () => {
+    const db = env.authenticatedContext("profile-parity").firestore(DATABASE_ID);
+    await assertFails(setDoc(doc(db, "users/profile-parity"), {
+      userId: "profile-parity",
+      displayName: "Valid Name",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    }));
+  });
+
+  it("PREPROD PARITY GATE: accepts the requested minimal preferences schema", async () => {
+    const db = env.authenticatedContext("prefs-parity").firestore(DATABASE_ID);
+    await assertSucceeds(setDoc(doc(db, "users/prefs-parity/preferences/app"), {
+      dnsSpywareC2Enabled: true,
+      dnsMalwareEnabled: true,
+      dnsTrackersEnabled: false,
+      dnsIncludeUnverified: false,
+      notifMinSeverity: "HIGH",
+      telemetryRefreshSeconds: 3600,
+      audioVolumeLevel: 1.0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    }));
+  });
+
+  it("PREPROD PARITY GATE: accepts the requested minimal finding schema", async () => {
+    const db = env.authenticatedContext("finding-parity").firestore(DATABASE_ID);
+    await assertSucceeds(setDoc(doc(db, "users/finding-parity/security_findings/finding-1"), {
+      findingKind: "SECURITY_EVENT",
+      title: "Valid finding",
+      description: "Evidence",
+      observedAt: "2026-12-15T00:00:00Z",
+      timestampMs: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    }));
+  });
 });
