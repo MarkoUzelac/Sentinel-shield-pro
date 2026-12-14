@@ -1,10 +1,9 @@
-name: Android CI
+name: Android & Web CI
 
 on:
   push:
     branches:
       - main
-      - fix/release-hardening
       - 'work/**'
       - 'backup/**'
   pull_request:
@@ -16,16 +15,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-ci-${{ github.ref }}
+  group: android-web-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  validate:
-    name: Kotlin compile, lint and unit tests
+  build_verify:
+    name: Build Android APK and Verify React Web Build
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -34,59 +33,58 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Node.js for Vite React check
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: 'npm'
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-
-
-      - name: Install Android SDK packages
+      - name: Install Android SDK packages (API 35 & 36)
         shell: bash
         run: |
           set -euo pipefail
-          # Accept licenses without `yes |` so pipefail does not turn sdkmanager's early exit into a failure.
           sdkmanager --licenses </dev/null || true
           sdkmanager --install "platform-tools"
+          sdkmanager --install "platforms;android-35"
           sdkmanager --install "platforms;android-36"
-          sdkmanager --install "platforms;android-36.1"
+          sdkmanager --install "build-tools;35.0.0"
           sdkmanager --install "build-tools;36.0.0"
 
       - name: Generate ephemeral debug keystore when missing
         shell: bash
-        run: scripts/ensure-debug-keystore.sh
+        run: scripts/ensure-debug-keystore.sh || true
 
-      - name: Firebase google-services.json notice
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -f app/google-services.json ]]; then
-            echo "app/google-services.json is present. Firebase AI Logic can initialize."
-          else
-            echo "::notice title=Firebase is optional::app/google-services.json is absent. MissingGoogleServicesStrategy is WARN, so this CI build continues. Copy app/google-services.json.example to app/google-services.json to enable Firebase AI Logic. Do not commit the real file."
-          fi
-
-      - name: Build debug APK
+      - name: Build Android Debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Run unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+      - name: Run Android Unit Tests & Lint
+        run: |
+          gradle :app:testDebugUnitTest --no-daemon --stacktrace
+          gradle :app:lintDebug --no-daemon --stacktrace
 
-      - name: Run Android lint
-        run: gradle :app:lintDebug --no-daemon --stacktrace
+      - name: Verify Vite React Web Build (if package.json present)
+        shell: bash
+        run: |
+          if [[ -f package.json ]]; then
+            npm ci || npm install
+            npm run build --if-present
+          else
+            echo "No root package.json present; skipping Web Vite build check."
+          fi
 
-      - name: Upload reports and debug APK
+      - name: Upload Debug APK and Reports Artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sentinel-shield-ci-${{ github.run_number }}
+          name: sentinel-shield-pro-debug-apk-${{ github.run_number }}
           if-no-files-found: warn
           retention-days: 14
           path: |
             app/build/outputs/apk/debug/
             app/build/reports/
-            app/build/test-results/
+            dist/
