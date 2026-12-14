@@ -173,11 +173,13 @@ class FirestoreSyncRepository(
             docPath = docRef.path
             val safeName = displayName?.trim()?.take(80)?.takeIf { it.isNotEmpty() } ?: "Sentinel Operator"
             val safeEmail = email?.trim()?.take(160)?.takeIf { it.isNotEmpty() }
+            val syncNowMs = System.currentTimeMillis()
+            FirestoreContractValidator.validateProfile(uid, uid, safeName, safeEmail, syncNowMs)
             val existingSnap = docRef.get().await()
             if (existingSnap.exists()) {
                 val updateMap = mutableMapOf<String, Any>(
                     "displayName" to safeName,
-                    "lastSyncAtMs" to System.currentTimeMillis(),
+                    "lastSyncAtMs" to syncNowMs,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (safeEmail != null) {
@@ -248,6 +250,16 @@ class FirestoreSyncRepository(
             val safeQuietEnd = notificationPrefs.quietEndHour.coerceIn(0, 23).toLong()
             val safeThreshold = notificationPrefs.signalThresholdDbm.coerceIn(-150, -30).toLong()
             val safeVolume = audioPrefs.volumeLevel.toDouble().coerceIn(0.0, 1.0)
+
+            FirestoreContractValidator.validatePreferences(
+                dnsConfig.spywareC2Enabled,
+                dnsConfig.malwareEnabled,
+                dnsConfig.trackersEnabled,
+                dnsConfig.includeUnverified,
+                notificationPrefs.minimumSeverity.name,
+                safeRefresh.toInt(),
+                safeVolume
+            )
 
             val mutableFields = mapOf<String, Any>(
                 "dnsSpywareC2Enabled" to dnsConfig.spywareC2Enabled,
@@ -352,6 +364,13 @@ class FirestoreSyncRepository(
                 val docId = sanitizeDocumentId("anom_${anomaly.id}")
                 val docRef = colRef.document(docId)
                 docPath = docRef.path
+                FirestoreContractValidator.validateFinding(
+                    "ANOMALY",
+                    anomaly.title.take(200).ifBlank { "Cellular Anomaly" },
+                    anomaly.description.take(1000),
+                    anomaly.formattedTimestamp.take(64).ifBlank { "1970-01-01T00:00:00Z" },
+                    anomaly.timestampMs.coerceAtLeast(0L)
+                )
                 val mutableFields = mapOf<String, Any>(
                     "findingKind" to "ANOMALY",
                     "category" to "CELLULAR",
@@ -382,6 +401,13 @@ class FirestoreSyncRepository(
                 val docId = sanitizeDocumentId("sec_${ev.id}")
                 val docRef = colRef.document(docId)
                 docPath = docRef.path
+                FirestoreContractValidator.validateFinding(
+                    "SECURITY_EVENT",
+                    ev.title.take(200).ifBlank { "Security Event" },
+                    ev.explanation.take(1000),
+                    ev.timestamp.take(64).ifBlank { "1970-01-01T00:00:00Z" },
+                    System.currentTimeMillis()
+                )
                 val mutableFields = mapOf<String, Any>(
                     "findingKind" to "SECURITY_EVENT",
                     "category" to ev.category.take(64).ifBlank { "SECURITY" },
