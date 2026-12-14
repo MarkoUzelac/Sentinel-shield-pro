@@ -2,22 +2,23 @@
   "appName": "Sentinel Shield PRO",
   "developer": "UZY LABS",
   "packageName": "com.uzylabs.sentinelshield.prosec",
-  "versionName": "1.0.0",
-  "versionCode": 1,
+  "versionName": "1.0.1",
+  "versionCode": 10100,
   "minSdk": 24,
   "targetSdk": 36,
   "compileSdk": "36.1",
-  "buildType": "not-built-after-package-migration",
+  "buildType": "release-candidate-not-built",
   "artifact": null,
   "sha256": null,
-  "signing": "Production keystore generated; production artifact not yet built or verified for the new package identity.",
-  "status": "MIGRATION_PENDING_CI",
+  "signing": "Production signing configuration still requires owner-controlled GitHub Actions secrets and signer verification.",
+  "status": "RELEASE_CANDIDATE_PENDING_VALIDATION",
   "verification": {
     "packageMigration": "APPLIED_ON_WORK_BRANCH",
-    "compile": "NOT_RUN_AFTER_PACKAGE_MIGRATION",
-    "unitTests": "NOT_RUN_AFTER_PACKAGE_MIGRATION",
-    "lint": "NOT_RUN_AFTER_PACKAGE_MIGRATION",
+    "compile": "PENDING_ON_RELEASE_CANDIDATE_SHA",
+    "unitTests": "PENDING_ON_RELEASE_CANDIDATE_SHA",
+    "lint": "PENDING_ON_RELEASE_CANDIDATE_SHA",
     "productionApkSignature": "NOT_RUN",
-    "productionAabSignature": "NOT_RUN"
+    "productionAabSignature": "NOT_RUN",
+    "physicalDeviceTesting": "NOT_RUN"
   }
 }
