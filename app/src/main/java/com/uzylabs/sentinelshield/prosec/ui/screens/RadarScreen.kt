@@ -480,7 +480,7 @@ fun RadarScreen(
 
             if (locatedObservations.isEmpty()) {
                 Text(
-                    text = "NO GEO-VERIFIED CELL BEARINGS\\nSIGNAL-ONLY OBSERVATIONS REMAIN IN FEED",
+                    text = "NO GEO-VERIFIED CELL BEARINGS\nSIGNAL-ONLY OBSERVATIONS REMAIN IN FEED",
                     modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
