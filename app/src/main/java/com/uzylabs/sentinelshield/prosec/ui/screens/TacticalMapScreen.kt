@@ -453,13 +453,15 @@ fun TacticalMapScreen(
                     fontSize = 9.sp,
                     color = PhosphorPrimary
                 )
-                if (!openCellIdConfig.apiKeyConfigured) {
-                    Text(
-                        text = "OpenCellID key unset in Settings · only local cached/device coords plotted",
-                        fontSize = 8.sp,
-                        color = PhosphorAmber
-                    )
-                }
+                Text(
+                    text = if (openCellIdConfig.lookupConsentGranted) {
+                        "EXTERNAL LOOKUP OPTED IN · ${openCellIdConfig.lastSyncStatus}"
+                    } else {
+                        "EXTERNAL LOOKUP DISABLED · DEVICE EVIDENCE + LOCAL CACHE ONLY"
+                    },
+                    fontSize = 8.sp,
+                    color = if (openCellIdConfig.lookupConsentGranted) PhosphorCyan else PhosphorAmber
+                )
             }
 
             // Attribution Footer (OSM + OpenCellID CC BY-SA 4.0)

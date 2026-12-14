@@ -1,11 +1,13 @@
 package com.uzylabs.sentinelshield.prosec.repositories
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.uzylabs.sentinelshield.prosec.BuildConfig
 import com.uzylabs.sentinelshield.prosec.data.local.CachedCellTowerDao
+import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.FirebaseAppCheck
 import com.uzylabs.sentinelshield.prosec.data.local.CachedCellTowerEntity
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogDao
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
@@ -25,6 +27,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,8 +37,8 @@ import java.util.TimeZone
 private val Context.openCellIdDataStore by preferencesDataStore(name = "sentinel_opencellid_prefs")
 
 /**
- * Coordinates OpenCellID API key storage (DataStore override or BuildConfig secret),
- * Room caching, rate-limited tower lookup, and CC BY-SA 4.0 attribution.
+ * Coordinates an optional device-local OpenCellID key override, App Check protected
+ * Cloudflare Worker lookups, Room caching, rate limiting, and CC BY-SA 4.0 attribution.
  * Never invents fallback tower coordinates.
  */
 class CellTowerRepository(
@@ -45,6 +49,7 @@ class CellTowerRepository(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val keyPref = stringPreferencesKey("opencellid_api_key")
+    private val lookupConsentPref = booleanPreferencesKey("opencellid_lookup_consent")
     private val cacheTtlMs = 7L * 24L * 60L * 60L * 1000L // 7 days
 
     private val _config = MutableStateFlow(OpenCellIdConfig())
@@ -54,11 +59,18 @@ class CellTowerRepository(
 
     init {
         scope.launch {
-            val effectiveKey = getSavedApiKey()
+            val preferences = context.openCellIdDataStore.data.first()
+            val effectiveKey = sanitizeApiKey(preferences[keyPref])
+            val lookupConsent = preferences[lookupConsentPref] ?: false
             _config.update {
                 it.copy(
                     apiKeyConfigured = effectiveKey.isNotBlank(),
-                    lastSyncStatus = if (effectiveKey.isNotBlank()) "READY" else "API_KEY_REQUIRED"
+                    lookupConsentGranted = lookupConsent,
+                    lastSyncStatus = when {
+                        !lookupConsent -> "LOOKUP_CONSENT_REQUIRED"
+                        effectiveKey.isNotBlank() -> "LOCAL_API_KEY_CONFIGURED"
+                        else -> "WORKER_LOOKUP_PENDING"
+                    }
                 )
             }
             cachedTowerDao.observeLocatedTowerCount().collect { count ->
@@ -72,14 +84,30 @@ class CellTowerRepository(
         context.openCellIdDataStore.edit { prefs ->
             if (clean.isEmpty()) prefs.remove(keyPref) else prefs[keyPref] = clean
         }
-        val effectiveKey = if (clean.isNotEmpty()) clean else readBuildConfigApiKey()
         _config.update {
             it.copy(
-                apiKeyConfigured = effectiveKey.isNotEmpty(),
+                apiKeyConfigured = clean.isNotEmpty(),
                 lastSyncStatus = when {
-                    clean.isNotEmpty() -> "API_KEY_SAVED"
-                    effectiveKey.isNotEmpty() -> "READY"
-                    else -> "API_KEY_CLEARED"
+                    !it.lookupConsentGranted -> "LOOKUP_CONSENT_REQUIRED"
+                    clean.isNotEmpty() -> "LOCAL_API_KEY_CONFIGURED"
+                    else -> "WORKER_LOOKUP_PENDING"
+                }
+            )
+        }
+    }
+
+    suspend fun setLookupConsent(granted: Boolean) {
+        context.openCellIdDataStore.edit { preferences ->
+            preferences[lookupConsentPref] = granted
+        }
+        val localKeyAvailable = getSavedApiKey().isNotBlank()
+        _config.update {
+            it.copy(
+                lookupConsentGranted = granted,
+                lastSyncStatus = when {
+                    !granted -> "LOOKUP_CONSENT_REVOKED"
+                    localKeyAvailable -> "LOCAL_API_KEY_CONFIGURED"
+                    else -> "WORKER_LOOKUP_PENDING"
                 }
             )
         }
@@ -87,16 +115,31 @@ class CellTowerRepository(
 
     suspend fun getSavedApiKey(): String {
         val localKey = context.openCellIdDataStore.data.map { it[keyPref].orEmpty() }.first().trim()
-        return localKey.ifBlank { readBuildConfigApiKey() }
+        return sanitizeApiKey(localKey)
     }
 
-    private fun readBuildConfigApiKey(): String {
-        val candidate = runCatching { BuildConfig.OPENCELLID_API_KEY }.getOrDefault("").trim()
-        return sanitizeApiKey(candidate)
+    private suspend fun getAppCheckToken(): String? {
+        val firebaseApp = FirebaseApp.getApps(context).firstOrNull() ?: return null
+        return suspendCancellableCoroutine { continuation ->
+            try {
+                FirebaseAppCheck.getInstance(firebaseApp).getAppCheckToken(false)
+                    .addOnSuccessListener { result ->
+                        if (continuation.isActive) continuation.resume(result.token)
+                    }
+                    .addOnFailureListener {
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+            } catch (_: Exception) {
+                if (continuation.isActive) continuation.resume(null)
+            }
+        }
     }
 
     companion object {
         private const val PLACEHOLDER_VALUE = "OPENCELLID_API_KEY_DEFAULT_VALUE"
+
+        internal fun isExternalLookupAllowed(lookupConsentGranted: Boolean): Boolean =
+            lookupConsentGranted
 
         fun sanitizeApiKey(raw: String?): String {
             val trimmed = raw?.trim().orEmpty()
@@ -127,16 +170,36 @@ class CellTowerRepository(
             }
         }
 
-        val apiKey = getSavedApiKey()
-        if (apiKey.isBlank()) {
-            _config.update { it.copy(apiKeyConfigured = false, lastSyncStatus = "API_KEY_REQUIRED") }
+        val lookupConsent = context.openCellIdDataStore.data
+            .map { preferences -> preferences[lookupConsentPref] ?: false }
+            .first()
+        if (!isExternalLookupAllowed(lookupConsent)) {
+            _config.update {
+                it.copy(
+                    lookupConsentGranted = false,
+                    lastSyncStatus = "LOOKUP_CONSENT_REQUIRED"
+                )
+            }
             return null
         }
+        _config.update { it.copy(lookupConsentGranted = true) }
 
-        val outcome = resolver.resolveWithKey(cell, apiKey)
+        val localApiKey = getSavedApiKey()
+        val outcome = if (localApiKey.isNotBlank()) {
+            resolver.resolveWithKey(cell, localApiKey)
+        } else {
+            val appCheckToken = getAppCheckToken()
+            if (appCheckToken.isNullOrBlank()) {
+                _config.update {
+                    it.copy(apiKeyConfigured = false, lastSyncStatus = "APP_CHECK_TOKEN_UNAVAILABLE")
+                }
+                return null
+            }
+            resolver.resolveViaWorker(cell, appCheckToken)
+        }
         _config.update {
             it.copy(
-                apiKeyConfigured = true,
+                apiKeyConfigured = localApiKey.isNotBlank(),
                 lastSyncStatus = outcome.statusDetail
             )
         }

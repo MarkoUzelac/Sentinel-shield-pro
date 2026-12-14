@@ -2,7 +2,6 @@ package com.uzylabs.sentinelshield.prosec.ui.components
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -95,7 +94,9 @@ fun RfBandScannerCard(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        onStartScan()
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            onStartScan()
+        }
     }
 
     val filteredBands = remember(summary.bands, activeDomain) {
@@ -121,14 +122,6 @@ fun RfBandScannerCard(
                         val missing = mutableListOf<String>()
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                             missing += Manifest.permission.ACCESS_FINE_LOCATION
-                        }
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-                            missing += Manifest.permission.READ_PHONE_STATE
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            missing += Manifest.permission.POST_NOTIFICATIONS
                         }
                         if (missing.isNotEmpty()) {
                             permissionLauncher.launch(missing.toTypedArray())

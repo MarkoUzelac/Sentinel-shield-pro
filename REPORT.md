@@ -1,5 +1,7 @@
 # Release hardening report
 
+> **Historical snapshot — not the current release state.** This report describes an earlier repository snapshot (head `629691f`) and includes the former package ID `com.aistudio.sentinelshield.prosec` plus a temporary test-keystore fingerprint. The current canonical application ID is `com.uzylabs.sentinelshield.prosec`. Do not use any temporary test certificate or fingerprint in this report as the production signing identity. Current release status and approved certificate must be verified from the current workflow, repository settings, and signed release artifacts.
+
 Head verified at `629691f` (`feat: implement RfBandScanner and update telemetry`). The reference repository `MarkoUzelac/privacy-hardening-apk` was read only (`.github/workflows/android.yml`, `app/build.gradle.kts`, `AndroidManifest.xml`, `app/proguard-rules.pro`, `VERIFICATION.md`, `RELEASE_NOTES.md`) and was not modified.
 
 ## (a) Findings and what changed

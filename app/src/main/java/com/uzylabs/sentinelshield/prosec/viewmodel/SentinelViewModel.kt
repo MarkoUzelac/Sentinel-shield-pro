@@ -339,11 +339,13 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             sharedRepo.ingestCellSnapshot(cellSnap, fromServiceCallback = false)
             val cellStatus = when {
                 tm == null -> InitStepStatus.HARDWARE_UNSUPPORTED to "TelephonyManager unavailable"
-                !permissionRepository.hasPhoneState() || !permissionRepository.hasFineLocation() ->
-                    InitStepStatus.PERMISSION_REQUIRED to "READ_PHONE_STATE + Fine Location needed"
+                cellSnap.provenance == "telephony_radio_access_unsupported" ->
+                    InitStepStatus.HARDWARE_UNSUPPORTED to "Device does not expose FEATURE_TELEPHONY_RADIO_ACCESS"
+                !permissionRepository.hasFineLocation() ->
+                    InitStepStatus.PERMISSION_REQUIRED to "ACCESS_FINE_LOCATION required for CellInfo"
                 cellSnap.cells.isEmpty() ->
-                    InitStepStatus.UNAVAILABLE to "No cellular registration (${cellSnap.provenance})"
-                else -> InitStepStatus.READY to "${cellSnap.cells.size} cells observed (${cellSnap.servingCell?.technology ?: "IDLE"})"
+                    InitStepStatus.UNAVAILABLE to "No cellular registration (${cellSnap.provenance}); verify radio hardware, location services and modem availability"
+                else -> InitStepStatus.READY to "${cellSnap.cells.size} cells observed (${cellSnap.servingCell?.technology ?: "IDLE"}); SIM metadata ${if (permissionRepository.hasPhoneState()) "available" else "not granted"}"
             }
             updateInitStep("05", cellStatus.first, cellStatus.second)
             delay(120)
@@ -377,9 +379,14 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             updateInitStep("08", InitStepStatus.INITIALIZING, "Checking OpenCellID & local cache...")
             val ocCfg = cellTowerRepository.config.value
             val towerStatus = when {
-                ocCfg.apiKeyConfigured -> InitStepStatus.READY to "OpenCellID API key ready (${ocCfg.cachedTowerCount} cached)"
-                ocCfg.cachedTowerCount > 0 -> InitStepStatus.READY to "${ocCfg.cachedTowerCount} cached towers (configure OpenCellID key for live lookup)"
-                else -> InitStepStatus.UNAVAILABLE to "OpenCellID API key not configured in Settings"
+                !ocCfg.lookupConsentGranted && ocCfg.cachedTowerCount > 0 ->
+                    InitStepStatus.READY to "${ocCfg.cachedTowerCount} local tower records · external lookup disabled"
+                !ocCfg.lookupConsentGranted ->
+                    InitStepStatus.UNAVAILABLE to "External tower lookup disabled until explicit Settings consent"
+                ocCfg.apiKeyConfigured ->
+                    InitStepStatus.READY to "Local OpenCellID key configured · ${ocCfg.cachedTowerCount} cached"
+                else ->
+                    InitStepStatus.UNAVAILABLE to "External lookup opted in · App Check Worker/backend not yet verified"
             }
             updateInitStep("08", towerStatus.first, towerStatus.second)
             delay(100)
@@ -547,6 +554,12 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     fun saveOpenCellIdKey(key: String) {
         viewModelScope.launch {
             cellTowerRepository.saveApiKey(key)
+        }
+    }
+
+    fun setOpenCellIdLookupConsent(enabled: Boolean) {
+        viewModelScope.launch {
+            cellTowerRepository.setLookupConsent(enabled)
         }
     }
 

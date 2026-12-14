@@ -38,7 +38,7 @@
 | P1 | BLE scan without runtime permission | Scan is refused and shown unavailable; no permission bypass | OPEN |
 | P1 | Wi-Fi scan/state unavailable | No fabricated BSSID/SSID or location data; clear evidence provenance | OPEN |
 | P1 | Firebase AI diagnostic request | User consent is required; cell identifiers/raw evidence are redacted | OPEN |
-| P1 | OpenCellID disabled or API key absent | External lookup stays disabled; app continues with local evidence | OPEN |
+| P1 | OpenCellID lookup not explicitly consented or backend unavailable | No external request without consent; app continues with on-device evidence and local cache; consent revocation blocks subsequent lookups | OPEN |
 | P1 | App background/recents screenshot | Sensitive content is not disclosed beyond documented product behavior | OPEN |
 | P1 | Backup / restore / export | Sensitive databases and key material are excluded or protected as designed | OPEN |
 | P2 | Offline, captive portal, DNS failure and timeout | Bounded retries, clear unavailable state, no false security claims | OPEN |

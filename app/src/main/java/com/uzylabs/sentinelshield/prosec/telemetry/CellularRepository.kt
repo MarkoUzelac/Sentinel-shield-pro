@@ -29,34 +29,21 @@ class CellularRepository(private val context: Context) {
         val capturedAt = formatUtcTimestamp(System.currentTimeMillis())
         val nowElapsedRealtimeMs = SystemClock.elapsedRealtime()
 
-        if (!hasFineLocationPermission() || !hasPhoneStatePermission()) {
-            return CellularSnapshot(
-                source = "Android TelephonyManager/SubscriptionManager",
-                capturedAt = capturedAt,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "runtime_permission_missing",
-                freshnessMs = null,
-                subscriptions = emptyList(),
-                cells = emptyList()
-            )
+        if (!hasTelephonyRadioAccess()) {
+            return unavailableSnapshot(capturedAt, "telephony_radio_access_unsupported")
         }
 
         val tm = context.getSystemService(TelephonyManager::class.java)
+            ?: return unavailableSnapshot(capturedAt, "telephony_service_unavailable")
         val sm = context.getSystemService(SubscriptionManager::class.java)
 
-        if (tm == null) {
-            return CellularSnapshot(
-                source = "Android TelephonyManager",
-                capturedAt = capturedAt,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "telephony_service_unavailable",
-                freshnessMs = null,
-                subscriptions = emptyList(),
-                cells = emptyList()
-            )
+        if (!hasFineLocationPermission()) {
+            return unavailableSnapshot(capturedAt, "fine_location_permission_missing")
         }
 
-        val subscriptions = try {
+        // CellInfo access is authorized by ACCESS_FINE_LOCATION. SIM subscription
+        // metadata is a separate capability and remains optional without READ_PHONE_STATE.
+        val subscriptions = if (hasPhoneStatePermission()) try {
             sm?.activeSubscriptionInfoList.orEmpty().map { info ->
                 SubscriptionEvidence(
                     subscriptionId = info.subscriptionId,
@@ -73,16 +60,16 @@ class CellularRepository(private val context: Context) {
             emptyList()
         } catch (_: Exception) {
             emptyList()
-        }
+        } else emptyList()
 
         val rawCellInfos = try {
             tm.allCellInfo.orEmpty()
-        } catch (_: SecurityException) {
-            emptyList()
         } catch (_: UnsupportedOperationException) {
-            emptyList()
+            return unavailableSnapshot(capturedAt, "telephony_radio_access_unsupported")
+        } catch (_: SecurityException) {
+            return unavailableSnapshot(capturedAt, "cell_info_permission_revoked")
         } catch (_: RuntimeException) {
-            emptyList()
+            return unavailableSnapshot(capturedAt, "cell_info_api_error")
         }
 
         return buildSnapshotFromRawCellInfos(
@@ -149,6 +136,29 @@ class CellularRepository(private val context: Context) {
             cells = cells
         )
     }
+
+    fun hasTelephonyRadioAccess(): Boolean {
+        val pm = context.packageManager
+        // FEATURE_TELEPHONY_RADIO_ACCESS was introduced in API 33. On Android
+        // 7–12 its absence from PackageManager is not evidence that radio CellInfo
+        // APIs are unsupported; FEATURE_TELEPHONY is the compatible capability gate.
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
+        } else {
+            pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+        }
+    }
+
+    private fun unavailableSnapshot(capturedAt: String, provenance: String): CellularSnapshot =
+        CellularSnapshot(
+            source = "Android TelephonyManager",
+            capturedAt = capturedAt,
+            status = EvidenceStatus.UNAVAILABLE,
+            provenance = provenance,
+            freshnessMs = null,
+            subscriptions = emptyList(),
+            cells = emptyList()
+        )
 
     fun hasFineLocationPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED

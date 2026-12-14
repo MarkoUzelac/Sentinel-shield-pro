@@ -102,6 +102,7 @@ class ProductionReadinessRobolectricTest {
 
     @Test
     fun cellularIdentityCollection_requiresFineLocation_notCoarseOnly() {
+        shadowOf(context.packageManager).addSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
         val shadowApp = shadowOf(context as Application)
         shadowApp.grantPermissions(
             Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -116,7 +117,7 @@ class ProductionReadinessRobolectricTest {
             com.uzylabs.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
             snapshot.status
         )
-        assertEquals("runtime_permission_missing", snapshot.provenance)
+        assertEquals("fine_location_permission_missing", snapshot.provenance)
     }
 
     @Test

@@ -113,7 +113,7 @@ fun PermissionSetupWizard(
             feedbackBanner = if (stateGranted) {
                 "Phone State granted; cellular and SIM subscription metadata are available where Android permits."
             } else {
-                "Phone State denied. Carrier subscription metadata and cellular radio telemetry are unavailable."
+                "Phone State denied. SIM/subscription metadata and continuous telephony listener updates are unavailable; direct CellInfo can still work with ACCESS_FINE_LOCATION."
             }
             onPermissionsUpdated()
         }
@@ -159,30 +159,22 @@ fun PermissionSetupWizard(
         )
     } else null
 
-    // Combined Accompanist state for core runtime permissions (Location + Phone State + Notifications)
+    // Combined Accompanist state for required runtime permissions (precise + coarse Location only).
     val corePermissionsList = remember {
         buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            add(Manifest.permission.READ_PHONE_STATE)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.POST_NOTIFICATIONS)
-            }
         }
     }
     val coreBatchState = rememberMultiplePermissionsState(
         permissions = corePermissionsList,
         onPermissionsResult = { results ->
             hasRequestedLocation = true
-            hasRequestedPhone = true
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                hasRequestedNotifications = true
-            }
             val deniedCount = results.values.count { !it }
             feedbackBanner = if (deniedCount == 0) {
-                "All core runtime permissions granted. Full telemetry operational."
+                "Required location access granted. CellInfo and GNSS features can run where hardware supports them."
             } else {
-                "$deniedCount permission(s) declined. Review individual cards below to retry or open Android Settings."
+                "$deniedCount location permission(s) declined. Review the Location card or open Android Settings."
             }
             onPermissionsUpdated()
         }
@@ -227,7 +219,7 @@ fun PermissionSetupWizard(
         classifySinglePermission(notificationsPermissionState.status, hasRequestedNotifications)
     }
 
-    val coreGrantedCount = listOf(locationFeedback, phoneFeedback, notificationsFeedback)
+    val coreGrantedCount = listOf(locationFeedback)
         .count { it == PermissionFeedbackState.GRANTED }
 
     val locationServicesEnabled = permissionState.items
@@ -263,7 +255,7 @@ fun PermissionSetupWizard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "ACCOMPANIST RUNTIME ACCESS · $coreGrantedCount/3 CORE GROUPS GRANTED",
+                    text = "ACCOMPANIST RUNTIME ACCESS · $coreGrantedCount/1 REQUIRED GROUP GRANTED",
                     style = MaterialTheme.typography.labelSmall,
                     color = PhosphorPrimary
                 )
@@ -281,12 +273,12 @@ fun PermissionSetupWizard(
 
         // Core Progress Bar
         LinearProgressIndicator(
-            progress = { coreGrantedCount / 3f },
+            progress = { coreGrantedCount.toFloat() },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp)),
-            color = if (coreGrantedCount == 3) PhosphorSecondaryGreen else PhosphorPrimary,
+            color = if (coreGrantedCount == 1) PhosphorSecondaryGreen else PhosphorPrimary,
             trackColor = PhosphorSurfaceElevated
         )
 
@@ -345,7 +337,7 @@ fun PermissionSetupWizard(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Requests Location, Phone State, and Notifications in one staged Android flow.",
+                            text = "Requests precise and coarse Location access. Phone State, Notifications, and BLE are optional and can be granted separately.",
                             style = MaterialTheme.typography.bodySmall,
                             color = PhosphorTextSecondary
                         )
@@ -404,23 +396,24 @@ fun PermissionSetupWizard(
             // 2. Phone State & SIM Subscription Metadata Card
             item(key = "phone_card") {
                 AccompanistPermissionCard(
-                    title = "Phone State & SIM Subscription Metadata",
+                    title = "SIM & Telephony Listener Metadata (Optional)",
                     icon = Icons.Default.CellTower,
                     feedbackState = phoneFeedback,
-                    explanation = "Allows reading phone state and Android-exposed active SIM subscription metadata, operator codes (MCC/MNC), network generation (2G/3G/4G/5G), and radio downgrade transitions.",
-                    rationaleText = "Phone State access is used for defensive RF telemetry and SIM subscription metadata where Android permits it. Sentinel Shield does not place calls or read call audio.",
-                    permanentlyDeniedText = "Phone permissions were blocked. Open Android App Settings -> Permissions -> Phone and grant access to restore cellular security monitoring.",
-                    impactText = "Affects: SIM Operator, Multi-SIM Metadata, Cell Telemetry Service, 2G Downgrade Alerts",
+                    explanation = "Optional permission for SIM/subscription metadata and TelephonyCallback/PhoneStateListener updates. Direct CellInfo retrieval uses ACCESS_FINE_LOCATION and supported radio hardware.",
+                    rationaleText = "Phone State access adds SIM operator, multi-SIM and listener-based updates. Denying it does not block direct CellInfo snapshots when precise location is granted.",
+                    permanentlyDeniedText = "Phone State is optional. SIM/subscription metadata and continuous listener updates remain unavailable; direct CellInfo scans can still work with ACCESS_FINE_LOCATION.",
+                    impactText = "Affects: SIM Operator, Multi-SIM Metadata, Continuous Telephony Listener Updates",
                     requestTestTag = "perm_enable_cellular_access",
                     onRequestPermission = { phonePermissionsState.launchMultiplePermissionRequest() },
-                    onOpenSettings = openAppSettings
+                    onOpenSettings = openAppSettings,
+                    optional = true
                 )
             }
 
             // 3. Notifications Card
             item(key = "notif_card") {
                 AccompanistPermissionCard(
-                    title = "Security & Monitor Notifications",
+                    title = "Security & Monitor Notifications (Optional)",
                     icon = Icons.Default.NotificationsActive,
                     feedbackState = notificationsFeedback,
                     explanation = "Displays persistent Foreground Telemetry status and high-priority cellular or Wi-Fi security anomaly alerts.",
@@ -429,7 +422,8 @@ fun PermissionSetupWizard(
                     impactText = "Affects: 5-Channel Security Alerts & Foreground Service Status Bar",
                     requestTestTag = "perm_enable_notifications",
                     onRequestPermission = { notificationsPermissionState?.launchPermissionRequest() },
-                    onOpenSettings = openAppSettings
+                    onOpenSettings = openAppSettings,
+                    optional = true
                 )
             }
 
@@ -452,7 +446,8 @@ fun PermissionSetupWizard(
                         impactText = "Affects: BLE Discovery Tab & BLE Radar Blips",
                         requestTestTag = "perm_enable_ble_scan",
                         onRequestPermission = { blePermissionsState.launchMultiplePermissionRequest() },
-                        onOpenSettings = openAppSettings
+                        onOpenSettings = openAppSettings,
+                        optional = true
                     )
                 }
             }
@@ -482,12 +477,12 @@ fun PermissionSetupWizard(
                     .height(48.dp)
                     .testTag("wizard_continue_button"),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (coreGrantedCount < 3 || !locationServicesEnabled) PhosphorSurfaceElevated else PhosphorPrimary,
-                    contentColor = if (coreGrantedCount < 3 || !locationServicesEnabled) PhosphorCyan else PhosphorBgPrimary
+                    containerColor = if (coreGrantedCount < 1 || !locationServicesEnabled) PhosphorSurfaceElevated else PhosphorPrimary,
+                    contentColor = if (coreGrantedCount < 1 || !locationServicesEnabled) PhosphorCyan else PhosphorBgPrimary
                 )
             ) {
                 Text(
-                    text = if (coreGrantedCount < 3 || !locationServicesEnabled) {
+                    text = if (coreGrantedCount < 1 || !locationServicesEnabled) {
                         "CONTINUE IN LIMITED MODE"
                     } else {
                         "ALL CORE READY — OPEN DASHBOARD"
@@ -523,13 +518,15 @@ private fun AccompanistPermissionCard(
     impactText: String,
     requestTestTag: String,
     onRequestPermission: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    optional: Boolean = false
 ) {
-    val (accentColor, statusBadge) = when (feedbackState) {
-        PermissionFeedbackState.GRANTED -> PhosphorSecondaryGreen to "GRANTED"
-        PermissionFeedbackState.NOT_REQUESTED -> PhosphorCyan to "REQUIRED"
-        PermissionFeedbackState.RATIONALE_NEEDED -> PhosphorAmber to "DENIED · RETRY"
-        PermissionFeedbackState.PERMANENTLY_DENIED -> PhosphorRed to "BLOCKED · SETTINGS"
+    val (accentColor, statusBadge) = when {
+        feedbackState == PermissionFeedbackState.GRANTED -> PhosphorSecondaryGreen to "GRANTED"
+        optional -> PhosphorCyan to "OPTIONAL"
+        feedbackState == PermissionFeedbackState.NOT_REQUESTED -> PhosphorCyan to "REQUIRED"
+        feedbackState == PermissionFeedbackState.RATIONALE_NEEDED -> PhosphorAmber to "DENIED · RETRY"
+        else -> PhosphorRed to "BLOCKED · SETTINGS"
     }
 
     Column(

@@ -81,7 +81,8 @@ enum class ManagedPermissionFeature(
     val permission: String,
     val title: String,
     val description: String,
-    val impact: String
+    val impact: String,
+    val isRequired: Boolean = true
 ) {
     FINE_LOCATION(
         permission = Manifest.permission.ACCESS_FINE_LOCATION,
@@ -91,9 +92,10 @@ enum class ManagedPermissionFeature(
     ),
     PHONE_STATE(
         permission = Manifest.permission.READ_PHONE_STATE,
-        title = "Cellular Radio & Phone State",
-        description = "Allows inspecting network generation (2G/3G/LTE/5G NR), MCC/MNC codes, and radio transitions.",
-        impact = "Required for TelephonyManager telemetry and 2G downgrade alerts."
+        title = "SIM & Telephony Listener Metadata (Optional)",
+        description = "Adds SIM/subscription metadata and telephony listener updates. Direct CellInfo retrieval uses ACCESS_FINE_LOCATION.",
+        impact = "Without it, SIM metadata and continuous listener updates are unavailable; direct CellInfo can still work.",
+        isRequired = false
     )
 
 }
@@ -118,10 +120,13 @@ data class PermissionManagerUiState(
     val statuses: List<PermissionFeatureStatus>,
     val feedbackMessage: String? = null
 ) {
-    val allGranted: Boolean get() = statuses.all { it.isGranted }
-    val grantedCount: Int get() = statuses.count { it.isGranted }
+    private val requiredStatuses: List<PermissionFeatureStatus>
+        get() = statuses.filter { it.feature.isRequired }
+    val allGranted: Boolean get() = requiredStatuses.all { it.isGranted }
+    val grantedCount: Int get() = requiredStatuses.count { it.isGranted }
+    val requiredCount: Int get() = requiredStatuses.size
     val missingPermissions: List<String>
-        get() = statuses.filterNot { it.isGranted }.map { it.feature.permission }.distinct()
+        get() = requiredStatuses.filterNot { it.isGranted }.map { it.feature.permission }.distinct()
 }
 
 @Stable
@@ -154,7 +159,7 @@ class PermissionManagerController(
 
 /**
  * Creates and remembers a lifecycle-aware [PermissionManagerController] handling
- * `ACCESS_FINE_LOCATION` and `READ_PHONE_STATE` runtime requests
+ * required `ACCESS_FINE_LOCATION` and optional `READ_PHONE_STATE` runtime requests
  * via Activity Result APIs without repetitive background prompting.
  */
 @Composable
@@ -260,7 +265,7 @@ fun rememberPermissionManager(
 
 /**
  * Reusable Phosphor Matrix UI Permission Manager panel covering
- * ACCESS_FINE_LOCATION and READ_PHONE_STATE.
+ * required ACCESS_FINE_LOCATION and optional READ_PHONE_STATE.
  */
 @Composable
 fun PermissionManagerPanel(
@@ -295,7 +300,7 @@ fun PermissionManagerPanel(
                         color = PhosphorTextPrimary
                     )
                     Text(
-                        text = "${state.grantedCount}/${state.statuses.size} CORE TELEMETRY PERMISSIONS GRANTED",
+                        text = "${state.grantedCount}/${state.requiredCount} REQUIRED TELEMETRY PERMISSIONS GRANTED",
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 10.sp,
                         color = if (state.allGranted) PhosphorSecondaryGreen else PhosphorPrimary
@@ -348,21 +353,23 @@ fun PermissionManagerPanel(
             }
 
             state.statuses.forEach { item ->
-                val accent = when (item.disposition) {
-                    RuntimeGrantDisposition.GRANTED -> PhosphorSecondaryGreen
-                    RuntimeGrantDisposition.NOT_REQUESTED -> PhosphorCyan
-                    RuntimeGrantDisposition.RATIONALE_NEEDED -> PhosphorAmber
-                    RuntimeGrantDisposition.PERMANENTLY_DENIED -> PhosphorRed
+                val accent = when {
+                    item.isGranted -> PhosphorSecondaryGreen
+                    !item.feature.isRequired -> PhosphorCyan
+                    item.disposition == RuntimeGrantDisposition.NOT_REQUESTED -> PhosphorCyan
+                    item.disposition == RuntimeGrantDisposition.RATIONALE_NEEDED -> PhosphorAmber
+                    else -> PhosphorRed
                 }
                 val icon: ImageVector = when (item.feature) {
                     ManagedPermissionFeature.FINE_LOCATION -> Icons.Default.MyLocation
                     ManagedPermissionFeature.PHONE_STATE -> Icons.Default.CellTower
                 }
-                val badge = when (item.disposition) {
-                    RuntimeGrantDisposition.GRANTED -> "GRANTED"
-                    RuntimeGrantDisposition.NOT_REQUESTED -> "REQUIRED"
-                    RuntimeGrantDisposition.RATIONALE_NEEDED -> "RATIONALE"
-                    RuntimeGrantDisposition.PERMANENTLY_DENIED -> "SETTINGS"
+                val badge = when {
+                    item.isGranted -> "GRANTED"
+                    !item.feature.isRequired -> "OPTIONAL"
+                    item.disposition == RuntimeGrantDisposition.NOT_REQUESTED -> "REQUIRED"
+                    item.disposition == RuntimeGrantDisposition.RATIONALE_NEEDED -> "RATIONALE"
+                    else -> "SETTINGS"
                 }
 
                 Column(

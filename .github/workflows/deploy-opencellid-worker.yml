@@ -1,0 +1,51 @@
+name: Deploy Sentinel Shield PRO OpenCellID Worker
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "workers/opencellid/**"
+      - "scripts/deploy-opencellid-worker.mjs"
+      - ".github/workflows/deploy-opencellid-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sentinel-opencellid-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy App Check protected OpenCellID API
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: b6862858031761049b4249796d815d6f
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      OPENCELLID_API_KEY: ${{ secrets.OPENCELLID_API_KEY }}
+      FIREBASE_CONFIG_JSON: ${{ secrets.FIREBASE_CONFIG_JSON }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate deployment secrets without printing values
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN OPENCELLID_API_KEY FIREBASE_CONFIG_JSON; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error title=Missing deployment secret::Add the missing repository Actions secret: $name"
+              exit 1
+            fi
+          done
+
+      - name: Deploy Worker and bind server-side secrets
+        run: node scripts/deploy-opencellid-worker.mjs

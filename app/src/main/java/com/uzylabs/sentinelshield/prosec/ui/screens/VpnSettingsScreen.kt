@@ -42,6 +42,7 @@ fun VpnSettingsScreen(
     customSatelliteUrl: String,
     permissionState: PermissionDashboardState,
     onSaveOpenCellIdKey: (String) -> Unit = {},
+    onSetOpenCellIdLookupConsent: (Boolean) -> Unit = {},
     onClearTowerCache: () -> Unit,
     onSaveSatelliteUrl: (String) -> Unit,
     onSetRefreshInterval: (Int) -> Unit,
@@ -179,18 +180,43 @@ fun VpnSettingsScreen(
                 }
             }
 
-            // OpenCellID Real Database Status & Cache Management (configured via Secrets / BuildConfig)
+            // External cell-tower enrichment is opt-in. The default is disabled.
             TacticalCard(
-                title = "OpenCellID Tower Registry API",
+                title = "OpenCellID · External Tower Lookup",
                 icon = Icons.Default.CellTower,
-                status = if (openCellIdConfig.apiKeyConfigured) EvidenceStatus.ACTIVE else EvidenceStatus.UNAVAILABLE
+                status = when {
+                    !openCellIdConfig.lookupConsentGranted -> EvidenceStatus.UNAVAILABLE
+                    openCellIdConfig.apiKeyConfigured -> EvidenceStatus.ACTIVE
+                    else -> EvidenceStatus.ACTIVE_UNVERIFIED
+                }
             ) {
                 TelemetryRow(
-                    "API Key Status",
-                    if (openCellIdConfig.apiKeyConfigured) "CONFIGURED (BUILD SECRETS)" else "NOT CONFIGURED IN SECRETS",
-                    accentColor = if (openCellIdConfig.apiKeyConfigured) PhosphorSecondaryGreen else PhosphorAmber
+                    "External Lookup",
+                    if (openCellIdConfig.lookupConsentGranted) "OPTED IN · ${openCellIdConfig.lastSyncStatus}" else "DISABLED · CONSENT REQUIRED",
+                    accentColor = if (openCellIdConfig.lookupConsentGranted) PhosphorSecondaryGreen else PhosphorAmber
                 )
-                TelemetryRow("Cached Cell Towers", "${openCellIdConfig.cachedTowerCount} towers cached")
+                TelemetryRow(
+                    "Local API Key",
+                    if (openCellIdConfig.apiKeyConfigured) "CONFIGURED ON THIS DEVICE" else "NOT CONFIGURED · WORKER MAY BE USED"
+                )
+                TelemetryRow("Cached Cell Towers", "${openCellIdConfig.cachedTowerCount} locally cached")
+                Text(
+                    text = "Optional external lookup. When enabled, MCC, MNC, TAC/LAC, Cell ID and radio technology are sent to the Sentinel Shield App Check-protected Worker and OpenCellID to obtain estimated tower coordinates. Device GPS coordinates and SIM/subscriber identifiers are not included in this lookup request. Without consent, cellular evidence stays on the device and existing local cache remains available. You can turn this off at any time.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Allow external tower lookup", fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
+                    Switch(
+                        checked = openCellIdConfig.lookupConsentGranted,
+                        onCheckedChange = onSetOpenCellIdLookupConsent,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("settings_opencellid_consent_switch")
+                    )
+                }
                 TelemetryRow("Last Lookup Status", openCellIdConfig.lastSyncStatus)
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(

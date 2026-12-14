@@ -248,12 +248,11 @@ class CellTelemetryService : Service() {
     }
 
     private fun startForegroundCompat(notification: Notification): Boolean {
-        // Cellular identity telemetry requires precise location and phone-state access.
-        // Never downgrade this location FGS to dataSync when permission or platform
-        // validation fails; callers handle false by stopping without collecting data.
-        if (!cellularRepository.hasFineLocationPermission() ||
-            !cellularRepository.hasPhoneStatePermission()
-        ) {
+        // Direct CellInfo polling requires precise location. Phone-state permission is
+        // optional and is checked separately before registering telephony listeners.
+        // Never downgrade this location FGS to dataSync when location/platform
+        // validation fails; callers stop without collecting data.
+        if (!cellularRepository.hasTelephonyRadioAccess() || !cellularRepository.hasFineLocationPermission()) {
             sharedRepository.updateServiceRunning(isRunning = false)
             return false
         }
@@ -281,6 +280,9 @@ class CellTelemetryService : Service() {
 
     private fun registerTelephonyListeners() {
         val tm = telephonyManager ?: return
+        // TelephonyCallback / PhoneStateListener registration is kept behind
+        // both runtime permissions; the direct CellInfo request below has a
+        // narrower ACCESS_FINE_LOCATION requirement.
         if (!cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission()) {
             return
         }
@@ -314,7 +316,7 @@ class CellTelemetryService : Service() {
 
             override fun onServiceStateChanged(serviceState: ServiceState) {
                 val operatorAlpha = try {
-                    if (cellularRepository.hasFineLocationPermission() || cellularRepository.hasPhoneStatePermission()) {
+                    if (cellularRepository.hasPhoneStatePermission()) {
                         serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
                     } else {
                         null
@@ -375,7 +377,7 @@ class CellTelemetryService : Service() {
             override fun onServiceStateChanged(serviceState: ServiceState?) {
                 if (serviceState != null) {
                     val operatorAlpha = try {
-                        if (cellularRepository.hasFineLocationPermission() || cellularRepository.hasPhoneStatePermission()) {
+                        if (cellularRepository.hasPhoneStatePermission()) {
                             serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
                         } else {
                             null
@@ -461,7 +463,9 @@ class CellTelemetryService : Service() {
     private fun requestModemCellInfoUpdate() {
         if (!isStarted || isStopping) return
         val tm = telephonyManager ?: return
-        if (!cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission()) {
+        // TelephonyManager.requestCellInfoUpdate requires ACCESS_FINE_LOCATION;
+        // READ_PHONE_STATE is not a prerequisite for the cell identity result.
+        if (!cellularRepository.hasTelephonyRadioAccess() || !cellularRepository.hasFineLocationPermission()) {
             return
         }
 

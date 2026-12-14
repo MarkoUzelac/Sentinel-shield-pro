@@ -105,7 +105,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Centralized command center and system overview.
 - **Elements:** Status header, cellular summary card, radar preview, network/VPN status, threat card, refresh button, foreground service toggle.
 - **Data Origin:** Aggregated state flows from all active collectors and repositories.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` is optional for SIM/subscription metadata and telephony listener callbacks.
 
 ### 2. Security Center (Threat Center)
 - **Purpose:** Inspects security events, device integrity anomalies, and AI security analysis.
@@ -117,19 +117,20 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Real-time stream of raw cellular telemetry events captured by the monitoring service.
 - **Elements:** Live scrolling list of cell observations, timestamps, signal levels, technology badges, and database record counters.
 - **Data Origin:** Room database (`cell_telemetry` table) populated by `CellTelemetryService` and `CellTelemetryWorker`.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo polling; `READ_PHONE_STATE` is optional for SIM/subscription metadata and event-driven telephony listener callbacks.
 
 ### 4. Cell Towers
 - **Purpose:** Detailed inspection of serving and neighboring cell tower parameters.
 - **Elements:** Serving tower panel, neighbor list, OpenCellID cache status, and coordinate resolution indicators.
 - **Data Origin:** Android `TelephonyManager.getAllCellInfo()` and OpenCellID database cache.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+- **Hardware requirement:** Android 13+ (API 33+) must expose `FEATURE_TELEPHONY_RADIO_ACCESS`. On Android 7–12 (API 24–32), the app checks the legacy `FEATURE_TELEPHONY` capability because the radio-access feature flag was introduced in API 33. Devices without the applicable telephony capability cannot provide CellInfo; the app reports hardware unsupported rather than asking for extra permissions.
+- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` is optional for SIM/subscription metadata and event-driven telephony listener callbacks.
 
 ### 5. Signal Intelligence
 - **Purpose:** Deep technical breakdown of radio signal propagation metrics.
 - **Elements:** RSRP, RSRQ, RSSI, SINR, channel frequency (EARFCN / NRARFCN) displays, and signal quality meters.
 - **Data Origin:** Android telephony signal strength APIs.
-- **Permissions:** `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`.
+- **Permissions:** `ACCESS_FINE_LOCATION` for CellInfo; `READ_PHONE_STATE` is optional for SIM/subscription metadata and event-driven telephony listener callbacks.
 
 ### 6. Tactical Map
 - **Purpose:** OpenGL vector map displaying device GPS position, cellular towers, and proximity overlays.
@@ -153,7 +154,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Audit connected Wi-Fi network security and nearby wireless access points.
 - **Elements:** Connected SSID/BSSID, link speed, frequency, encryption type (WPA2/WPA3 vs. Open/WEP), and nearby scan results.
 - **Data Origin:** Android `WifiManager` and connectivity manager.
-- **Permissions:** `ACCESS_FINE_LOCATION`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`.
+- **Permissions:** `ACCESS_WIFI_STATE`; `ACCESS_FINE_LOCATION` is required for nearby Wi-Fi scan results. The collector does not request `CHANGE_WIFI_STATE`.
 
 ### 10. BLE Discovery
 - **Purpose:** Scan and log nearby Bluetooth Low Energy devices and tracking beacons.
@@ -195,7 +196,7 @@ The **Dashboard** serves as the primary command center (SOC) upon launching Sent
 - **Purpose:** Configure 5-channel real-time notification preferences, severity thresholds, and quiet hours.
 - **Elements:** Category notification toggles, minimum severity filter dropdown, quiet hours time selector, and **Send Test Notification** diagnostic button.
 - **Data Store:** Android DataStore (`sentinel_notification_prefs`).
-- **Permissions:** `POST_NOTIFICATIONS` (Android 13+).
+- **Permissions:** Optional `POST_NOTIFICATIONS` (Android 13+); denying it hides notifications from the drawer but does not prevent foreground-service launch.
 
 ### 17. Permission Setup Wizard
 - **Purpose:** Guided walkthrough for granting necessary Android permissions and VPN consent.
@@ -281,10 +282,19 @@ Features a 5-channel real-time notification engine categorized by severity (`CRI
 
 | Permission | Why It Is Needed | Feature Using It | What Happens If Denied |
 | :--- | :--- | :--- | :--- |
-| `ACCESS_FINE_LOCATION` | Required by Android OS to read cellular tower IDs and GPS coordinates. | Cellular Intelligence, Tactical Map, GNSS Monitor | Cellular tower ID extraction and GPS mapping become unavailable. |
-| `READ_PHONE_STATE` | Access telephony subscription info and signal strength. | Cellular Telemetry, Signal Intel | Cellular radio metrics cannot be read. |
-| `BLUETOOTH_SCAN` | Discover nearby Bluetooth Low Energy devices and beacons. | BLE Discovery | Nearby Bluetooth device discovery is disabled. |
-| `POST_NOTIFICATIONS` | Deliver real-time security alerts (Android 13+). | Notification Engine | System security alerts will not appear in the notification shade. |
+| `ACCESS_FINE_LOCATION` | Required for Android CellInfo requests, GNSS/location, and nearby Wi-Fi scan results. | Cellular Intelligence, Tactical Map, GNSS Monitor, Wi-Fi Analysis | CellInfo, GNSS/location, and nearby Wi-Fi scan results become unavailable. |
+| `ACCESS_COARSE_LOCATION` | Approximate location fallback for general location display. It is not sufficient for CellInfo or precise tower positioning. | Approximate map/location display | Approximate-only access leaves CellInfo and precise GNSS/tower features unavailable. |
+| `READ_PHONE_STATE` | Optional for SIM/subscription metadata and TelephonyCallback/PhoneStateListener registration; it is not the gate for direct CellInfo retrieval. | SIM details, subscription metadata, event-driven telephony callbacks | SIM/subscription details and event-driven listener updates are unavailable; direct CellInfo polling can still run with `ACCESS_FINE_LOCATION` on supported radio hardware. |
+| `BLUETOOTH_SCAN` | Discover nearby Bluetooth Low Energy devices and beacons. | BLE Discovery, Radar BLE layer | Nearby Bluetooth device discovery is disabled. |
+| `BLUETOOTH_CONNECT` | Read permitted information about connected Bluetooth devices on Android 12+. | BLE Discovery | Connected-device metadata is unavailable where the OS requires this permission. |
+| `BLUETOOTH`, `BLUETOOTH_ADMIN` | Legacy Bluetooth compatibility permissions, limited to Android 11 (API 30) and lower by `maxSdkVersion`. | Legacy BLE discovery | Not used on Android 12+; replaced by `BLUETOOTH_SCAN` and `BLUETOOTH_CONNECT`. |
+| `ACCESS_WIFI_STATE` | Read Wi-Fi adapter and connected-network state. | Wi-Fi Analysis | Connected Wi-Fi telemetry is unavailable. |
+| `ACCESS_NETWORK_STATE` | Read active network connectivity and transport state. | Network Audit, VPN status | Network connectivity diagnostics become unavailable. |
+
+| `FOREGROUND_SERVICE` | Normal manifest permission required to launch foreground services. | CellTelemetryService, RfBandScannerService | Continuous foreground telemetry cannot start. |
+| `FOREGROUND_SERVICE_LOCATION` | Normal manifest permission for the location foreground-service type. | CellTelemetryService, RfBandScannerService | Android blocks location-type foreground-service promotion. |
+| `VIBRATE` | Enables haptic feedback for configured alerts and controls. | Haptic alert engine | Haptic feedback is unavailable; visual/local logging remains. |
+| `POST_NOTIFICATIONS` | Optional permission for security alerts and visible foreground-service notifications (Android 13+). It is not required to launch a foreground service. | Notification Engine | Alerts and FGS notifications are hidden from the notification drawer; Android still shows foreground-service notices in Task Manager. |
 | `INTERNET` | Perform network audits, map tile loading, and VPN tunneling. | Network Audit, Map, VPN Center | Online features and map tile downloads are paused. |
 
 ---
@@ -318,7 +328,7 @@ Features a 5-channel real-time notification engine categorized by severity (`CRI
 ---
 
 ## Q. Troubleshooting
-- **Missing Cell ID:** Ensure Location Permission (`ACCESS_FINE_LOCATION`) is granted and device Location Services (GPS) are turned on. Android requires location permission to read cellular tower identifiers.
+- **Missing Cell ID:** Ensure `ACCESS_FINE_LOCATION` is granted and Android Location Services are turned on. The device must also expose `FEATURE_TELEPHONY_RADIO_ACCESS`; without that hardware capability, Android cannot provide CellInfo and the app reports `telephony_radio_access_unsupported`. A missing SIM/phone-state permission alone must not block direct CellInfo polling.
 - **Wi-Fi Scan Empty:** Android throttles background Wi-Fi scans. Ensure Wi-Fi is enabled and location permissions are active.
 - **VPN Connection Fails:** Verify internet connectivity or switch VPN protocols in the VPN Center settings.
 
@@ -341,6 +351,14 @@ For bug reports, feature requests, or documentation inquiries, please open an is
 - **Repository:** [https://github.com/MarkoUzelac/Sentinel-shield-pro](https://github.com/MarkoUzelac/Sentinel-shield-pro)
 
 ---
+
+## Integration configuration
+
+See [Firebase and OpenCellID integration requirements](docs/FIREBASE_OPENCELLID_INTEGRATION.md) and the [App Check protected Cloudflare Worker design](docs/OPENCELLID_WORKER.md). Firebase release builds require both FIREBASE_RECAPTCHA_SITE_KEY and FIREBASE_CONFIG_JSON; CI and TEST builds remain buildable without Firebase configuration.
+
+**Privacy default:** external OpenCellID lookups are disabled until the user explicitly enables the external tower lookup switch in Settings. After opt-in, the app may send MCC, MNC, TAC/LAC, Cell ID and radio technology to the App Check-protected Worker/OpenCellID to resolve estimated tower coordinates. Device GPS coordinates and SIM/subscriber identifiers are not sent in this lookup payload. The user can revoke consent at any time; previously cached tower records remain local.
+
+The OpenCellID credential is stored as a Cloudflare Worker secret, not embedded in the APK. Worker deployment requires a successful GitHub Actions run and valid repository secrets; do not trigger deployment from the recovery branch.
 
 ## U. Version and Release Information
 - **Application Version:** 1.0.0 (versionCode 1)

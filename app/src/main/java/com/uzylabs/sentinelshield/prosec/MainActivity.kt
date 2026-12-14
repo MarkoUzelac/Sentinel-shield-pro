@@ -585,6 +585,7 @@ fun SentinelMainApp(
                                 customSatelliteUrl = customSatelliteUrl,
                                 permissionState = permissionState,
                                 onSaveOpenCellIdKey = { viewModel.saveOpenCellIdKey(it) },
+                                onSetOpenCellIdLookupConsent = { viewModel.setOpenCellIdLookupConsent(it) },
                                 onClearTowerCache = { viewModel.clearTowerCache() },
                                 onSaveSatelliteUrl = { viewModel.setSatelliteTileUrl(it) },
                                 onSetRefreshInterval = { viewModel.setRefreshInterval(it) },

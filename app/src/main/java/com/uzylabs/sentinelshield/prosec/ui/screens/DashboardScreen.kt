@@ -2,7 +2,6 @@ package com.uzylabs.sentinelshield.prosec.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -58,12 +57,9 @@ fun DashboardScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         onRefresh()
-        val hasLocation =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val hasPhone =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        if (hasLocation && hasPhone) {
+        val hasFineLocation =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (hasFineLocation) {
             onStartService()
         }
     }
@@ -169,14 +165,6 @@ fun DashboardScreen(
                                 val needed = mutableListOf<String>()
                                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                                     needed += Manifest.permission.ACCESS_FINE_LOCATION
-                                }
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-                                    needed += Manifest.permission.READ_PHONE_STATE
-                                }
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    needed += Manifest.permission.POST_NOTIFICATIONS
                                 }
                                 if (needed.isNotEmpty()) {
                                     permissionLauncher.launch(needed.toTypedArray())
@@ -335,15 +323,18 @@ fun DashboardScreen(
             ) {
                 if (servingCell == null) {
                     TacticalEmptyState(
-                        title = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                            "Cellular Radio Access Restricted"
-                        } else {
-                            "Awaiting Serving Cell Telemetry"
+                        title = when {
+                            state.cellular.provenance == "telephony_radio_access_unsupported" -> "Cellular Radio Hardware Unsupported"
+                            state.cellular.status == EvidenceStatus.UNAVAILABLE -> "Cellular Radio Access Restricted"
+                            else -> "Awaiting Serving Cell Telemetry"
                         },
-                        description = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                            "Grant ACCESS_FINE_LOCATION and READ_PHONE_STATE permissions to capture live modem cell identity and signal metrics."
-                        } else {
-                            "No registered serving cell reported by the device modem yet. Tap Scan Radio to re-poll TelephonyManager."
+                        description = when {
+                            state.cellular.provenance == "telephony_radio_access_unsupported" ->
+                                "This device does not expose FEATURE_TELEPHONY_RADIO_ACCESS. Android cannot provide cellular CellInfo on this hardware; Wi-Fi/BLE scanning remains separate."
+                            state.cellular.status == EvidenceStatus.UNAVAILABLE ->
+                                "Grant ACCESS_FINE_LOCATION and enable Android Location Services. READ_PHONE_STATE only adds SIM/subscription metadata and event-driven listener updates."
+                            else ->
+                                "No registered serving cell reported by the device modem yet. Tap Scan Radio to re-poll TelephonyManager."
                         },
                         icon = Icons.Default.CellTower,
                         accentColor = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) PhosphorAmber else PhosphorCyan,

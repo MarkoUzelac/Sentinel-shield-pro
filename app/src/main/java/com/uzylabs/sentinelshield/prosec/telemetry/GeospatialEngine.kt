@@ -87,8 +87,16 @@ object GeospatialEngine {
         val coords = cell.coordinates ?: return null
         if (cell.locationVerificationStatus != LocationVerificationStatus.VERIFIED_EXTERNAL) return null
 
-        val distance = haversineDistanceMeters(devLat, devLon, coords.latitude, coords.longitude)
-        val bearing = bearingDegrees(devLat, devLon, coords.latitude, coords.longitude)
+        val towerLat = coords.latitude
+        val towerLon = coords.longitude
+        // Reject malformed sensor/provider coordinates before they reach Radar Canvas geometry.
+        if (!devLat.isFinite() || !devLon.isFinite() || !towerLat.isFinite() || !towerLon.isFinite()) return null
+        if (devLat !in -90.0..90.0 || towerLat !in -90.0..90.0) return null
+        if (devLon !in -180.0..180.0 || towerLon !in -180.0..180.0) return null
+
+        val distance = haversineDistanceMeters(devLat, devLon, towerLat, towerLon)
+        val bearing = bearingDegrees(devLat, devLon, towerLat, towerLon)
+        if (!distance.isFinite() || !bearing.isFinite()) return null
         return distance to bearing
     }
 

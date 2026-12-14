@@ -168,11 +168,11 @@ class PermissionRepository(
             ),
             PermissionStatusItem(
                 key = "cellular_access",
-                title = "Cellular Radio State",
-                statusLabel = if (phone) "Granted" else "Denied",
+                title = "SIM & Telephony Listener Access",
+                statusLabel = if (phone) "Granted" else "Optional",
                 isGrantedOrEnabled = phone,
-                explanation = "Permits reading TelephonyManager network operator, SIM subscriptions, and radio tech transitions.",
-                affectedFunctionality = "MCC/MNC/Cell ID/RSRP/SINR telemetry and rogue-cell downgrade anomaly detection.",
+                explanation = "Optional access for SIM/subscription metadata and telephony state listeners. Direct CellInfo retrieval is gated by ACCESS_FINE_LOCATION and supported radio hardware, not READ_PHONE_STATE.",
+                affectedFunctionality = "SIM/subscription details and continuous listener-based updates. Direct CellInfo snapshots can remain available without this permission.",
                 canRequestRuntime = true,
                 runtimePermissions = listOf(Manifest.permission.READ_PHONE_STATE)
             ),
@@ -202,8 +202,10 @@ class PermissionRepository(
             )
         )
 
-        val coreMissing = !fine || !phone || !locEnabled
-        val allCoreGranted = fine && phone && locEnabled && bleScan && notif
+        // Phone-state access is optional: it enables SIM metadata and listener-based
+        // updates, but must not block direct CellInfo access when fine location is granted.
+        val coreMissing = !fine || !locEnabled
+        val allCoreGranted = fine && locEnabled
         return PermissionDashboardState(
             items = items,
             hasCriticalMissing = coreMissing,
