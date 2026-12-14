@@ -48,7 +48,9 @@ Do not deploy simplified rules or remove legacy fields until existing Firestore 
 
 ## Web panel integration status
 
-The inspected MarkoUzelac/Sentinel-shield-pro repository has no root TypeScript/Web panel package. The TypeScript contract module in this test harness is ready to be imported by the Web panel, but it is not wired into a separately hosted dashboard repository. Do not claim Web panel integration until that source repository is identified and updated.
+The Web panel is maintained separately in MarkoUzelac/SentinelShield. A matching client validator and Node test suite have been added there on branch test/firestore-client-contract-2026-12-15, PR https://github.com/MarkoUzelac/SentinelShield/pull/2.
+
+This repository keeps a TypeScript mirror inside the emulator harness so the cross-platform boundary suite can run with the rules. Keep the two TypeScript contract implementations synchronized until the projects adopt a shared versioned package. The Web PR is still open and unmerged; the client module is not yet part of the Web panel's production main branch.
 
 ## Production deployment gate
 
