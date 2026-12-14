@@ -40,7 +40,7 @@ val versionCodeOverride = providers.gradleProperty("VERSION_CODE")
 
 val resolvedVersionName = versionNameOverride
   .orElse(gitVersionName.filter { it.isNotEmpty() })
-  .orElse("1.0.0")
+  .orElse("1.0.1")
 
 val resolvedVersionCode = providers.provider {
   val codeRaw = versionCodeOverride.orNull
@@ -52,7 +52,7 @@ val resolvedVersionCode = providers.provider {
   if (!override.isNullOrBlank() || git.isNotEmpty()) {
     semverCode(resolvedVersionName.get())
   } else {
-    1
+    semverCode(resolvedVersionName.get())
   }
 }
 
