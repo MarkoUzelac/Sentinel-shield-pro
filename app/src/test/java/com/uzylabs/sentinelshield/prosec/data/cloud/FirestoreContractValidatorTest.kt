@@ -42,7 +42,7 @@ class FirestoreContractValidatorTest {
 
     @Test fun findingsAcceptExactEnumsAndBoundaryLengths() {
         FirestoreContractValidator.validateFinding("ANOMALY", "T".repeat(200), "D".repeat(1000), "O".repeat(64), 0L)
-        FirestoreContractValidator.validateFinding("SECURITY_EVENT", "T", "", "O", Long.MAX_VALUE)
+        FirestoreContractValidator.validateFinding("SECURITY_EVENT", "T", "", "O", 9_007_199_254_740_991L)
     }
 
     @Test fun findingsRejectInvalidEnumLengthsAndNegativeTimestamp() {
@@ -60,6 +60,9 @@ class FirestoreContractValidatorTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             FirestoreContractValidator.validateFinding("ANOMALY", "T", "", "O", -1L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            FirestoreContractValidator.validateFinding("ANOMALY", "T", "", "O", 9_007_199_254_740_992L)
         }
     }
 }
