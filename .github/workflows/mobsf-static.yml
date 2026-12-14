@@ -16,7 +16,7 @@ concurrency:
 jobs:
   mobsf-static:
     name: Build debug validation APK and run local MobSF static analysis
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - name: Checkout
