@@ -47,6 +47,99 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/**
+ * Maps live Cellular, Wi-Fi, and BLE observations for Radar IQ.
+ * Only cells with verified geographic coordinates and a valid live GPS fix receive
+ * polar coordinates (angleDegrees + distanceNormalized). Unlocated cells, Wi-Fi APs,
+ * and BLE devices remain strictly in the non-directional signal feed without synthetic geometry.
+ */
+fun buildRadarObservations(
+    cellEntities: List<CellEntity>,
+    wifi: WifiEvidence,
+    ble: BleEvidence,
+    gps: GpsEvidence
+): List<RadarObservation> {
+    val list = mutableListOf<RadarObservation>()
+
+    cellEntities.forEach { cell ->
+        val geo = GeospatialEngine.distanceAndBearingToCell(gps, cell)
+        val isVerified = geo != null &&
+            cell.locationVerificationStatus == LocationVerificationStatus.VERIFIED_EXTERNAL &&
+            geo.first.isFinite() &&
+            geo.second.isFinite()
+        val angle = if (isVerified) geo.second else null
+        val normalizedDist = if (isVerified) {
+            (geo.first / 3000.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0.15f, 0.92f)
+        } else {
+            null
+        }
+        val validDistMeters = if (isVerified && normalizedDist != null) geo.first else null
+
+        list += RadarObservation(
+            id = "cell_${cell.id}",
+            cellEntityId = cell.id,
+            label = "${cell.technology} ${if (cell.registered) "SERVING" else "NEIGHBOR"} · CI ${cell.cellId ?: cell.pci ?: "?"}",
+            category = "CELLULAR",
+            technology = cell.technology,
+            signalDbm = cell.signalDbm ?: -105,
+            angleDegrees = angle,
+            distanceNormalized = normalizedDist,
+            isLocationVerified = isVerified && angle != null && normalizedDist != null,
+            distanceMeters = validDistMeters,
+            details = "MCC ${cell.mcc ?: "--"} / MNC ${cell.mnc ?: "--"} · PCI ${cell.pci ?: "N/A"} · TAC ${cell.areaCode ?: "N/A"}",
+            timestamp = cell.lastObservationTimestamp,
+            rawPayload = cell
+        )
+    }
+
+    wifi.nearbyScans.forEach { ap ->
+        list += RadarObservation(
+            id = "wifi_${ap.bssid}",
+            cellEntityId = null,
+            label = ap.ssid.ifBlank { "Hidden SSID" },
+            category = "WIFI",
+            technology = "WI-FI",
+            signalDbm = ap.rssi,
+            angleDegrees = null,
+            distanceNormalized = null,
+            isLocationVerified = false,
+            distanceMeters = null,
+            details = "BSSID ${ap.bssid} · ${ap.frequencyMhz} MHz",
+            timestamp = wifi.capturedAt,
+            rawPayload = ap
+        )
+    }
+
+    ble.devices.filter { it.rssi != null }.forEach { device ->
+        val dbm = device.rssi ?: return@forEach
+        list += RadarObservation(
+            id = "ble_${device.address}",
+            cellEntityId = null,
+            label = device.name ?: "BLE ${device.address.takeLast(5)}",
+            category = "BLE",
+            technology = "BLE",
+            signalDbm = dbm,
+            angleDegrees = null,
+            distanceNormalized = null,
+            isLocationVerified = false,
+            distanceMeters = null,
+            details = "MAC ${device.address} · ${device.type}${if (device.isRandomizedAddress) " · RANDOMIZED" else ""}",
+            timestamp = ble.capturedAt,
+            rawPayload = device
+        )
+    }
+
+    return list
+}
+
+fun selectPlottedRadarTargets(observations: List<RadarObservation>): List<RadarObservation> =
+    observations.filter { obs ->
+        obs.isLocationVerified &&
+            obs.angleDegrees?.isFinite() == true &&
+            obs.distanceNormalized?.isFinite() == true &&
+            obs.distanceMeters?.isFinite() == true
+    }
+
 @Composable
 fun RadarScreen(
     state: SentinelSystemState,
@@ -65,84 +158,25 @@ fun RadarScreen(
     var headingUpMode by remember { mutableStateOf(false) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
-    val compassHeadingDeg = state.compass.azimuthDegrees ?: state.gps.bearingDeg ?: 0f
-    val activeRotationOffset = if (headingUpMode) -compassHeadingDeg else manualRotationDeg
+    val validCompassHeading = state.compass.azimuthDegrees?.takeIf {
+        state.compass.isHardwareSensorAvailable &&
+            state.compass.status == EvidenceStatus.ACTIVE &&
+            it.isFinite()
+    }
+    val effectiveHeadingUp = headingUpMode && validCompassHeading != null
+    val activeRotationOffset = if (headingUpMode && validCompassHeading != null) {
+        -validCompassHeading
+    } else {
+        manualRotationDeg.takeIf { it.isFinite() } ?: 0f
+    }
 
-    // Build unified RadarObservations from CellEntity + Wi-Fi + BLE
     val observations = remember(state.cellEntities, state.wifi, state.ble, state.gps) {
-        val list = mutableListOf<RadarObservation>()
-
-        state.cellEntities.forEachIndexed { idx, cell ->
-            val geo = GeospatialEngine.distanceAndBearingToCell(state.gps, cell)
-            val isVerified = geo != null && cell.locationVerificationStatus == LocationVerificationStatus.VERIFIED_EXTERNAL
-            val angle = geo?.second ?: (20f + ((idx * 47f) % 320f))
-            val dbm = cell.signalDbm ?: -105
-            val normalizedDist = if (geo != null) {
-                (geo.first / 3000.0).toFloat().coerceIn(0.15f, 0.92f)
-            } else {
-                // Unlocated radio signal ring (clearly labeled as signal-strength only, NOT coordinates)
-                ((-dbm - 45f) / 75f).coerceIn(0.20f, 0.90f)
-            }
-            list += RadarObservation(
-                id = "cell_${cell.id}",
-                cellEntityId = cell.id,
-                label = "${cell.technology} ${if (cell.registered) "SERVING" else "NEIGHBOR"} · CI ${cell.cellId ?: cell.pci ?: "?"}",
-                category = "CELLULAR",
-                technology = cell.technology,
-                signalDbm = dbm,
-                angleDegrees = angle,
-                distanceNormalized = normalizedDist,
-                isLocationVerified = isVerified,
-                distanceMeters = geo?.first,
-                details = "MCC ${cell.mcc ?: "--"} / MNC ${cell.mnc ?: "--"} · PCI ${cell.pci ?: "N/A"} · TAC ${cell.areaCode ?: "N/A"}",
-                timestamp = cell.lastObservationTimestamp,
-                rawPayload = cell
-            )
-        }
-
-        state.wifi.nearbyScans.forEachIndexed { idx, wifi ->
-            val angle = 180f + ((idx * 31f) % 160f)
-            val dbm = wifi.rssi
-            val normalizedDist = ((-dbm - 30f) / 70f).coerceIn(0.2f, 0.9f)
-            list += RadarObservation(
-                id = "wifi_${wifi.bssid}",
-                cellEntityId = null,
-                label = wifi.ssid.ifBlank { "Hidden SSID" },
-                category = "WIFI",
-                technology = "WI-FI",
-                signalDbm = dbm,
-                angleDegrees = angle,
-                distanceNormalized = normalizedDist,
-                isLocationVerified = false,
-                distanceMeters = null,
-                details = "BSSID ${wifi.bssid} · ${wifi.frequencyMhz} MHz",
-                timestamp = state.wifi.capturedAt,
-                rawPayload = wifi
-            )
-        }
-
-        state.ble.devices.filter { it.rssi != null }.forEachIndexed { idx, ble ->
-            val angle = 95f + ((idx * 27f) % 160f)
-            val dbm = ble.rssi ?: return@forEachIndexed
-            val normalizedDist = ((-dbm - 40f) / 60f).coerceIn(0.15f, 0.85f)
-            list += RadarObservation(
-                id = "ble_${ble.address}",
-                cellEntityId = null,
-                label = ble.name ?: "BLE ${ble.address.takeLast(5)}",
-                category = "BLE",
-                technology = "BLE",
-                signalDbm = dbm,
-                angleDegrees = angle,
-                distanceNormalized = normalizedDist,
-                isLocationVerified = false,
-                distanceMeters = null,
-                details = "MAC ${ble.address} · ${ble.type}${if (ble.isRandomizedAddress) " · RANDOMIZED" else ""}",
-                timestamp = state.ble.capturedAt,
-                rawPayload = ble
-            )
-        }
-
-        list
+        buildRadarObservations(
+            cellEntities = state.cellEntities,
+            wifi = state.wifi,
+            ble = state.ble,
+            gps = state.gps
+        )
     }
 
     val filteredObservations = remember(observations, activeFilter) {
@@ -152,6 +186,10 @@ fun RadarScreen(
             "BLE" -> observations.filter { it.category == "BLE" }
             else -> observations
         }
+    }
+
+    val plottedTargets = remember(filteredObservations) {
+        selectPlottedRadarTargets(filteredObservations)
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "PhosphorRadar")
@@ -175,7 +213,7 @@ fun RadarScreen(
     )
 
     BoxWithConstraints(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().testTag("radar_screen_root"),
         contentAlignment = Alignment.TopCenter
     ) {
         val radarScopeHeight = if (maxHeight < 620.dp) 120.dp else 270.dp
@@ -205,13 +243,18 @@ fun RadarScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val compassText = if (state.compass.azimuthDegrees != null) {
-                        "HDG ${state.compass.azimuthDegrees.roundToInt()}° (${state.compass.source})"
-                    } else {
-                        "COMPASS: HARDWARE UNAVAILABLE"
+                    val compassText = when {
+                        validCompassHeading != null ->
+                            "HDG ${validCompassHeading.roundToInt()}° (${state.compass.source})"
+                        !state.compass.isHardwareSensorAvailable ->
+                            "NORTH-UP · COMPASS UNAVAILABLE"
+                        state.compass.status == EvidenceStatus.STALE ->
+                            "NORTH-UP · COMPASS UNRELIABLE"
+                        else ->
+                            "NORTH-UP · CALIBRATING COMPASS"
                     }
                     Text(
-                        text = "${filteredObservations.size} OBSERVATIONS · $compassText",
+                        text = "${plottedTargets.size} PLOTTED / ${filteredObservations.size} FEED · $compassText",
                         style = MaterialTheme.typography.labelSmall,
                         color = PhosphorPrimary,
                         maxLines = 1,
@@ -225,13 +268,13 @@ fun RadarScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .minimumInteractiveComponentSize()
-                            .background(if (headingUpMode) PhosphorPrimary.copy(alpha = 0.2f) else PhosphorSurfaceElevated, CircleShape)
+                            .background(if (effectiveHeadingUp) PhosphorPrimary.copy(alpha = 0.2f) else PhosphorSurfaceElevated, CircleShape)
                             .testTag("radar_heading_mode_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Explore,
                             contentDescription = "Toggle Heading-Up Compass",
-                            tint = if (headingUpMode) PhosphorPrimary else PhosphorCyan,
+                            tint = if (effectiveHeadingUp) PhosphorPrimary else PhosphorCyan,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -299,35 +342,44 @@ fun RadarScreen(
                     .onSizeChanged { canvasSize = it }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, _, zoom, rotation ->
-                        radarZoom = (radarZoom * zoom).coerceIn(0.6f, 2.5f)
-                        if (!headingUpMode) {
+                        val nextZoom = (radarZoom * zoom)
+                        if (nextZoom.isFinite()) {
+                            radarZoom = nextZoom.coerceIn(0.6f, 2.5f)
+                        }
+                        if (!effectiveHeadingUp && rotation.isFinite()) {
                             manualRotationDeg = (manualRotationDeg + rotation) % 360f
                         }
                     }
                 }
-                .pointerInput(filteredObservations, radarZoom, activeRotationOffset, canvasSize) {
+                .pointerInput(plottedTargets, radarZoom, activeRotationOffset, canvasSize) {
                     detectTapGestures { tapOffset ->
-                        if (canvasSize.width == 0 || canvasSize.height == 0) return@detectTapGestures
+                        if (canvasSize.width <= 0 || canvasSize.height <= 0) return@detectTapGestures
                         val centerX = canvasSize.width / 2f
                         val centerY = canvasSize.height / 2f
                         val maxRadius = ((minOf(canvasSize.width, canvasSize.height) / 2f) - 42f) * radarZoom
+                        if (!maxRadius.isFinite() || maxRadius <= 1f) return@detectTapGestures
 
-                        val hit = filteredObservations.minByOrNull { obs ->
-                            val angleDeg = obs.angleDegrees + activeRotationOffset - 90f
+                        val hit = plottedTargets.minByOrNull { obs ->
+                            val angle = obs.angleDegrees ?: return@minByOrNull Float.POSITIVE_INFINITY
+                            val distNorm = obs.distanceNormalized ?: return@minByOrNull Float.POSITIVE_INFINITY
+                            val angleDeg = angle + activeRotationOffset - 90f
                             val rad = Math.toRadians(angleDeg.toDouble()).toFloat()
-                            val distPx = maxRadius * obs.distanceNormalized
+                            val distPx = maxRadius * distNorm
                             val bx = centerX + (distPx * cos(rad))
                             val by = centerY + (distPx * sin(rad))
-                            hypot(tapOffset.x - bx, tapOffset.y - by)
+                            if (!bx.isFinite() || !by.isFinite()) Float.POSITIVE_INFINITY
+                            else hypot(tapOffset.x - bx, tapOffset.y - by)
                         }
 
-                        if (hit != null) {
-                            val angleDeg = hit.angleDegrees + activeRotationOffset - 90f
+                        val hitAngle = hit?.angleDegrees
+                        val hitDist = hit?.distanceNormalized
+                        if (hit != null && hitAngle != null && hitDist != null) {
+                            val angleDeg = hitAngle + activeRotationOffset - 90f
                             val rad = Math.toRadians(angleDeg.toDouble()).toFloat()
-                            val distPx = maxRadius * hit.distanceNormalized
+                            val distPx = maxRadius * hitDist
                             val bx = centerX + (distPx * cos(rad))
                             val by = centerY + (distPx * sin(rad))
-                            if (hypot(tapOffset.x - bx, tapOffset.y - by) <= 56f) {
+                            if (bx.isFinite() && by.isFinite() && hypot(tapOffset.x - bx, tapOffset.y - by) <= 56f) {
                                 onSelectObservation(hit)
                                 if (hit.cellEntityId != null) {
                                     onSelectCellEntity(hit.cellEntityId)
@@ -338,9 +390,12 @@ fun RadarScreen(
                 },
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
+            Canvas(modifier = Modifier.fillMaxSize().testTag("radar_canvas")) {
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val maxRadius = ((size.minDimension / 2f) - 18.dp.toPx()) * radarZoom
+                if (!maxRadius.isFinite() || maxRadius <= 1f || !center.x.isFinite() || !center.y.isFinite()) {
+                    return@Canvas
+                }
 
                 // Concentric rings
                 listOf(0.25f, 0.5f, 0.75f, 1.0f).forEach { fraction ->
@@ -396,19 +451,20 @@ fun RadarScreen(
                     strokeWidth = 2.dp.toPx()
                 )
 
-                // Plot Signal Blips
-                filteredObservations.forEach { obs ->
-                    val angleDeg = obs.angleDegrees + activeRotationOffset - 90f
+                // Plot ONLY verified geolocated signal targets (zero fabricated angles/distances)
+                plottedTargets.forEach { obs ->
+                    val obsAngle = obs.angleDegrees ?: return@forEach
+                    val obsDistNorm = obs.distanceNormalized ?: return@forEach
+                    val angleDeg = obsAngle + activeRotationOffset - 90f
                     val angleRad = Math.toRadians(angleDeg.toDouble()).toFloat()
-                    val distPx = maxRadius * obs.distanceNormalized
+                    val distPx = maxRadius * obsDistNorm
                     val bx = center.x + (distPx * cos(angleRad))
                     val by = center.y + (distPx * sin(angleRad))
+                    if (!bx.isFinite() || !by.isFinite()) return@forEach
 
                     val blipColor = when {
                         obs.technology == "NR" -> PhosphorPrimary
                         obs.technology == "LTE" -> PhosphorSecondaryGreen
-                        obs.category == "CELLULAR" -> PhosphorAmber
-                        obs.category == "WIFI" -> PhosphorCyan
                         else -> PhosphorAmber
                     }
 
@@ -429,7 +485,6 @@ fun RadarScreen(
                         )
                     }
 
-                    // Distinct marker style for 5G NR (diamond), LTE (filled circle), Unlocated (hollow ring)
                     if (obs.technology == "NR") {
                         val r = if (isSelected) 7.dp.toPx() else 5.dp.toPx()
                         val diamond = Path().apply {
@@ -439,18 +494,7 @@ fun RadarScreen(
                             lineTo(bx - r, by)
                             close()
                         }
-                        drawPath(
-                            path = diamond,
-                            color = blipColor,
-                            style = if (obs.isLocationVerified) androidx.compose.ui.graphics.drawscope.Fill else Stroke(width = 2.dp.toPx())
-                        )
-                    } else if (obs.category == "CELLULAR" && !obs.isLocationVerified) {
-                        drawCircle(
-                            color = blipColor,
-                            radius = if (isSelected) 6.dp.toPx() else 4.5.dp.toPx(),
-                            center = Offset(bx, by),
-                            style = Stroke(width = 2.dp.toPx())
-                        )
+                        drawPath(path = diamond, color = blipColor)
                     } else {
                         drawCircle(
                             color = blipColor,
@@ -482,7 +526,7 @@ fun RadarScreen(
                     .padding(8.dp)
             )
             Text(
-                text = "HOLLOW = UNLOCATED RF",
+                text = "VERIFIED GEO ONLY (${plottedTargets.size})",
                 fontSize = 8.sp,
                 fontFamily = JetBrainsMonoFontFamily,
                 color = TextMuted,
@@ -646,8 +690,8 @@ fun RadarScreen(
                                     append(obs.details)
                                     if (obs.distanceMeters != null) {
                                         append(" · ${GeospatialEngine.formatDistanceMeters(obs.distanceMeters)}")
-                                    } else if (obs.category == "CELLULAR") {
-                                        append(" · UNLOCATED")
+                                    } else {
+                                        append(" · UNLOCATED (NO COORDS)")
                                     }
                                 },
                                 style = MaterialTheme.typography.bodySmall,

@@ -29,12 +29,24 @@ class CellularRepository(private val context: Context) {
         val capturedAt = formatUtcTimestamp(System.currentTimeMillis())
         val nowElapsedRealtimeMs = SystemClock.elapsedRealtime()
 
-        if (!hasFineLocationPermission() || !hasPhoneStatePermission()) {
+        if (!hasTelephonyHardware()) {
             return CellularSnapshot(
                 source = "Android TelephonyManager/SubscriptionManager",
                 capturedAt = capturedAt,
                 status = EvidenceStatus.UNAVAILABLE,
-                provenance = "runtime_permission_missing",
+                provenance = "telephony_hardware_unsupported",
+                freshnessMs = null,
+                subscriptions = emptyList(),
+                cells = emptyList()
+            )
+        }
+
+        if (!hasLocationPermissionForCellInfo()) {
+            return CellularSnapshot(
+                source = "Android TelephonyManager/SubscriptionManager",
+                capturedAt = capturedAt,
+                status = EvidenceStatus.UNAVAILABLE,
+                provenance = "runtime_permission_missing_location",
                 freshnessMs = null,
                 subscriptions = emptyList(),
                 cells = emptyList()
@@ -42,7 +54,6 @@ class CellularRepository(private val context: Context) {
         }
 
         val tm = context.getSystemService(TelephonyManager::class.java)
-        val sm = context.getSystemService(SubscriptionManager::class.java)
 
         if (tm == null) {
             return CellularSnapshot(
@@ -56,33 +67,45 @@ class CellularRepository(private val context: Context) {
             )
         }
 
-        val subscriptions = try {
-            sm?.activeSubscriptionInfoList.orEmpty().map { info ->
-                SubscriptionEvidence(
-                    subscriptionId = info.subscriptionId,
-                    simSlotIndex = info.simSlotIndex,
-                    carrierName = info.carrierName?.toString(),
-                    displayName = info.displayName?.toString(),
-                    countryIso = info.countryIso?.uppercase(),
-                    isNetworkRoaming = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        try { sm.isNetworkRoaming(info.subscriptionId) } catch (_: Exception) { false }
-                    } else false
-                )
-            }
-        } catch (_: SecurityException) {
-            emptyList()
-        } catch (_: Exception) {
+        // READ_PHONE_STATE is strictly optional for SIM/subscription metadata and must not block CellInfo.
+        val subscriptions = if (hasPhoneStatePermission()) {
+            getActiveSubscriptions()
+        } else {
             emptyList()
         }
 
         val rawCellInfos = try {
             tm.allCellInfo.orEmpty()
         } catch (_: SecurityException) {
-            emptyList()
+            return CellularSnapshot(
+                source = "Android TelephonyManager/SubscriptionManager",
+                capturedAt = capturedAt,
+                status = EvidenceStatus.UNAVAILABLE,
+                provenance = "telephony_security_exception",
+                freshnessMs = null,
+                subscriptions = subscriptions,
+                cells = emptyList()
+            )
         } catch (_: UnsupportedOperationException) {
-            emptyList()
+            return CellularSnapshot(
+                source = "Android TelephonyManager/SubscriptionManager",
+                capturedAt = capturedAt,
+                status = EvidenceStatus.UNAVAILABLE,
+                provenance = "telephony_hardware_unsupported",
+                freshnessMs = null,
+                subscriptions = subscriptions,
+                cells = emptyList()
+            )
         } catch (_: RuntimeException) {
-            emptyList()
+            return CellularSnapshot(
+                source = "Android TelephonyManager/SubscriptionManager",
+                capturedAt = capturedAt,
+                status = EvidenceStatus.UNAVAILABLE,
+                provenance = "telephony_read_error",
+                freshnessMs = null,
+                subscriptions = subscriptions,
+                cells = emptyList()
+            )
         }
 
         return buildSnapshotFromRawCellInfos(
@@ -95,7 +118,7 @@ class CellularRepository(private val context: Context) {
     }
 
     fun getActiveSubscriptions(): List<SubscriptionEvidence> {
-        if (!hasPhoneStatePermission()) return emptyList()
+        if (!hasTelephonyHardware() || !hasPhoneStatePermission()) return emptyList()
         val sm = context.getSystemService(SubscriptionManager::class.java) ?: return emptyList()
         return try {
             sm.activeSubscriptionInfoList.orEmpty().map { info ->
@@ -150,8 +173,31 @@ class CellularRepository(private val context: Context) {
         )
     }
 
-    fun hasFineLocationPermission(): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    fun hasTelephonyHardware(
+        packageManager: PackageManager = context.packageManager,
+        sdkInt: Int = Build.VERSION.SDK_INT
+    ): Boolean = if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+        packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
+    } else {
+        packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+    }
+
+    fun hasLocationPermissionForCellInfo(sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (sdkInt >= Build.VERSION_CODES.Q) {
+            return fineGranted
+        }
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fineGranted || coarseGranted
+    }
+
+    fun hasFineLocationPermission(): Boolean = hasLocationPermissionForCellInfo()
 
     fun hasPhoneStatePermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED

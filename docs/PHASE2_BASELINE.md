@@ -24,6 +24,6 @@
 - `.github/workflows/codeql.yml`: Active (Static security analysis).
 
 ## Discrepancies from Previous Audit
-- All packages successfully migrated to `com.aistudio.sentinelshield.prosec`.
+- All packages successfully migrated to `com.uzylabs.sentinelshield.prosec`.
 - `google-services.json` intentionally excluded via `.gitignore` with `MissingGoogleServicesStrategy.WARN` to support public open-source distribution without leaking private Firebase project identifiers.
 - Unused `READ_PHONE_NUMBERS` permission removed during SIM hardening to comply with Google Play Developer Program policies.

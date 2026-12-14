@@ -35,8 +35,15 @@ object GeospatialEngine {
         return cellId shr 8
     }
 
+    fun isValidCoordinate(lat: Double, lon: Double): Boolean =
+        lat.isFinite() &&
+            lon.isFinite() &&
+            lat in -90.0..90.0 &&
+            lon in -180.0..180.0
+
     /**
      * Computes true Haversine great-circle distance in meters between two WGS84 points.
+     * Returns 0.0 cleanly if inputs contain NaN, Infinity, or out-of-range coordinates.
      */
     fun haversineDistanceMeters(
         lat1: Double,
@@ -44,15 +51,17 @@ object GeospatialEngine {
         lat2: Double,
         lon2: Double
     ): Double {
+        if (!isValidCoordinate(lat1, lon1) || !isValidCoordinate(lat2, lon2)) return 0.0
         val dLat = Math.toRadians(lat2 - lat1)
         val dLon = Math.toRadians(lon2 - lon1)
         val rLat1 = Math.toRadians(lat1)
         val rLat2 = Math.toRadians(lat2)
 
-        val a = sin(dLat / 2.0).pow(2) +
-                cos(rLat1) * cos(rLat2) * sin(dLon / 2.0).pow(2)
-        val c = 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
-        return EARTH_RADIUS_METERS * c
+        val a = (sin(dLat / 2.0).pow(2) +
+                cos(rLat1) * cos(rLat2) * sin(dLon / 2.0).pow(2)).coerceIn(0.0, 1.0)
+        val c = 2.0 * atan2(sqrt(a), sqrt((1.0 - a).coerceIn(0.0, 1.0)))
+        val meters = EARTH_RADIUS_METERS * c
+        return if (meters.isFinite()) meters else 0.0
     }
 
     /**
@@ -64,6 +73,7 @@ object GeospatialEngine {
         lat2: Double,
         lon2: Double
     ): Float {
+        if (!isValidCoordinate(lat1, lon1) || !isValidCoordinate(lat2, lon2)) return 0f
         val rLat1 = Math.toRadians(lat1)
         val rLat2 = Math.toRadians(lat2)
         val dLon = Math.toRadians(lon2 - lon1)
@@ -71,24 +81,35 @@ object GeospatialEngine {
         val y = sin(dLon) * cos(rLat2)
         val x = cos(rLat1) * sin(rLat2) - sin(rLat1) * cos(rLat2) * cos(dLon)
         val brng = Math.toDegrees(atan2(y, x))
-        return ((brng + 360.0) % 360.0).toFloat()
+        if (!brng.isFinite()) return 0f
+        val normalized = ((brng % 360.0) + 360.0) % 360.0
+        return if (normalized.isFinite()) normalized.toFloat() else 0f
     }
 
     /**
      * Computes real distance (meters) and bearing (degrees) from device GPS to a verified cell.
-     * Returns null if device GPS is unavailable OR the cell has no verified coordinates.
+     * Returns null if device GPS is unavailable/stale/invalid OR the cell has no verified coordinates.
      */
     fun distanceAndBearingToCell(
         gps: GpsEvidence,
         cell: CellEntity
     ): Pair<Double, Float>? {
+        if (gps.status == EvidenceStatus.UNAVAILABLE ||
+            gps.status == EvidenceStatus.STALE ||
+            gps.status == EvidenceStatus.ERROR
+        ) {
+            return null
+        }
         val devLat = gps.latitude ?: return null
         val devLon = gps.longitude ?: return null
+        if (!isValidCoordinate(devLat, devLon)) return null
         val coords = cell.coordinates ?: return null
+        if (!isValidCoordinate(coords.latitude, coords.longitude)) return null
         if (cell.locationVerificationStatus != LocationVerificationStatus.VERIFIED_EXTERNAL) return null
 
         val distance = haversineDistanceMeters(devLat, devLon, coords.latitude, coords.longitude)
         val bearing = bearingDegrees(devLat, devLon, coords.latitude, coords.longitude)
+        if (!distance.isFinite() || !bearing.isFinite()) return null
         return distance to bearing
     }
 
@@ -107,9 +128,12 @@ object GeospatialEngine {
         return snapshot.cells.mapIndexed { index, cell ->
             val id = buildCellEntityId(cell, index)
             val prev = prevById[id]
-            val resolvedCoords = cell.coordinates
+            val candidateCoords = cell.coordinates
                 ?: coordinateCache[id]
                 ?: prev?.coordinates
+            val resolvedCoords = candidateCoords?.takeIf {
+                isValidCoordinate(it.latitude, it.longitude)
+            }
 
             val verificationStatus = if (resolvedCoords != null) {
                 LocationVerificationStatus.VERIFIED_EXTERNAL
@@ -184,6 +208,7 @@ object GeospatialEngine {
     }
 
     fun formatDistanceMeters(meters: Double): String = when {
+        !meters.isFinite() || meters < 0.0 -> "UNAVAILABLE"
         meters < 1000.0 -> "${meters.roundToInt()} m"
         else -> "%.2f km".format(meters / 1000.0)
     }

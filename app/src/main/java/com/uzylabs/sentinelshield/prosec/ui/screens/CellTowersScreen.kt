@@ -240,7 +240,11 @@ fun CellTowersScreen(
                     TacticalEmptyState(
                         title = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) "Cellular Access Unavailable" else "No Serving Cell Detected",
                         description = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                            "Ensure runtime permissions (ACCESS_FINE_LOCATION and READ_PHONE_STATE) are granted to query live towers."
+                            when (state.cellular.provenance) {
+                                "telephony_hardware_unsupported" -> "This device does not declare supported cellular radio hardware."
+                                "no_cells_in_range" -> "No cellular towers reported by the modem (no SIM/signal or airplane mode)."
+                                else -> "Ensure ACCESS_FINE_LOCATION is granted and Location Services are enabled to query live towers."
+                            }
                         } else {
                             "No registered serving cell currently detected by the radio subsystem."
                         },

@@ -88,7 +88,8 @@ enum class MapStyleMode(val label: String) {
 
 data class OpenCellIdConfig(
     val apiKeyConfigured: Boolean = false,
-    val lastSyncStatus: String = "NOT_CONFIGURED",
+    val externalLookupConsentEnabled: Boolean = false,
+    val lastSyncStatus: String = "OPT_IN_DISABLED",
     val cachedTowerCount: Int = 0,
     val attribution: String = "Cell data © OpenCelliD (CC BY-SA 4.0) · Base map © OpenStreetMap contributors"
 )

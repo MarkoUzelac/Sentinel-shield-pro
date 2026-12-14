@@ -181,9 +181,31 @@ fun SentinelMainApp(
         }
     }
 
-    // Lifecycle-aware Smart Compass & GNSS/Location tracking
-    DisposableEffect(currentTab, showStartupSplash) {
-        val needsCompass = !showStartupSplash && (currentTab == SentinelTab.RADAR || currentTab == SentinelTab.MAP)
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var isAppInForeground by remember { mutableStateOf(true) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    isAppInForeground = true
+                    viewModel.onAppForegrounded()
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    isAppInForeground = false
+                    viewModel.onAppBackgrounded()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Lifecycle-aware Smart Compass tracking
+    DisposableEffect(currentTab, showStartupSplash, isAppInForeground) {
+        val needsCompass = isAppInForeground && !showStartupSplash &&
+            (currentTab == SentinelTab.RADAR || currentTab == SentinelTab.MAP)
         if (needsCompass) viewModel.startCompass()
         onDispose { if (needsCompass) viewModel.stopCompass() }
     }
@@ -428,7 +450,9 @@ fun SentinelMainApp(
                     onNavigateToSecurity = {
                         intelSubTab = IntelligenceSubTab.THREATS
                         currentTab = SentinelTab.INTELLIGENCE
-                    }
+                    },
+                    onStartRfBandScan = { viewModel.startRfBandScan() },
+                    onStopRfBandScan = { viewModel.stopRfBandScan() }
                 )
                 SentinelTab.RADAR -> RadarScreen(
                     state = state,
@@ -487,7 +511,9 @@ fun SentinelMainApp(
                                 state = state,
                                 selectedCell = selectedCell,
                                 onSelectCell = { viewModel.selectCell(it) },
-                                onRefresh = { viewModel.startManualScan() }
+                                onRefresh = { viewModel.startManualScan() },
+                                onStartRfBandScan = { viewModel.startRfBandScan() },
+                                onStopRfBandScan = { viewModel.stopRfBandScan() }
                             )
                             IntelligenceSubTab.STREAM -> CellTelemetryScreen()
                             IntelligenceSubTab.GNSS -> GnssMonitorScreen(
@@ -513,7 +539,9 @@ fun SentinelMainApp(
                             )
                             IntelligenceSubTab.SIGNAL -> SignalIntelScreen(
                                 state = state,
-                                onRefresh = { viewModel.startManualScan() }
+                                onRefresh = { viewModel.startManualScan() },
+                                onStartRfBandScan = { viewModel.startRfBandScan() },
+                                onStopRfBandScan = { viewModel.stopRfBandScan() }
                             )
                             IntelligenceSubTab.NETWORK -> NetworkAuditScreen(
                                 state = state,
@@ -544,13 +572,6 @@ fun SentinelMainApp(
                     }
                 }
                 SentinelTab.SETTINGS -> Column(modifier = Modifier.fillMaxSize()) {
-                    Text(
-                        text = "DEVELOPED BY UZY LABS",
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -584,6 +605,7 @@ fun SentinelMainApp(
                                 openCellIdConfig = openCellIdConfig,
                                 customSatelliteUrl = customSatelliteUrl,
                                 permissionState = permissionState,
+                                onToggleOpenCellIdConsent = { viewModel.setOpenCellIdExternalLookupConsent(it) },
                                 onSaveOpenCellIdKey = { viewModel.saveOpenCellIdKey(it) },
                                 onClearTowerCache = { viewModel.clearTowerCache() },
                                 onSaveSatelliteUrl = { viewModel.setSatelliteTileUrl(it) },

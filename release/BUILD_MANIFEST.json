@@ -1,23 +1,54 @@
 {
   "appName": "Sentinel Shield PRO",
-  "developer": "UZY LABS",
+  "publisher": "UZY LABS",
   "packageName": "com.uzylabs.sentinelshield.prosec",
   "versionName": "1.0.0",
   "versionCode": 1,
   "minSdk": 24,
   "targetSdk": 36,
   "compileSdk": "36.1",
-  "buildType": "not-built-after-package-migration",
-  "artifact": null,
-  "sha256": null,
-  "signing": "Production keystore generated; production artifact not yet built or verified for the new package identity.",
-  "status": "MIGRATION_PENDING_CI",
+  "buildType": "release",
+  "artifacts": [
+    {
+      "type": "apk",
+      "path": "release/SentinelShieldPRO-1.0.0-release.apk",
+      "sha256": "2bc39cf999c1dfa5028c63303d1fd7acc67d2b4cf5e5bc5c9cc675c68dc55c46"
+    },
+    {
+      "type": "aab",
+      "path": "release/SentinelShieldPRO-1.0.0-release.aab",
+      "sha256": "23d3f44a4a24d1c40ec8eea80b0d84796b317b7a417d00a71889b2d5d31183cf"
+    }
+  ],
+  "signing": "Production Release Signed (UZY LABS RSA 4096, SHA-256: AEC65B73CD4065461A934C17C43F588776F129300FE0AE4309D530C6C4C9B4D5)",
   "verification": {
-    "packageMigration": "APPLIED_ON_WORK_BRANCH",
-    "compile": "NOT_RUN_AFTER_PACKAGE_MIGRATION",
-    "unitTests": "NOT_RUN_AFTER_PACKAGE_MIGRATION",
-    "lint": "NOT_RUN_AFTER_PACKAGE_MIGRATION",
-    "productionApkSignature": "NOT_RUN",
-    "productionAabSignature": "NOT_RUN"
-  }
+    "assembleRelease": "PASSED (2026-12-10 baseline versionCode=1)",
+    "bundleRelease": "PASSED (2026-12-10 baseline versionCode=1)",
+    "apksignerVerify": "PASSED (v2 scheme verified)",
+    "testDebugUnitTest": "PASSED (80/80 tests on 2026-12-14)",
+    "lintDebug": "PASSED (0 errors on 2026-12-14)"
+  },
+  "targetUpdate": {
+    "date": "2026-12-14",
+    "packageName": "com.uzylabs.sentinelshield.prosec",
+    "versionName": "1.0.0",
+    "versionCode": 10000,
+    "minSdk": 24,
+    "targetSdk": 36,
+    "status": "PENDING_PHYSICAL_DEVICE_VALIDATION_AND_SIGNED_RELEASE_BUILD",
+    "changes": [
+      "Radar IQ verified-location-only plotting and NaN/Infinity/radius crash guards",
+      "RF Band Scanner permission gate fix and foreground service diagnostics",
+      "GPS and Compass ON_START/ON_STOP lifecycle cleanup and stale-fix rejection",
+      "Removed READ_PHONE_NUMBERS; decoupled ACCESS_FINE_LOCATION from optional READ_PHONE_STATE with API 24-32/33+ telephony hardware checks",
+      "OpenCellID external lookup disabled by default with revocable opt-in and offline Room cache retention",
+      "Aligned CI workflow package identity checks to com.uzylabs.sentinelshield.prosec"
+    ],
+    "notExecuted": [
+      "Physical device matrix (API 24-32 & 33-36, SIM/no-SIM, live GPS/compass, background permission revocation)",
+      "Live Logcat crash/ANR sweep",
+      "Signed release APK/AAB rebuild for versionCode 10000 and certificate fingerprint verification"
+    ]
+  },
+  "timestamp": "2026-12-10T00:03:00Z"
 }

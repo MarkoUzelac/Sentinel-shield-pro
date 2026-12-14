@@ -101,19 +101,15 @@ fun PermissionSetupWizard(
         }
     )
 
-    // 2. Accompanist permission state for TelephonyManager and SubscriptionManager access
-    val phonePermissionsList = remember {
-        listOf(Manifest.permission.READ_PHONE_STATE)
-    }
-    val phonePermissionsState = rememberMultiplePermissionsState(
-        permissions = phonePermissionsList,
-        onPermissionsResult = { resultMap ->
+    // 2. Accompanist PermissionState for optional Telephony SIM/Subscription Metadata (READ_PHONE_STATE)
+    val phonePermissionState = rememberPermissionState(
+        permission = Manifest.permission.READ_PHONE_STATE,
+        onPermissionResult = { granted ->
             hasRequestedPhone = true
-            val stateGranted = resultMap[Manifest.permission.READ_PHONE_STATE] == true
-            feedbackBanner = if (stateGranted) {
-                "Phone State granted; cellular and SIM subscription metadata are available where Android permits."
+            feedbackBanner = if (granted) {
+                "SIM & subscription metadata permission (READ_PHONE_STATE) granted."
             } else {
-                "Phone State denied. Carrier subscription metadata and cellular radio telemetry are unavailable."
+                "READ_PHONE_STATE denied. CellInfo tower radar continues via Location; SIM slot metadata remains hidden."
             }
             onPermissionsUpdated()
         }
@@ -159,12 +155,11 @@ fun PermissionSetupWizard(
         )
     } else null
 
-    // Combined Accompanist state for core runtime permissions (Location + Phone State + Notifications)
+    // Combined Accompanist state for core runtime permissions (Location + Notifications)
     val corePermissionsList = remember {
         buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            add(Manifest.permission.READ_PHONE_STATE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -174,13 +169,12 @@ fun PermissionSetupWizard(
         permissions = corePermissionsList,
         onPermissionsResult = { results ->
             hasRequestedLocation = true
-            hasRequestedPhone = true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 hasRequestedNotifications = true
             }
             val deniedCount = results.values.count { !it }
             feedbackBanner = if (deniedCount == 0) {
-                "All core runtime permissions granted. Full telemetry operational."
+                "All core runtime permissions granted. Radar, GNSS, and CellInfo ready."
             } else {
                 "$deniedCount permission(s) declined. Review individual cards below to retry or open Android Settings."
             }
@@ -214,12 +208,7 @@ fun PermissionSetupWizard(
         else -> PermissionFeedbackState.NOT_REQUESTED
     }
 
-    val phoneFeedback = when {
-        phonePermissionsState.allPermissionsGranted -> PermissionFeedbackState.GRANTED
-        phonePermissionsState.shouldShowRationale -> PermissionFeedbackState.RATIONALE_NEEDED
-        hasRequestedPhone -> PermissionFeedbackState.PERMANENTLY_DENIED
-        else -> PermissionFeedbackState.NOT_REQUESTED
-    }
+    val phoneFeedback = classifySinglePermission(phonePermissionState.status, hasRequestedPhone)
 
     val notificationsFeedback = if (notificationsPermissionState == null) {
         PermissionFeedbackState.GRANTED
@@ -227,7 +216,7 @@ fun PermissionSetupWizard(
         classifySinglePermission(notificationsPermissionState.status, hasRequestedNotifications)
     }
 
-    val coreGrantedCount = listOf(locationFeedback, phoneFeedback, notificationsFeedback)
+    val coreGrantedCount = listOf(locationFeedback, notificationsFeedback)
         .count { it == PermissionFeedbackState.GRANTED }
 
     val locationServicesEnabled = permissionState.items
@@ -263,7 +252,7 @@ fun PermissionSetupWizard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "ACCOMPANIST RUNTIME ACCESS · $coreGrantedCount/3 CORE GROUPS GRANTED",
+                    text = "ACCOMPANIST RUNTIME ACCESS · $coreGrantedCount/2 CORE GROUPS GRANTED",
                     style = MaterialTheme.typography.labelSmall,
                     color = PhosphorPrimary
                 )
@@ -281,12 +270,12 @@ fun PermissionSetupWizard(
 
         // Core Progress Bar
         LinearProgressIndicator(
-            progress = { coreGrantedCount / 3f },
+            progress = { coreGrantedCount / 2f },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp)),
-            color = if (coreGrantedCount == 3) PhosphorSecondaryGreen else PhosphorPrimary,
+            color = if (coreGrantedCount == 2) PhosphorSecondaryGreen else PhosphorPrimary,
             trackColor = PhosphorSurfaceElevated
         )
 
@@ -345,7 +334,7 @@ fun PermissionSetupWizard(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Requests Location, Phone State, and Notifications in one staged Android flow.",
+                            text = "Requests Location and Notifications for GPS, Radar, CellInfo, and Foreground Services.",
                             style = MaterialTheme.typography.bodySmall,
                             color = PhosphorTextSecondary
                         )
@@ -401,18 +390,18 @@ fun PermissionSetupWizard(
                 )
             }
 
-            // 2. Phone State & SIM Subscription Metadata Card
+            // 2. Optional SIM & Subscription Metadata Card (READ_PHONE_STATE)
             item(key = "phone_card") {
                 AccompanistPermissionCard(
-                    title = "Phone State & SIM Subscription Metadata",
+                    title = "SIM & Subscription Metadata (Optional)",
                     icon = Icons.Default.CellTower,
                     feedbackState = phoneFeedback,
-                    explanation = "Allows reading phone state and Android-exposed active SIM subscription metadata, operator codes (MCC/MNC), network generation (2G/3G/4G/5G), and radio downgrade transitions.",
-                    rationaleText = "Phone State access is used for defensive RF telemetry and SIM subscription metadata where Android permits it. Sentinel Shield does not place calls or read call audio.",
-                    permanentlyDeniedText = "Phone permissions were blocked. Open Android App Settings -> Permissions -> Phone and grant access to restore cellular security monitoring.",
-                    impactText = "Affects: SIM Operator, Multi-SIM Metadata, Cell Telemetry Service, 2G Downgrade Alerts",
+                    explanation = "Optional permission to read active SIM carrier names, slot indices, and ServiceState callbacks. CellInfo tower radar uses Location permission instead.",
+                    rationaleText = "READ_PHONE_STATE is strictly optional for SIM slot metadata and carrier display names—Sentinel Shield never places calls or reads call audio.",
+                    permanentlyDeniedText = "Phone State is disabled. Open Android App Settings -> Permissions -> Phone if you want SIM subscription metadata shown.",
+                    impactText = "Affects: SIM Operator Slot Metadata & ServiceState Callbacks (Radar & CellInfo work without it)",
                     requestTestTag = "perm_enable_cellular_access",
-                    onRequestPermission = { phonePermissionsState.launchMultiplePermissionRequest() },
+                    onRequestPermission = { phonePermissionState.launchPermissionRequest() },
                     onOpenSettings = openAppSettings
                 )
             }
@@ -482,12 +471,12 @@ fun PermissionSetupWizard(
                     .height(48.dp)
                     .testTag("wizard_continue_button"),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (coreGrantedCount < 3 || !locationServicesEnabled) PhosphorSurfaceElevated else PhosphorPrimary,
-                    contentColor = if (coreGrantedCount < 3 || !locationServicesEnabled) PhosphorCyan else PhosphorBgPrimary
+                    containerColor = if (coreGrantedCount < 2 || !locationServicesEnabled) PhosphorSurfaceElevated else PhosphorPrimary,
+                    contentColor = if (coreGrantedCount < 2 || !locationServicesEnabled) PhosphorCyan else PhosphorBgPrimary
                 )
             ) {
                 Text(
-                    text = if (coreGrantedCount < 3 || !locationServicesEnabled) {
+                    text = if (coreGrantedCount < 2 || !locationServicesEnabled) {
                         "CONTINUE IN LIMITED MODE"
                     } else {
                         "ALL CORE READY — OPEN DASHBOARD"

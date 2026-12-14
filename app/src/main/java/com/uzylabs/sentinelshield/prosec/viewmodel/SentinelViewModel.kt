@@ -57,8 +57,8 @@ data class RadarObservation(
     val category: String,
     val technology: String = "UNKNOWN",
     val signalDbm: Int,
-    val angleDegrees: Float,
-    val distanceNormalized: Float,
+    val angleDegrees: Float? = null,
+    val distanceNormalized: Float? = null,
     val isLocationVerified: Boolean = false,
     val distanceMeters: Double? = null,
     val details: String,
@@ -201,6 +201,9 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
 
     private var autoRefreshJob: Job? = null
     private var manualScanJob: Job? = null
+    private var initAuditJob: Job? = null
+    @Volatile
+    private var isForegroundActive = true
 
     init {
         observeReactiveCollectors()
@@ -276,7 +279,8 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
      * Never fakes READY status.
      */
     fun runInitializationAudit() {
-        viewModelScope.launch {
+        if (initAuditJob?.isActive == true) return
+        initAuditJob = viewModelScope.launch {
             _initCompleted.value = false
             val ctx = getApplication<Application>()
 
@@ -334,13 +338,15 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
 
             // 05 — CELLULAR TELEMETRY
             updateInitStep("05", InitStepStatus.INITIALIZING, "Querying TelephonyManager radio...")
+            val cellularRepo = CellularRepository(ctx)
             val tm = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
             val cellSnap = withContext(Dispatchers.IO) { cellularCollector.collect() }
             sharedRepo.ingestCellSnapshot(cellSnap, fromServiceCallback = false)
             val cellStatus = when {
-                tm == null -> InitStepStatus.HARDWARE_UNSUPPORTED to "TelephonyManager unavailable"
-                !permissionRepository.hasPhoneState() || !permissionRepository.hasFineLocation() ->
-                    InitStepStatus.PERMISSION_REQUIRED to "READ_PHONE_STATE + Fine Location needed"
+                !cellularRepo.hasTelephonyHardware() || tm == null ->
+                    InitStepStatus.HARDWARE_UNSUPPORTED to "Cellular radio hardware unsupported"
+                !cellularRepo.hasLocationPermissionForCellInfo() ->
+                    InitStepStatus.PERMISSION_REQUIRED to "ACCESS_FINE_LOCATION required for CellInfo"
                 cellSnap.cells.isEmpty() ->
                     InitStepStatus.UNAVAILABLE to "No cellular registration (${cellSnap.provenance})"
                 else -> InitStepStatus.READY to "${cellSnap.cells.size} cells observed (${cellSnap.servingCell?.technology ?: "IDLE"})"
@@ -377,9 +383,13 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             updateInitStep("08", InitStepStatus.INITIALIZING, "Checking OpenCellID & local cache...")
             val ocCfg = cellTowerRepository.config.value
             val towerStatus = when {
-                ocCfg.apiKeyConfigured -> InitStepStatus.READY to "OpenCellID API key ready (${ocCfg.cachedTowerCount} cached)"
-                ocCfg.cachedTowerCount > 0 -> InitStepStatus.READY to "${ocCfg.cachedTowerCount} cached towers (configure OpenCellID key for live lookup)"
-                else -> InitStepStatus.UNAVAILABLE to "OpenCellID API key not configured in Settings"
+                !ocCfg.externalLookupConsentEnabled ->
+                    InitStepStatus.READY to "${ocCfg.cachedTowerCount} cached towers (external lookup OFF)"
+                ocCfg.apiKeyConfigured ->
+                    InitStepStatus.READY to "OpenCellID consented & configured (${ocCfg.cachedTowerCount} cached)"
+                ocCfg.cachedTowerCount > 0 ->
+                    InitStepStatus.READY to "${ocCfg.cachedTowerCount} cached towers (OpenCellID endpoint unconfigured)"
+                else -> InitStepStatus.UNAVAILABLE to "OpenCellID consented; server endpoint/key unconfigured"
             }
             updateInitStep("08", towerStatus.first, towerStatus.second)
             delay(100)
@@ -438,8 +448,30 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         val state = permissionRepository.refresh()
         if (!state.hasCriticalMissing) {
             locationRepository.startTracking()
+        } else {
+            locationRepository.refreshSnapshot()
         }
         refreshAllTelemetry()
+    }
+
+    fun onAppForegrounded() {
+        isForegroundActive = true
+        val perms = permissionRepository.refresh()
+        if (!perms.hasCriticalMissing) {
+            locationRepository.startTracking()
+        } else {
+            locationRepository.refreshSnapshot()
+        }
+        startAutoRefresh()
+    }
+
+    fun onAppBackgrounded() {
+        isForegroundActive = false
+        autoRefreshJob?.cancel()
+        autoRefreshJob = null
+        compassCollector.stop()
+        locationRepository.stopTracking()
+        bleCollector.stopScan()
     }
 
     /**
@@ -447,10 +479,9 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
      * only an explicit user initiated scan plays the scan lifecycle cues.
      */
     fun refreshAllTelemetry(manual: Boolean = false) {
-        if (_systemState.value.isRefreshing) return
-        manualScanJob?.cancel()
+        if (_systemState.value.isRefreshing || manualScanJob?.isActive == true) return
+        _systemState.update { it.copy(isRefreshing = true) }
         manualScanJob = viewModelScope.launch {
-            _systemState.update { it.copy(isRefreshing = true) }
             try {
                 if (manual) audioManager.play(SentinelSoundEffect.SCAN_START)
                 permissionRepository.refresh()
@@ -544,6 +575,12 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     fun getCurrentMapStyleJson(): String = mapRepository.getCurrentStyleJson()
     fun isLicensedSatelliteConfigured(): Boolean = mapRepository.isLicensedSatelliteConfigured()
 
+    fun setOpenCellIdExternalLookupConsent(enabled: Boolean) {
+        viewModelScope.launch {
+            cellTowerRepository.setExternalLookupConsent(enabled)
+        }
+    }
+
     fun saveOpenCellIdKey(key: String) {
         viewModelScope.launch {
             cellTowerRepository.saveApiKey(key)
@@ -626,6 +663,8 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
 
     fun startTelemetryService() = CellTelemetryService.start(getApplication())
     fun stopTelemetryService() = CellTelemetryService.stop(getApplication())
+    fun startRfBandScan(continuous: Boolean = false) = RfBandScannerService.startScan(getApplication(), continuous)
+    fun stopRfBandScan() = RfBandScannerService.stop(getApplication())
     fun clearPersistedHistory() { viewModelScope.launch { sharedRepo.clearPersistedHistory() } }
 
     fun setBackgroundWorkerEnabled(enabled: Boolean) {
@@ -697,12 +736,15 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
 
     private fun startAutoRefresh() {
         autoRefreshJob?.cancel()
+        if (!isForegroundActive) return
         val intervalSec = _systemState.value.autoRefreshIntervalSec
         if (intervalSec <= 0) return
         autoRefreshJob = viewModelScope.launch {
-            while (true) {
+            while (isForegroundActive) {
                 delay(intervalSec * 1000L)
-                refreshAllTelemetry(manual = false)
+                if (isForegroundActive) {
+                    refreshAllTelemetry(manual = false)
+                }
             }
         }
     }

@@ -58,12 +58,9 @@ fun DashboardScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         onRefresh()
-        val hasLocation =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val hasPhone =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        if (hasLocation && hasPhone) {
+        val hasFineLocation =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (hasFineLocation) {
             onStartService()
         }
     }
@@ -169,9 +166,6 @@ fun DashboardScreen(
                                 val needed = mutableListOf<String>()
                                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                                     needed += Manifest.permission.ACCESS_FINE_LOCATION
-                                }
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-                                    needed += Manifest.permission.READ_PHONE_STATE
                                 }
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -341,7 +335,11 @@ fun DashboardScreen(
                             "Awaiting Serving Cell Telemetry"
                         },
                         description = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                            "Grant ACCESS_FINE_LOCATION and READ_PHONE_STATE permissions to capture live modem cell identity and signal metrics."
+                            when (state.cellular.provenance) {
+                                "telephony_hardware_unsupported" -> "This device does not expose supported cellular radio hardware."
+                                "no_cells_in_range" -> "Modem reported 0 cellular towers in range or cellular radio is inactive."
+                                else -> "Grant ACCESS_FINE_LOCATION permission to capture live modem cell identity and signal metrics."
+                            }
                         } else {
                             "No registered serving cell reported by the device modem yet. Tap Scan Radio to re-poll TelephonyManager."
                         },

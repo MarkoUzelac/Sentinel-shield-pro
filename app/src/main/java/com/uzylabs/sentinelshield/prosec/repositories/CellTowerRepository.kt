@@ -1,6 +1,7 @@
 package com.uzylabs.sentinelshield.prosec.repositories
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -14,6 +15,7 @@ import com.uzylabs.sentinelshield.prosec.model.CellEvidence
 import com.uzylabs.sentinelshield.prosec.model.OpenCellIdConfig
 import com.uzylabs.sentinelshield.prosec.model.TowerLocationConfidence
 import com.uzylabs.sentinelshield.prosec.telemetry.CellTowerResolver
+import com.uzylabs.sentinelshield.prosec.telemetry.GeospatialEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,8 +36,9 @@ private val Context.openCellIdDataStore by preferencesDataStore(name = "sentinel
 
 /**
  * Coordinates OpenCellID API key storage (DataStore override or BuildConfig secret),
- * Room caching, rate-limited tower lookup, and CC BY-SA 4.0 attribution.
- * Never invents fallback tower coordinates.
+ * explicit revocable user opt-in consent (disabled by default), Room caching,
+ * rate-limited tower lookup, and CC BY-SA 4.0 attribution.
+ * Never invents fallback tower coordinates and never transmits device GPS or SIM/subscriber IDs.
  */
 class CellTowerRepository(
     private val context: Context,
@@ -45,6 +48,7 @@ class CellTowerRepository(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val keyPref = stringPreferencesKey("opencellid_api_key")
+    private val consentPref = booleanPreferencesKey("opencellid_external_lookup_consent")
     private val cacheTtlMs = 7L * 24L * 60L * 60L * 1000L // 7 days
 
     private val _config = MutableStateFlow(OpenCellIdConfig())
@@ -55,15 +59,44 @@ class CellTowerRepository(
     init {
         scope.launch {
             val effectiveKey = getSavedApiKey()
+            val consentEnabled = isExternalLookupConsentedAsync()
             _config.update {
                 it.copy(
                     apiKeyConfigured = effectiveKey.isNotBlank(),
-                    lastSyncStatus = if (effectiveKey.isNotBlank()) "READY" else "API_KEY_REQUIRED"
+                    externalLookupConsentEnabled = consentEnabled,
+                    lastSyncStatus = when {
+                        !consentEnabled -> "OPT_IN_DISABLED"
+                        effectiveKey.isNotBlank() -> "READY"
+                        else -> "API_KEY_REQUIRED"
+                    }
                 )
             }
             cachedTowerDao.observeLocatedTowerCount().collect { count ->
                 _config.update { it.copy(cachedTowerCount = count) }
             }
+        }
+    }
+
+    suspend fun isExternalLookupConsentedAsync(): Boolean =
+        context.openCellIdDataStore.data.map { it[consentPref] ?: false }.first()
+
+    fun isExternalLookupConsented(): Boolean = _config.value.externalLookupConsentEnabled
+
+    suspend fun setExternalLookupConsent(enabled: Boolean) {
+        context.openCellIdDataStore.edit { prefs ->
+            prefs[consentPref] = enabled
+        }
+        val effectiveKey = getSavedApiKey()
+        _config.update {
+            it.copy(
+                apiKeyConfigured = effectiveKey.isNotBlank(),
+                externalLookupConsentEnabled = enabled,
+                lastSyncStatus = when {
+                    !enabled -> "OPT_IN_REVOKED"
+                    effectiveKey.isNotBlank() -> "READY"
+                    else -> "API_KEY_REQUIRED"
+                }
+            )
         }
     }
 
@@ -77,6 +110,7 @@ class CellTowerRepository(
             it.copy(
                 apiKeyConfigured = effectiveKey.isNotEmpty(),
                 lastSyncStatus = when {
+                    !it.externalLookupConsentEnabled -> "OPT_IN_DISABLED"
                     clean.isNotEmpty() -> "API_KEY_SAVED"
                     effectiveKey.isNotEmpty() -> "READY"
                     else -> "API_KEY_CLEARED"
@@ -108,11 +142,33 @@ class CellTowerRepository(
         }
     }
 
+    /**
+     * Reads verified tower coordinates solely from the local Room cache.
+     * Remains operational offline and after revoking external lookup consent.
+     */
+    suspend fun findCachedCoordinates(cellKey: String): CellCoordinates? {
+        val cached = cachedTowerDao.findByCellKey(cellKey) ?: return null
+        val nowMs = System.currentTimeMillis()
+        if ((nowMs - cached.fetchedAtMs) >= cacheTtlMs) return null
+        val lat = cached.latitude ?: return null
+        val lon = cached.longitude ?: return null
+        if (!GeospatialEngine.isValidCoordinate(lat, lon)) return null
+        return CellCoordinates(
+            latitude = lat,
+            longitude = lon,
+            accuracyMeters = cached.rangeMeters,
+            provenance = "room_cached_${cached.confidence.lowercase()}",
+            source = "OpenCellID (Local Cache)"
+        )
+    }
+
     suspend fun resolveAndCache(cellKey: String, cell: CellEvidence): CellCoordinates? {
         val cached = cachedTowerDao.findByCellKey(cellKey)
         val nowMs = System.currentTimeMillis()
         if (cached != null && (nowMs - cached.fetchedAtMs) < cacheTtlMs) {
-            if (cached.latitude != null && cached.longitude != null) {
+            if (cached.latitude != null && cached.longitude != null &&
+                GeospatialEngine.isValidCoordinate(cached.latitude, cached.longitude)
+            ) {
                 return CellCoordinates(
                     latitude = cached.latitude,
                     longitude = cached.longitude,
@@ -127,16 +183,36 @@ class CellTowerRepository(
             }
         }
 
-        val apiKey = getSavedApiKey()
-        if (apiKey.isBlank()) {
-            _config.update { it.copy(apiKeyConfigured = false, lastSyncStatus = "API_KEY_REQUIRED") }
+        // Strict opt-in gate: never perform external lookups unless user explicitly consented.
+        val consentEnabled = isExternalLookupConsentedAsync()
+        if (!consentEnabled) {
+            _config.update {
+                it.copy(
+                    externalLookupConsentEnabled = false,
+                    lastSyncStatus = "OPT_IN_DISABLED"
+                )
+            }
             return null
         }
 
+        val apiKey = getSavedApiKey()
+        if (apiKey.isBlank()) {
+            _config.update {
+                it.copy(
+                    apiKeyConfigured = false,
+                    externalLookupConsentEnabled = true,
+                    lastSyncStatus = "API_KEY_REQUIRED"
+                )
+            }
+            return null
+        }
+
+        // Only minimal radio identifiers (MCC, MNC, TAC/LAC, Cell ID, radio tech) are sent.
         val outcome = resolver.resolveWithKey(cell, apiKey)
         _config.update {
             it.copy(
                 apiKeyConfigured = true,
+                externalLookupConsentEnabled = true,
                 lastSyncStatus = outcome.statusDetail
             )
         }
@@ -146,6 +222,10 @@ class CellTowerRepository(
         val areaCode = cell.areaCode ?: return null
         val cellId = cell.cellId ?: return null
 
+        val validatedCoords = outcome.coordinates?.takeIf {
+            GeospatialEngine.isValidCoordinate(it.latitude, it.longitude)
+        }
+
         cachedTowerDao.upsertTower(
             CachedCellTowerEntity(
                 cellKey = cellKey,
@@ -154,9 +234,9 @@ class CellTowerRepository(
                 areaCode = areaCode,
                 cellId = cellId,
                 technology = cell.technology,
-                latitude = outcome.coordinates?.latitude,
-                longitude = outcome.coordinates?.longitude,
-                rangeMeters = outcome.coordinates?.accuracyMeters,
+                latitude = validatedCoords?.latitude,
+                longitude = validatedCoords?.longitude,
+                rangeMeters = validatedCoords?.accuracyMeters,
                 samplesCount = outcome.samplesCount,
                 confidence = outcome.confidence.name,
                 attribution = outcome.attribution,
@@ -164,25 +244,25 @@ class CellTowerRepository(
             )
         )
 
-        if (outcome.coordinates != null) {
+        if (validatedCoords != null) {
             evidenceLogDao?.insertLog(
                 EvidenceLogEntity(
                     domain = "CELLULAR",
                     timestampMs = nowMs,
                     capturedAt = utcNow(nowMs),
                     source = "OpenCellID API",
-                    measurement = "${cell.technology} CI=$cellId -> ${"%.5f".format(outcome.coordinates.latitude)},${"%.5f".format(outcome.coordinates.longitude)}",
+                    measurement = "${cell.technology} CI=$cellId -> ${"%.5f".format(validatedCoords.latitude)},${"%.5f".format(validatedCoords.longitude)}",
                     confidence = outcome.confidence.name,
                     verificationStatus = if (outcome.confidence == TowerLocationConfidence.VERIFIED_DATABASE_LOCATION) {
                         "VERIFIED"
                     } else {
                         "LIMITED_CONFIDENCE"
                     },
-                    details = "MCC=$mcc MNC=$mnc TAC=$areaCode Range=${outcome.coordinates.accuracyMeters ?: "--"}m Samples=${outcome.samplesCount ?: "--"}"
+                    details = "MCC=$mcc MNC=$mnc TAC=$areaCode Range=${validatedCoords.accuracyMeters ?: "--"}m Samples=${outcome.samplesCount ?: "--"}"
                 )
             )
         }
-        return outcome.coordinates
+        return validatedCoords
     }
 
     suspend fun clearCache() {

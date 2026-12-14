@@ -14,9 +14,9 @@ After: `app/src/main/java/.../persistence/` is deleted. `CellRepository`, the an
 
 ### 2. Package name — confirmed
 
-Before: `namespace = "com.example"` while `applicationId` was already `com.aistudio.sentinelshield.prosec`, and sources lived under `com/example/` for `main`, `test`, and `androidTest`.
+Before: `namespace = "com.example"` while `applicationId` was already `com.uzylabs.sentinelshield.prosec`, and sources lived under `com/example/` for `main`, `test`, and `androidTest`.
 
-After: the three source trees are under `com/aistudio/sentinelshield/prosec`. `namespace` matches that package. `applicationId` is unchanged. The release APK badging is `package: name='com.aistudio.sentinelshield.prosec'`.
+After: the three source trees are under `com/aistudio/sentinelshield/prosec`. `namespace` matches that package. `applicationId` is unchanged. The release APK badging is `package: name='com.uzylabs.sentinelshield.prosec'`.
 
 ### 3. Release CI did not sign — confirmed
 
@@ -36,7 +36,7 @@ After: `android:allowBackup="false"` (confirmed in the release APK as `0x0`). Bo
 
 Before: `missingGoogleServicesStrategy = WARN` and `googleServices.missing.passthrough=true`, with no `google-services.json`. The debug build logs `File google-services.json is missing` and continues.
 
-After: `app/google-services.json.example` has placeholders and `package_name` `com.aistudio.sentinelshield.prosec`. Android CI and the release workflow print a notice when the real file is absent. README section V states that Firebase AI Logic is optional and the app builds without it. The real JSON stays gitignored.
+After: `app/google-services.json.example` has placeholders and `package_name` `com.uzylabs.sentinelshield.prosec`. Android CI and the release workflow print a notice when the real file is absent. README section V states that Firebase AI Logic is optional and the app builds without it. The real JSON stays gitignored.
 
 Extra build blocker found while compiling, not in the original list: `.env.example` sets `OPENCELLID_API_KEY=` to empty, and secrets-gradle-plugin 2.0.1 emits `public static final String OPENCELLID_API_KEY = ;`, which does not compile. `.env.example` was not edited. `app/build.gradle.kts` writes an empty-string `BuildConfig` field when that key is blank, and leaves a non-empty `.env` value to the plugin.
 
@@ -52,7 +52,7 @@ Before: `app/proguard-rules.pro` kept ViewModels, services, a broad Moshi packag
 
 The reference file only keeps WorkManager workers and line-number attributes. Copying it alone would shrink Room entities and the WireGuard JNI classes.
 
-After: line numbers and `ListenableWorker` match the reference pattern. Rules also keep this app's model, ViewModel, Room entity/DAO, and `data.local` types under `com.aistudio.sentinelshield.prosec`, Compose `@Composable` members, Moshi adapters, Retrofit interfaces, and WireGuard / native methods. There are no Retrofit interfaces or Moshi `@JsonClass` types in the current sources; the dependencies are on the classpath, so the rules are in place for R8 when those libraries are reached. Release minify is on, and `assembleRelease` completed with these rules.
+After: line numbers and `ListenableWorker` match the reference pattern. Rules also keep this app's model, ViewModel, Room entity/DAO, and `data.local` types under `com.uzylabs.sentinelshield.prosec`, Compose `@Composable` members, Moshi adapters, Retrofit interfaces, and WireGuard / native methods. There are no Retrofit interfaces or Moshi `@JsonClass` types in the current sources; the dependencies are on the classpath, so the rules are in place for R8 when those libraries are reached. Release minify is on, and `assembleRelease` completed with these rules.
 
 ### 8. Versioning — confirmed
 
@@ -66,7 +66,7 @@ Added release signing inputs, a lint gate (`abortOnError = true`, `checkReleaseB
 
 ### 10. Manifest services — exported and FileProvider confirmed; RfBandScanner type was wrong
 
-`CellTelemetryService` and `RfBandScannerService` are `exported=false`. The FileProvider authority is `${applicationId}.fileprovider` (the release APK shows `com.aistudio.sentinelshield.prosec.fileprovider`).
+`CellTelemetryService` and `RfBandScannerService` are `exported=false`. The FileProvider authority is `${applicationId}.fileprovider` (the release APK shows `com.uzylabs.sentinelshield.prosec.fileprovider`).
 
 `RfBandScannerService` is a real foreground service: `onStartCommand` calls `startForeground`. It reads cellular info (`TelephonyManager.requestCellInfoUpdate`) and Wi-Fi. Android treats both as location, so `foregroundServiceType="location"` is the right type. `dataSync` is for transferring data, which this scanner does not do. The release manifest type is `0x8` (location only). `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_LOCATION` were already declared and still match.
 

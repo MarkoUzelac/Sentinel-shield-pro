@@ -1,8 +1,15 @@
 package com.uzylabs.sentinelshield.prosec.ui.components
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -25,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Stop
@@ -35,9 +43,11 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,10 +62,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
 import com.uzylabs.sentinelshield.prosec.model.RfBandScanSummary
 import com.uzylabs.sentinelshield.prosec.model.RfFrequencyBandSummary
+import com.uzylabs.sentinelshield.prosec.telemetry.CellularRepository
 import com.uzylabs.sentinelshield.prosec.ui.theme.JetBrainsMonoFontFamily
 import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorAmber
 import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBgPrimary
@@ -63,6 +76,7 @@ import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBgSecondary
 import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBorder
 import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorCyan
 import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorPrimary
+import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorRed
 import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorSecondaryGreen
 import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorSurfaceElevated
 import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorTextPrimary
@@ -78,6 +92,40 @@ private enum class RfBandDomainFilter(val key: String, val label: String) {
     BLE("BLE", "BLE")
 }
 
+@Immutable
+data class RfScanReadiness(
+    val hasLocationPermission: Boolean,
+    val isLocationServicesEnabled: Boolean,
+    val hasTelephonyHardware: Boolean
+) {
+    val canStartLocationForegroundScan: Boolean
+        get() = hasLocationPermission && isLocationServicesEnabled
+}
+
+fun evaluateRfScanReadiness(context: Context): RfScanReadiness {
+    val cellularRepo = CellularRepository(context.applicationContext)
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+    val locEnabled = lm != null && LocationManagerCompat.isLocationEnabled(lm)
+    return RfScanReadiness(
+        hasLocationPermission = cellularRepo.hasLocationPermissionForCellInfo(),
+        isLocationServicesEnabled = locEnabled,
+        hasTelephonyHardware = cellularRepo.hasTelephonyHardware()
+    )
+}
+
+fun missingRfPermissionsToRequest(context: Context): List<String> {
+    val missing = mutableListOf<String>()
+    if (!CellularRepository(context.applicationContext).hasLocationPermissionForCellInfo()) {
+        missing += Manifest.permission.ACCESS_FINE_LOCATION
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
+        missing += Manifest.permission.POST_NOTIFICATIONS
+    }
+    return missing
+}
+
 /**
  * Displays detected cell tower count and local RF frequency bands scanned by
  * RfBandScannerService and RfBandSpectrumAnalyzer.
@@ -90,12 +138,47 @@ fun RfBandScannerCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findRfActivity() }
     var activeDomain by remember { mutableStateOf(RfBandDomainFilter.ALL) }
+    var permissionDiagnostic by remember { mutableStateOf<String?>(null) }
+    var isLocationDisabledHint by remember { mutableStateOf(false) }
+    var isPermanentlyDeniedHint by remember { mutableStateOf(false) }
+
+    val readiness = evaluateRfScanReadiness(context)
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        onStartScan()
+    ) { grants ->
+        val fineGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            CellularRepository(context.applicationContext).hasLocationPermissionForCellInfo()
+        val postGrantReadiness = evaluateRfScanReadiness(context)
+
+        when {
+            fineGranted && postGrantReadiness.isLocationServicesEnabled -> {
+                permissionDiagnostic = null
+                isLocationDisabledHint = false
+                isPermanentlyDeniedHint = false
+                onStartScan()
+            }
+            !fineGranted -> {
+                val showRationale = activity != null && ActivityCompat.shouldShowRequestPermissionRationale(
+                    activity,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                )
+                isLocationDisabledHint = false
+                isPermanentlyDeniedHint = !showRationale
+                permissionDiagnostic = if (showRationale) {
+                    "ACCESS_FINE_LOCATION permission was denied. Grant Precise Location to start the RF Band & CellInfo Foreground Service."
+                } else {
+                    "ACCESS_FINE_LOCATION permission is blocked. Open Android App Settings -> Permissions -> Location to allow RF Band Scanning."
+                }
+            }
+            else -> {
+                isLocationDisabledHint = true
+                isPermanentlyDeniedHint = false
+                permissionDiagnostic = "Location Services are turned OFF in Android Settings. Enable Location before starting RF Band Scanning."
+            }
+        }
     }
 
     val filteredBands = remember(summary.bands, activeDomain) {
@@ -118,22 +201,27 @@ fun RfBandScannerCard(
                     if (summary.isScanning) {
                         onStopScan()
                     } else {
-                        val missing = mutableListOf<String>()
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                            missing += Manifest.permission.ACCESS_FINE_LOCATION
-                        }
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-                            missing += Manifest.permission.READ_PHONE_STATE
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            missing += Manifest.permission.POST_NOTIFICATIONS
-                        }
-                        if (missing.isNotEmpty()) {
-                            permissionLauncher.launch(missing.toTypedArray())
-                        } else {
-                            onStartScan()
+                        val currentReadiness = evaluateRfScanReadiness(context)
+                        val missing = missingRfPermissionsToRequest(context)
+                        when {
+                            !currentReadiness.hasLocationPermission -> {
+                                permissionLauncher.launch(missing.toTypedArray())
+                            }
+                            !currentReadiness.isLocationServicesEnabled -> {
+                                isLocationDisabledHint = true
+                                isPermanentlyDeniedHint = false
+                                permissionDiagnostic = "Location Services are disabled on this device. Enable Android Location to start the Location Foreground Service."
+                            }
+                            missing.isNotEmpty() -> {
+                                // Only non-blocking POST_NOTIFICATIONS missing; request and validate in callback.
+                                permissionLauncher.launch(missing.toTypedArray())
+                            }
+                            else -> {
+                                permissionDiagnostic = null
+                                isLocationDisabledHint = false
+                                isPermanentlyDeniedHint = false
+                                onStartScan()
+                            }
                         }
                     }
                 },
@@ -213,6 +301,64 @@ fun RfBandScannerCard(
             }
         }
 
+        permissionDiagnostic?.let { diagnostic ->
+            val alertColor = if (isPermanentlyDeniedHint) PhosphorRed else PhosphorAmber
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(alertColor.copy(alpha = 0.14f))
+                    .border(0.8.dp, alertColor.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                    .padding(10.dp)
+                    .testTag("rf_band_permission_diagnostic"),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = null,
+                        tint = alertColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = diagnostic,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PhosphorTextPrimary
+                    )
+                }
+                if (isPermanentlyDeniedHint || isLocationDisabledHint) {
+                    OutlinedButton(
+                        onClick = {
+                            val settingsIntent = if (isLocationDisabledHint) {
+                                Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                            } else {
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                            }.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                            runCatching { context.startActivity(settingsIntent) }
+                        },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = alertColor),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag(if (isLocationDisabledHint) "rf_band_location_settings_button" else "rf_band_open_settings_button")
+                    ) {
+                        Text(
+                            text = if (isLocationDisabledHint) "OPEN LOCATION SETTINGS" else "OPEN APP SETTINGS",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
 
         // Domain Filter Chips
@@ -255,6 +401,26 @@ fun RfBandScannerCard(
         Spacer(modifier = Modifier.height(8.dp))
 
         if (filteredBands.isEmpty()) {
+            val emptyTitle = when {
+                !readiness.hasLocationPermission -> "LOCATION PERMISSION REQUIRED"
+                !readiness.isLocationServicesEnabled -> "LOCATION SERVICES DISABLED"
+                !readiness.hasTelephonyHardware && activeDomain == RfBandDomainFilter.CELLULAR -> "CELLULAR RADIO UNSUPPORTED"
+                summary.status == EvidenceStatus.UNAVAILABLE -> "NO RF TELEMETRY CAPTURED"
+                else -> "NO RF BANDS OBSERVED IN ${activeDomain.label}"
+            }
+            val emptyDetail = permissionDiagnostic
+                ?: summary.diagnosticNote
+                ?: when {
+                    !readiness.hasLocationPermission ->
+                        "Grant ACCESS_FINE_LOCATION permission so RfBandScannerService can scan cellular and Wi-Fi bands."
+                    !readiness.isLocationServicesEnabled ->
+                        "Turn ON Android Location Services to permit cellular CellInfo and Wi-Fi RF spectrum scanning."
+                    !readiness.hasTelephonyHardware ->
+                        "Device has no supported cellular radio hardware; tap SCAN BANDS to inspect Wi-Fi spectrum."
+                    else ->
+                        "Tap SCAN BANDS to invoke RfBandScannerService and enumerate active cellular and Wi-Fi RF channels."
+                }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -272,23 +438,18 @@ fun RfBandScannerCard(
                     Icon(
                         imageVector = Icons.Default.CellTower,
                         contentDescription = "No RF frequency bands detected yet",
-                        tint = if (summary.status == EvidenceStatus.UNAVAILABLE) PhosphorAmber else PhosphorCyan,
+                        tint = if (summary.status == EvidenceStatus.UNAVAILABLE || !readiness.canStartLocationForegroundScan) PhosphorAmber else PhosphorCyan,
                         modifier = Modifier.size(22.dp)
                     )
                     Text(
-                        text = if (summary.status == EvidenceStatus.UNAVAILABLE) {
-                            "RF BAND SCAN UNAVAILABLE"
-                        } else {
-                            "NO RF BANDS OBSERVED IN ${activeDomain.label}"
-                        },
+                        text = emptyTitle,
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = PhosphorTextPrimary
                     )
                     Text(
-                        text = summary.diagnosticNote
-                            ?: "Tap SCAN BANDS to invoke RfBandScannerService and enumerate active cellular and Wi-Fi RF channels.",
+                        text = emptyDetail,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted
                     )
@@ -461,3 +622,10 @@ private fun RfFrequencyBandRow(band: RfFrequencyBandSummary) {
         }
     }
 }
+
+private tailrec fun Context.findRfActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findRfActivity()
+    else -> null
+}
+

@@ -76,6 +76,15 @@ class PermissionRepository(
             true
         }
 
+    fun isTelephonyHardwareSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
+        val pm = context.packageManager
+        return if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+            pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)
+        } else {
+            pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+        }
+    }
+
     fun hasPhoneState(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
 
@@ -97,6 +106,7 @@ class PermissionRepository(
         val fine = hasFineLocation()
         val locEnabled = isLocationServicesEnabled()
         val gnssSupported = isGnssHardwareSupported()
+        val telephonySupported = isTelephonyHardwareSupported()
         val bleScan = hasBluetoothScan()
         val bleConnect = hasBluetoothConnect()
         val phone = hasPhoneState()
@@ -167,12 +177,22 @@ class PermissionRepository(
                 }
             ),
             PermissionStatusItem(
+                key = "telephony_hardware",
+                title = "Cellular Radio Hardware",
+                statusLabel = if (telephonySupported) "Available" else "Unsupported",
+                isGrantedOrEnabled = telephonySupported,
+                explanation = "Checks Android telephony radio feature support (FEATURE_TELEPHONY on API 24-32; FEATURE_TELEPHONY_RADIO_ACCESS on API 33+).",
+                affectedFunctionality = "CellInfo tower polling, LTE/5G RF band scanning, and SIM/operator inspection.",
+                canRequestRuntime = false,
+                requiresSystemSettings = false
+            ),
+            PermissionStatusItem(
                 key = "cellular_access",
-                title = "Cellular Radio State",
+                title = "SIM & Subscription Metadata (Optional)",
                 statusLabel = if (phone) "Granted" else "Denied",
                 isGrantedOrEnabled = phone,
-                explanation = "Permits reading TelephonyManager network operator, SIM subscriptions, and radio tech transitions.",
-                affectedFunctionality = "MCC/MNC/Cell ID/RSRP/SINR telemetry and rogue-cell downgrade anomaly detection.",
+                explanation = "Optional permission for SIM card slots, subscription IDs, and operator state callbacks. CellInfo tower radar uses Precise Location.",
+                affectedFunctionality = "Multi-SIM subscription details and TelephonyCallback ServiceState updates.",
                 canRequestRuntime = true,
                 runtimePermissions = listOf(Manifest.permission.READ_PHONE_STATE)
             ),
@@ -202,8 +222,8 @@ class PermissionRepository(
             )
         )
 
-        val coreMissing = !fine || !phone || !locEnabled
-        val allCoreGranted = fine && phone && locEnabled && bleScan && notif
+        val coreMissing = !fine || !locEnabled
+        val allCoreGranted = fine && locEnabled && bleScan && notif
         return PermissionDashboardState(
             items = items,
             hasCriticalMissing = coreMissing,

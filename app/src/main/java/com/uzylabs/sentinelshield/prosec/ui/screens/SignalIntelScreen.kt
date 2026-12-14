@@ -94,7 +94,11 @@ fun SignalIntelScreen(
                 TacticalEmptyState(
                     title = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) "RF Physical Layer Unavailable" else "No Active Serving Radio",
                     description = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
-                        "Cellular radio signal measurements require ACCESS_FINE_LOCATION and READ_PHONE_STATE permissions."
+                        when (state.cellular.provenance) {
+                            "telephony_hardware_unsupported" -> "Cellular radio hardware is unsupported on this device."
+                            "no_cells_in_range" -> "No cellular signal observed by the modem."
+                            else -> "Cellular CellInfo measurements require ACCESS_FINE_LOCATION permission and Location Services."
+                        }
                     } else {
                         "No serving cell currently broadcasting physical layer telemetry to the modem."
                     },

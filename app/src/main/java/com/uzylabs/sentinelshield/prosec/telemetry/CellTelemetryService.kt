@@ -248,40 +248,51 @@ class CellTelemetryService : Service() {
     }
 
     private fun startForegroundCompat(notification: Notification): Boolean {
-        // Cellular identity telemetry requires precise location and phone-state access.
-        // Never downgrade this location FGS to dataSync when permission or platform
-        // validation fails; callers handle false by stopping without collecting data.
-        if (!cellularRepository.hasFineLocationPermission() ||
-            !cellularRepository.hasPhoneStatePermission()
-        ) {
-            sharedRepository.updateServiceRunning(isRunning = false)
-            return false
-        }
+        val hasLocationPermission =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-        } else {
-            0
+        val serviceType = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
+                if (hasLocationPermission) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                }
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                if (hasLocationPermission) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+            }
+            else -> 0
         }
 
         return try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
             true
         } catch (_: SecurityException) {
-            sharedRepository.updateServiceRunning(isRunning = false)
-            false
-        } catch (_: IllegalStateException) {
-            sharedRepository.updateServiceRunning(isRunning = false)
-            false
-        } catch (_: RuntimeException) {
-            sharedRepository.updateServiceRunning(isRunning = false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                try {
+                    ServiceCompat.startForeground(
+                        this,
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                    )
+                    true
+                } catch (_: Throwable) {
+                    false
+                }
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
             false
         }
     }
 
     private fun registerTelephonyListeners() {
         val tm = telephonyManager ?: return
-        if (!cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission()) {
+        if (!cellularRepository.hasTelephonyHardware() || !cellularRepository.hasLocationPermissionForCellInfo()) {
             return
         }
 
@@ -295,7 +306,7 @@ class CellTelemetryService : Service() {
     @RequiresApi(Build.VERSION_CODES.S)
     private fun registerApi31Callback(tm: TelephonyManager) {
         if (telephonyCallbackApi31 != null) return
-        val callback = object : TelephonyCallback(),
+        val fullCallback = object : TelephonyCallback(),
             TelephonyCallback.CellInfoListener,
             TelephonyCallback.SignalStrengthsListener,
             TelephonyCallback.ServiceStateListener,
@@ -314,7 +325,7 @@ class CellTelemetryService : Service() {
 
             override fun onServiceStateChanged(serviceState: ServiceState) {
                 val operatorAlpha = try {
-                    if (cellularRepository.hasFineLocationPermission() || cellularRepository.hasPhoneStatePermission()) {
+                    if (cellularRepository.hasLocationPermissionForCellInfo() || cellularRepository.hasPhoneStatePermission()) {
                         serviceState.operatorAlphaLong?.takeIf { it.isNotBlank() }
                     } else {
                         null
@@ -337,11 +348,35 @@ class CellTelemetryService : Service() {
             }
         }
 
+        val cellOnlyCallback = object : TelephonyCallback(),
+            TelephonyCallback.CellInfoListener,
+            TelephonyCallback.SignalStrengthsListener {
+
+            override fun onCellInfoChanged(cellInfo: MutableList<CellInfo>) {
+                handleRawCellInfos(cellInfo, source = "Android TelephonyCallback (Real-Time)")
+            }
+
+            override fun onSignalStrengthsChanged(signalStrength: SignalStrength) {
+                val metrics = extractSignalMetrics(signalStrength)
+                sharedRepository.updateCellularRadioState(liveSignalMetrics = metrics)
+                val snapshot = cellularRepository.getCellularSnapshot()
+                handleSnapshotUpdate(snapshot)
+            }
+        }
+
+        val preferredCallback = if (cellularRepository.hasPhoneStatePermission()) fullCallback else cellOnlyCallback
         try {
-            tm.registerTelephonyCallback(telephonyExecutor, callback)
-            telephonyCallbackApi31 = callback
+            tm.registerTelephonyCallback(telephonyExecutor, preferredCallback)
+            telephonyCallbackApi31 = preferredCallback
         } catch (_: SecurityException) {
-            // Permission revoked mid-session
+            if (preferredCallback !== cellOnlyCallback) {
+                try {
+                    tm.registerTelephonyCallback(telephonyExecutor, cellOnlyCallback)
+                    telephonyCallbackApi31 = cellOnlyCallback
+                } catch (_: SecurityException) {
+                } catch (_: Exception) {
+                }
+            }
         } catch (_: Exception) {
             // Device telephony limitation
         }
@@ -392,13 +427,11 @@ class CellTelemetryService : Service() {
             }
         }
 
+        val events = PhoneStateListener.LISTEN_CELL_INFO or
+            PhoneStateListener.LISTEN_SIGNAL_STRENGTHS or
+            if (cellularRepository.hasPhoneStatePermission()) PhoneStateListener.LISTEN_SERVICE_STATE else 0
         try {
-            tm.listen(
-                listener,
-                PhoneStateListener.LISTEN_CELL_INFO or
-                    PhoneStateListener.LISTEN_SIGNAL_STRENGTHS or
-                    PhoneStateListener.LISTEN_SERVICE_STATE
-            )
+            tm.listen(listener, events)
             legacyPhoneStateListener = listener
         } catch (_: SecurityException) {
         } catch (_: Exception) {
@@ -461,7 +494,7 @@ class CellTelemetryService : Service() {
     private fun requestModemCellInfoUpdate() {
         if (!isStarted || isStopping) return
         val tm = telephonyManager ?: return
-        if (!cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission()) {
+        if (!cellularRepository.hasTelephonyHardware() || !cellularRepository.hasLocationPermissionForCellInfo()) {
             return
         }
 

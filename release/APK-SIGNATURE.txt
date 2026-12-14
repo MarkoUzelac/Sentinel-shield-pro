@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=Sentinel Shield PRO, OU=Release Engineering, O=UZY LABS, L=Rijeka, ST=Primorje-Gorski Kotar, C=HR
+Signer #1 certificate SHA-256 digest: aec65b73cd4065461a934c17c43f588776f129300fe0ae4309d530c6c4c9b4d5
+Signer #1 certificate SHA-1 digest: f3c23e235203b42d44b391adf5976969630477fc
+Signer #1 certificate MD5 digest: 2f881573caad5630067e5f52214e64b5
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 4096
+Signer #1 public key SHA-256 digest: cc1294d816815c6bad54f5eb01c42ac727587df6dc3de5c6f8656bb59eb91ff1
+Signer #1 public key SHA-1 digest: 6170403f3831a1247ba962529d9dcd5015ac6fc2
+Signer #1 public key MD5 digest: 9d4a3fe82b40baf2c744d420707fbae4

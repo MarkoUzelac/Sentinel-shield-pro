@@ -2,7 +2,7 @@
 
 ## Package Consolidation
 - **Legacy Namespace:** `com.example` (Rejected in favor of canonical package structure).
-- **Canonical Namespace:** `com.aistudio.sentinelshield.prosec` (Adopted across all source files, unit tests, and manifest declarations).
+- **Canonical Namespace:** `com.uzylabs.sentinelshield.prosec` (Adopted across all source files, unit tests, and manifest declarations).
 
 ## Architectural Components
 1. **MVVM Architecture:** Separation of concerns using Jetpack ViewModel (`SentinelViewModel`), repositories (`VpnRepository`, `CellRepository`, `SecurityRepository`), and Jetpack Compose UI screens.

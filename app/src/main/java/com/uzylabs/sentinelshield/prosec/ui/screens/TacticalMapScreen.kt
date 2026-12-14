@@ -156,6 +156,7 @@ fun TacticalMapScreen(
     LaunchedEffect(mapLibreRef, selectedCellEntity?.id) {
         val map = mapLibreRef ?: return@LaunchedEffect
         val coords = selectedCellEntity?.coordinates ?: return@LaunchedEffect
+        if (!GeospatialEngine.isValidCoordinate(coords.latitude, coords.longitude)) return@LaunchedEffect
         map.animateCamera(
             CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder()
@@ -173,7 +174,7 @@ fun TacticalMapScreen(
         val map = mapLibreRef ?: return@LaunchedEffect
         val lat = state.gps.latitude
         val lon = state.gps.longitude
-        if (!didInitialCenter && lat != null && lon != null) {
+        if (!didInitialCenter && lat != null && lon != null && GeospatialEngine.isValidCoordinate(lat, lon)) {
             didInitialCenter = true
             map.moveCamera(
                 CameraUpdateFactory.newCameraPosition(
@@ -188,11 +189,17 @@ fun TacticalMapScreen(
 
     val locatedCells = remember(state.cellEntities, mapLayers) {
         state.cellEntities.filter { cell ->
-            cell.coordinates != null && isCellVisibleByLayer(cell, mapLayers)
+            val c = cell.coordinates
+            c != null &&
+                GeospatialEngine.isValidCoordinate(c.latitude, c.longitude) &&
+                isCellVisibleByLayer(cell, mapLayers)
         }
     }
     val unlocatedCells = remember(state.cellEntities) {
-        state.cellEntities.filter { it.coordinates == null }
+        state.cellEntities.filter { cell ->
+            val c = cell.coordinates
+            c == null || !GeospatialEngine.isValidCoordinate(c.latitude, c.longitude)
+        }
     }
 
     Column(
@@ -243,7 +250,7 @@ fun TacticalMapScreen(
                     onClick = {
                         val lat = state.gps.latitude
                         val lon = state.gps.longitude
-                        if (lat != null && lon != null) {
+                        if (lat != null && lon != null && GeospatialEngine.isValidCoordinate(lat, lon)) {
                             mapLibreRef?.animateCamera(
                                 CameraUpdateFactory.newCameraPosition(
                                     CameraPosition.Builder().target(LatLng(lat, lon)).zoom(15.0).bearing(0.0).build()
@@ -619,8 +626,15 @@ private fun syncOverlayGeoJson(
     selectedCellId: String?
 ) {
     // 1. GNSS Layer
-    val gnssFeatures = if (layers.showGnssLayer && state.gps.latitude != null && state.gps.longitude != null) {
-        listOf(Feature.fromGeometry(Point.fromLngLat(state.gps.longitude, state.gps.latitude)))
+    val gpsLat = state.gps.latitude
+    val gpsLon = state.gps.longitude
+    val gnssFeatures = if (
+        layers.showGnssLayer &&
+        gpsLat != null &&
+        gpsLon != null &&
+        GeospatialEngine.isValidCoordinate(gpsLat, gpsLon)
+    ) {
+        listOf(Feature.fromGeometry(Point.fromLngLat(gpsLon, gpsLat)))
     } else emptyList()
     style.getSourceAs<GeoJsonSource>(SRC_GNSS)?.setGeoJson(FeatureCollection.fromFeatures(gnssFeatures))
     style.getLayer(LYR_GNSS_ACCURACY)?.setProperties(
@@ -635,6 +649,7 @@ private fun syncOverlayGeoJson(
         verifiedTowers.mapNotNull { t ->
             val lat = t.latitude ?: return@mapNotNull null
             val lon = t.longitude ?: return@mapNotNull null
+            if (!GeospatialEngine.isValidCoordinate(lat, lon)) return@mapNotNull null
             Feature.fromGeometry(Point.fromLngLat(lon, lat))
         }
     } else emptyList()
@@ -644,6 +659,7 @@ private fun syncOverlayGeoJson(
     val cellFeatures = if (layers.showCellularLayer) {
         state.cellEntities.filter { isCellVisibleByLayer(it, layers) }.mapNotNull { cell ->
             val c = cell.coordinates ?: return@mapNotNull null
+            if (!GeospatialEngine.isValidCoordinate(c.latitude, c.longitude)) return@mapNotNull null
             Feature.fromGeometry(Point.fromLngLat(c.longitude, c.latitude)).apply {
                 addStringProperty("id", cell.id)
                 addBooleanProperty("selected", cell.id == selectedCellId)

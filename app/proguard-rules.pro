@@ -26,10 +26,10 @@
 }
 
 # Domain models and Compose state holders touched by reflection or serialization
--keep class com.aistudio.sentinelshield.prosec.model.** { *; }
--keep class com.aistudio.sentinelshield.prosec.viewmodel.** { *; }
--keepclassmembers class com.aistudio.sentinelshield.prosec.viewmodel.RadarObservation { *; }
--keepclassmembers class com.aistudio.sentinelshield.prosec.viewmodel.MapLayerSettings { *; }
+-keep class com.uzylabs.sentinelshield.prosec.model.** { *; }
+-keep class com.uzylabs.sentinelshield.prosec.viewmodel.** { *; }
+-keepclassmembers class com.uzylabs.sentinelshield.prosec.viewmodel.RadarObservation { *; }
+-keepclassmembers class com.uzylabs.sentinelshield.prosec.viewmodel.MapLayerSettings { *; }
 
 # Jetpack Compose ships consumer rules. Keep default-parameter markers and do not
 # warn on optional Compose tooling references that R8 traces through the compiler.
@@ -39,8 +39,8 @@
 -dontwarn androidx.compose.**
 
 # Foreground services and WorkManager workers instantiated by class name
--keep class com.aistudio.sentinelshield.prosec.telemetry.CellTelemetryService { *; }
--keep class com.aistudio.sentinelshield.prosec.telemetry.RfBandScannerService { *; }
+-keep class com.uzylabs.sentinelshield.prosec.telemetry.CellTelemetryService { *; }
+-keep class com.uzylabs.sentinelshield.prosec.telemetry.RfBandScannerService { *; }
 -keep class * extends androidx.work.ListenableWorker { <init>(...); }
 -keep class * extends androidx.work.CoroutineWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
@@ -83,7 +83,7 @@
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class * { *; }
 -keep @androidx.room.Dao interface * { *; }
--keep class com.aistudio.sentinelshield.prosec.data.local.** { *; }
+-keep class com.uzylabs.sentinelshield.prosec.data.local.** { *; }
 -dontwarn androidx.room.paging.**
 
 # Google Play Services Location

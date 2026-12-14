@@ -4,7 +4,7 @@
 - **Repository:** `MarkoUzelac/Sentinel-shield-pro`
 - **Working Branch:** `work/strict-production-signing-automation-2026-12-10`
 - **PR:** #9 (Tracking)
-- **Application ID:** `com.aistudio.sentinelshield.prosec`
+- **Application ID:** `com.uzylabs.sentinelshield.prosec`
 - **Version Name:** `1.0.0`
 - **Version Code:** `1`
 - **Min SDK:** `24`

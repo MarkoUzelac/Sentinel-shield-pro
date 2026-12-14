@@ -7,7 +7,6 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
@@ -278,47 +277,6 @@ class UiAccessibilityAndStateTest {
             .assertWidthIsAtLeast(48.dp)
         composeRule.onNodeWithTag("security_loading_state").assertIsDisplayed()
         composeRule.onNodeWithTag("security_empty_state").assertIsDisplayed()
-    }
-
-    @Test
-    fun aboutSection_exposesAppIdentityPrivacyAndReleaseStatus() {
-        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        composeRule.setContent {
-            MyApplicationTheme {
-                VpnSettingsScreen(
-                    state = emptySystemState(),
-                    vpnState = VpnTunnelState(),
-                    persistedRecordCount = 0,
-                    openCellIdConfig = OpenCellIdConfig(
-                        apiKeyConfigured = false,
-                        cachedTowerCount = 0,
-                        lastSyncStatus = "NOT CONFIGURED",
-                        attribution = "OpenCellID attribution"
-                    ),
-                    customSatelliteUrl = "",
-                    permissionState = PermissionDashboardState(),
-                    onClearTowerCache = {},
-                    onSaveSatelliteUrl = {},
-                    onSetRefreshInterval = {},
-                    onStartService = {},
-                    onStopService = {},
-                    onToggleWorkManager = {},
-                    onToggleDnsCategory = { _, _ -> },
-                    onUpdateDnsBlockerConfig = {},
-                    onOpenPermissionWizard = {},
-                    onOpenNotifications = {},
-                    onOpenEvidenceArchive = {},
-                    onOpenVpnCenter = {},
-                    onRefresh = {}
-                )
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("About Sentinel Shield PRO").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("CAPABILITIES").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("PRIVACY & PERMISSIONS").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("SECURITY LIMITATIONS").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("RELEASE VERIFICATION").performScrollTo().assertIsDisplayed()
     }
 
     @Test

@@ -1,0 +1,2 @@
+2bc39cf999c1dfa5028c63303d1fd7acc67d2b4cf5e5bc5c9cc675c68dc55c46  SentinelShieldPRO-1.0.0-release.apk
+23d3f44a4a24d1c40ec8eea80b0d84796b317b7a417d00a71889b2d5d31183cf  SentinelShieldPRO-1.0.0-release.aab

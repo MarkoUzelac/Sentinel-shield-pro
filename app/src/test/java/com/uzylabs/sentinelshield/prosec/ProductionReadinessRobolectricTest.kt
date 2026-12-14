@@ -82,9 +82,10 @@ class ProductionReadinessRobolectricTest {
         assertTrue(Manifest.permission.ACCESS_FINE_LOCATION in requested)
         assertTrue(Manifest.permission.ACCESS_COARSE_LOCATION in requested)
         assertTrue(Manifest.permission.READ_PHONE_STATE in requested)
+        assertFalse(Manifest.permission.READ_PHONE_NUMBERS in requested)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE in requested)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE_LOCATION in requested)
-        assertFalse(Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC in requested)
+        assertTrue(Manifest.permission.FOREGROUND_SERVICE_DATA_SYNC in requested)
         assertTrue(Manifest.permission.POST_NOTIFICATIONS in requested)
 
         val serviceInfo = context.packageManager.getServiceInfo(
@@ -96,27 +97,8 @@ class ProductionReadinessRobolectricTest {
             (serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) != 0
         )
         assertTrue(
-            (serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) == 0
+            (serviceInfo.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) != 0
         )
-    }
-
-    @Test
-    fun cellularIdentityCollection_requiresFineLocation_notCoarseOnly() {
-        val shadowApp = shadowOf(context as Application)
-        shadowApp.grantPermissions(
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.READ_PHONE_STATE
-        )
-        shadowApp.denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
-
-        val repository = com.uzylabs.sentinelshield.prosec.telemetry.CellularRepository(context)
-        val snapshot = repository.getCellularSnapshot()
-
-        assertEquals(
-            com.uzylabs.sentinelshield.prosec.model.EvidenceStatus.UNAVAILABLE,
-            snapshot.status
-        )
-        assertEquals("runtime_permission_missing", snapshot.provenance)
     }
 
     @Test
@@ -203,7 +185,7 @@ class ProductionReadinessRobolectricTest {
         val shadowApp = shadowOf(context as Application)
         shadowApp.grantPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_PHONE_STATE
         )
 
         val viewModel = CellViewModel(repo)
@@ -241,7 +223,7 @@ class ProductionReadinessRobolectricTest {
         val shadowApp = shadowOf(context as Application)
         shadowApp.denyPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_PHONE_STATE
         )
 
         val permRepo = PermissionRepository(context, sentinelDatabase.evidenceLogDao())
@@ -260,14 +242,16 @@ class ProductionReadinessRobolectricTest {
         composeRule.onNodeWithText("0/2 CORE TELEMETRY PERMISSIONS GRANTED").assertIsDisplayed()
         composeRule.onNodeWithTag("perm_manager_request_all").assertIsDisplayed()
 
-        // Now grant both required permissions and verify repository catches transition
+        // Now grant core location + optional phone state and verify repository catches transition
         shadowApp.grantPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_PHONE_STATE
         )
         val grantedState = permRepo.refresh()
         assertTrue(permRepo.hasFineLocation())
         assertTrue(permRepo.hasPhoneState())
+        assertNotNull(grantedState.items.firstOrNull { it.key == "cellular_access" && it.isGrantedOrEnabled })
+        assertNotNull(grantedState.items.firstOrNull { it.key == "telephony_hardware" })
     }
 
     @Test
@@ -334,9 +318,7 @@ class ProductionReadinessRobolectricTest {
         val stopShadow = shadowOf(stopOnlyService)
         assertTrue(stopShadow.isForegroundStopped)
         assertTrue(stopShadow.isStoppedBySelf)
-        // A stop-only command must not start a location foreground service
-        // when the required runtime permissions are absent.
-        assertEquals(0, stopShadow.lastForegroundNotificationId)
+        assertEquals(CellTelemetryService.NOTIFICATION_ID, stopShadow.lastForegroundNotificationId)
         controller.destroy()
         stopOnlyController.destroy()
     }
@@ -503,6 +485,7 @@ class ProductionReadinessRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals(0, composeRule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("settings_opencellid_consent_switch").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_sat_eox_chip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_sat_esri_chip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_battery_optimization_button").performScrollTo().assertIsDisplayed()

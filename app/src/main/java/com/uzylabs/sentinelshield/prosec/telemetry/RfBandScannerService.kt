@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.location.LocationManager
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
@@ -16,6 +17,7 @@ import android.telephony.TelephonyManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.uzylabs.sentinelshield.prosec.MainActivity
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
 import com.uzylabs.sentinelshield.prosec.data.local.SentinelDatabase
@@ -72,6 +74,9 @@ class RfBandScannerService : Service() {
     @Volatile
     private var activeStartId = 0
 
+    @Volatile
+    private var isContinuousMode = false
+
     override fun onCreate() {
         super.onCreate()
         cellularRepository = CellularRepository(applicationContext)
@@ -107,12 +112,33 @@ class RfBandScannerService : Service() {
                     return@withLock START_NOT_STICKY
                 }
 
+                if (!cellularRepository.hasLocationPermissionForCellInfo()) {
+                    stopScanningLocked(
+                        diagnosticNote = "ACCESS_FINE_LOCATION permission required for RF band & CellInfo scan."
+                    )
+                    stopForegroundAndSelfLocked()
+                    return@withLock START_NOT_STICKY
+                }
+
+                if (!isLocationEnabled(applicationContext)) {
+                    stopScanningLocked(
+                        diagnosticNote = "System Location Services are disabled. Enable Location to scan RF bands."
+                    )
+                    stopForegroundAndSelfLocked()
+                    return@withLock START_NOT_STICKY
+                }
+
+                val continuous = action == ACTION_START_CONTINUOUS
+                if (isScanning && !isStopping && activeScanJob?.isActive == true && isContinuousMode == continuous) {
+                    return@withLock if (continuous) START_STICKY else START_NOT_STICKY
+                }
+
                 isStopping = false
                 isScanning = true
+                isContinuousMode = continuous
                 activeStartId = startId
                 activeScanJob?.cancel()
 
-                val continuous = action == ACTION_START_CONTINUOUS
                 sharedRepository.setRfBandScanning(
                     isScanning = true,
                     diagnosticNote = if (continuous) "Continuous RF band sweep active" else "Scanning local RF bands..."
@@ -134,6 +160,7 @@ class RfBandScannerService : Service() {
                             stateMutex.withLock {
                                 if (activeStartId == startId) {
                                     isScanning = false
+                                    isContinuousMode = false
                                     sharedRepository.setRfBandScanning(isScanning = false)
                                     stopForegroundAndSelfLocked()
                                 }
@@ -144,7 +171,7 @@ class RfBandScannerService : Service() {
                     } catch (e: SecurityException) {
                         handleScanFailure(
                             startId,
-                            "Permission denied during RF band scan: ${e.message ?: "ACCESS_FINE_LOCATION / READ_PHONE_STATE required"}"
+                            "Permission denied during RF band scan: ${e.message ?: "ACCESS_FINE_LOCATION required"}"
                         )
                     } catch (e: Exception) {
                         handleScanFailure(
@@ -173,8 +200,14 @@ class RfBandScannerService : Service() {
 
         val wifiEvidence = runCatching { wifiCollector.collect() }.getOrNull()
         val diagnostic = when {
-            !cellularRepository.hasFineLocationPermission() || !cellularRepository.hasPhoneStatePermission() ->
-                "Location and Phone State permissions required to query cellular bands & towers."
+            !cellularRepository.hasLocationPermissionForCellInfo() ->
+                "Precise location permission (ACCESS_FINE_LOCATION) required to query cellular bands & Wi-Fi spectrum."
+            !isLocationEnabled(applicationContext) ->
+                "System Location Services are disabled. Enable Location to scan cellular & Wi-Fi RF bands."
+            !cellularRepository.hasTelephonyHardware() ->
+                "Cellular radio hardware unsupported on this device (Wi-Fi spectrum scan only)."
+            cellularSnapshot.provenance == "telephony_security_exception" ->
+                "Android SecurityException blocked reading modem CellInfo."
             cellularSnapshot.cells.isEmpty() ->
                 "Modem reported 0 cells (${cellularSnapshot.provenance})."
             else -> null
@@ -198,8 +231,9 @@ class RfBandScannerService : Service() {
     private suspend fun captureFreshCellularSnapshot(): CellularSnapshot {
         val tm = telephonyManager
         val canQueryModem = tm != null &&
-            cellularRepository.hasFineLocationPermission() &&
-            cellularRepository.hasPhoneStatePermission()
+            cellularRepository.hasTelephonyHardware() &&
+            cellularRepository.hasLocationPermissionForCellInfo() &&
+            isLocationEnabled(applicationContext)
 
         if (!canQueryModem || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return cellularRepository.getCellularSnapshot()
@@ -313,6 +347,7 @@ class RfBandScannerService : Service() {
     private fun stopScanningLocked(diagnosticNote: String? = null) {
         isStopping = true
         isScanning = false
+        isContinuousMode = false
         activeScanJob?.cancel()
         activeScanJob = null
         sharedRepository.setRfBandScanning(isScanning = false, diagnosticNote = diagnosticNote)
@@ -429,37 +464,55 @@ class RfBandScannerService : Service() {
         const val EXTRA_ACTIVE_BAND_COUNT = "extra_active_band_count"
         const val EXTRA_SERVING_BAND = "extra_serving_band"
 
+        fun isLocationEnabled(context: Context): Boolean {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
+            return LocationManagerCompat.isLocationEnabled(lm)
+        }
+
         fun startScan(context: Context, continuous: Boolean = false) {
+            val cellularRepo = CellularRepository(context.applicationContext)
+            val telemetryRepo = SentinelTelemetryRepository.getInstance(context.applicationContext)
+            if (!cellularRepo.hasLocationPermissionForCellInfo()) {
+                telemetryRepo.setRfBandScanning(
+                    isScanning = false,
+                    diagnosticNote = "Precise location permission (ACCESS_FINE_LOCATION) required for RF Band Scanner."
+                )
+                return
+            }
+            if (!isLocationEnabled(context.applicationContext)) {
+                telemetryRepo.setRfBandScanning(
+                    isScanning = false,
+                    diagnosticNote = "Location Services are disabled. Enable Location in device settings before scanning."
+                )
+                return
+            }
+
             val intent = Intent(context, RfBandScannerService::class.java).apply {
                 action = if (continuous) ACTION_START_CONTINUOUS else ACTION_SCAN_ONCE
             }
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (_: SecurityException) {
-                SentinelTelemetryRepository.getInstance(context).setRfBandScanning(
+                telemetryRepo.setRfBandScanning(
                     isScanning = false,
-                    diagnosticNote = "Permission denied starting RF Band Scanner service."
+                    diagnosticNote = "SecurityException starting Location Foreground Service for RF Band Scanner."
                 )
             } catch (_: IllegalStateException) {
-                SentinelTelemetryRepository.getInstance(context).setRfBandScanning(
+                telemetryRepo.setRfBandScanning(
                     isScanning = false,
-                    diagnosticNote = "OS blocked background RF Band Scanner launch."
+                    diagnosticNote = "OS background restriction blocked RF Band Scanner foreground launch."
                 )
-            } catch (_: Exception) {
-                SentinelTelemetryRepository.getInstance(context).setRfBandScanning(isScanning = false)
+            } catch (e: Exception) {
+                telemetryRepo.setRfBandScanning(
+                    isScanning = false,
+                    diagnosticNote = "Unable to start RF Band Scanner (${e.javaClass.simpleName})."
+                )
             }
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, RfBandScannerService::class.java).apply {
-                action = ACTION_STOP_SCAN
-            }
-            try {
-                context.startService(intent)
-            } catch (_: Exception) {
-                runCatching { context.stopService(Intent(context, RfBandScannerService::class.java)) }
-                SentinelTelemetryRepository.getInstance(context).setRfBandScanning(isScanning = false)
-            }
+            runCatching { context.stopService(Intent(context, RfBandScannerService::class.java)) }
+            SentinelTelemetryRepository.getInstance(context.applicationContext).setRfBandScanning(isScanning = false)
         }
     }
 }

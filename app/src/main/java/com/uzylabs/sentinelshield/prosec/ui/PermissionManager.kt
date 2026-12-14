@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -91,11 +91,10 @@ enum class ManagedPermissionFeature(
     ),
     PHONE_STATE(
         permission = Manifest.permission.READ_PHONE_STATE,
-        title = "Cellular Radio & Phone State",
-        description = "Allows inspecting network generation (2G/3G/LTE/5G NR), MCC/MNC codes, and radio transitions.",
-        impact = "Required for TelephonyManager telemetry and 2G downgrade alerts."
+        title = "SIM & Subscription Metadata (Optional)",
+        description = "Allows reading SIM carrier names, slot indices, and TelephonyCallback ServiceState metadata.",
+        impact = "Optional for SIM metadata; CellInfo tower radar uses Precise Location."
     )
-
 }
 
 enum class RuntimeGrantDisposition {
@@ -154,7 +153,7 @@ class PermissionManagerController(
 
 /**
  * Creates and remembers a lifecycle-aware [PermissionManagerController] handling
- * `ACCESS_FINE_LOCATION` and `READ_PHONE_STATE` runtime requests
+ * `ACCESS_FINE_LOCATION` and optional `READ_PHONE_STATE` runtime requests
  * via Activity Result APIs without repetitive background prompting.
  */
 @Composable

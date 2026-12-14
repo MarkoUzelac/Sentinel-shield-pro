@@ -30,7 +30,7 @@ class CellTelemetryWorker(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val cellularRepo = CellularRepository(applicationContext)
-        if (!cellularRepo.hasFineLocationPermission() || !cellularRepo.hasPhoneStatePermission()) {
+        if (!cellularRepo.hasTelephonyHardware() || !cellularRepo.hasLocationPermissionForCellInfo()) {
             return@withContext Result.success(
                 workDataOf(KEY_SYNCED_CELL_COUNT to 0)
             )

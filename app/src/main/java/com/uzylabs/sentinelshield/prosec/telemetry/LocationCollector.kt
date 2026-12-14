@@ -188,39 +188,26 @@ class LocationCollector(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
+    @Synchronized
     fun startListening() {
         if (!hasLocationPermission()) {
-            _gpsEvidence.value = _gpsEvidence.value.copy(
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "runtime_permission_missing",
-                capturedAt = formatUtcTimestamp(System.currentTimeMillis())
-            )
-            _gnssEvidence.value = _gnssEvidence.value.copy(
-                status = EvidenceStatus.UNAVAILABLE,
-                isGnssEnabled = isLocationEnabled(),
-                provenance = "runtime_permission_missing",
-                capturedAt = formatUtcTimestamp(System.currentTimeMillis())
-            )
+            stopListeningLocked()
+            emitUnavailableLocation("runtime_permission_missing", isGnssEnabled = isLocationEnabled())
             return
         }
 
         if (!isLocationEnabled()) {
-            _gpsEvidence.value = _gpsEvidence.value.copy(
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "location_services_disabled_in_android_settings",
-                capturedAt = formatUtcTimestamp(System.currentTimeMillis())
-            )
-            _gnssEvidence.value = _gnssEvidence.value.copy(
-                status = EvidenceStatus.UNAVAILABLE,
-                isGnssEnabled = false,
-                provenance = "location_services_disabled_in_android_settings",
-                capturedAt = formatUtcTimestamp(System.currentTimeMillis())
-            )
+            stopListeningLocked()
+            emitUnavailableLocation("location_services_disabled_in_android_settings", isGnssEnabled = false)
             return
         }
 
         if (isListening) return
-        val lm = locationManager ?: return
+        val lm = locationManager
+        if (lm == null) {
+            emitUnavailableLocation("location_service_unavailable", isGnssEnabled = false)
+            return
+        }
 
         try {
             if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
@@ -241,11 +228,13 @@ class LocationCollector(private val context: Context) {
                     Looper.getMainLooper()
                 )
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                lm.registerGnssStatusCallback(gnssExecutor, gnssStatusCallback)
-            } else {
-                @Suppress("DEPRECATION")
-                lm.registerGnssStatusCallback(gnssStatusCallback)
+            if (!gnssExecutor.isShutdown) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    lm.registerGnssStatusCallback(gnssExecutor, gnssStatusCallback)
+                } else {
+                    @Suppress("DEPRECATION")
+                    lm.registerGnssStatusCallback(gnssStatusCallback)
+                }
             }
 
             if (hasFineLocation() || hasLocationPermission()) {
@@ -255,7 +244,7 @@ class LocationCollector(private val context: Context) {
                     .build()
                 fusedClient?.requestLocationUpdates(request, fusedCallback, Looper.getMainLooper())
                 fusedClient?.lastLocation?.addOnSuccessListener { loc ->
-                    if (loc != null) {
+                    if (loc != null && isValidAndroidLocation(loc)) {
                         val current = lastBestLocation
                         if (current == null || loc.elapsedRealtimeNanos > current.elapsedRealtimeNanos) {
                             onNewLocation(loc, "FusedLocationProvider/${loc.provider ?: "fused"}")
@@ -265,16 +254,24 @@ class LocationCollector(private val context: Context) {
             }
             isListening = true
         } catch (_: SecurityException) {
-            isListening = false
+            stopListeningLocked()
+            emitUnavailableLocation("runtime_permission_missing", isGnssEnabled = isLocationEnabled())
+            return
         } catch (_: Exception) {
-            isListening = false
+            stopListeningLocked()
+            emitUnavailableLocation("location_listener_registration_failed", isGnssEnabled = isLocationEnabled())
+            return
         }
 
         refreshStateSnapshot()
     }
 
+    @Synchronized
     fun stopListening() {
-        if (!isListening) return
+        stopListeningLocked()
+    }
+
+    private fun stopListeningLocked() {
         val lm = locationManager
         try {
             runCatching { lm?.removeUpdates(lmListener) }
@@ -292,55 +289,81 @@ class LocationCollector(private val context: Context) {
         return refreshStateSnapshot()
     }
 
+    private fun emitUnavailableLocation(provenance: String, isGnssEnabled: Boolean) {
+        val capturedAt = formatUtcTimestamp(System.currentTimeMillis())
+        lastBestLocation = null
+        lastSatellitesUsedInFix = null
+        _gpsEvidence.value = GpsEvidence(
+            source = "Android LocationManager/FusedLocation",
+            capturedAt = capturedAt,
+            status = EvidenceStatus.UNAVAILABLE,
+            provenance = provenance,
+            freshnessMs = null
+        )
+        _gnssEvidence.value = _gnssEvidence.value.copy(
+            status = EvidenceStatus.UNAVAILABLE,
+            isGnssEnabled = isGnssEnabled,
+            satellitesInView = 0,
+            satellitesUsedInFix = 0,
+            satellites = emptyList(),
+            constellationCounts = emptyMap(),
+            provenance = provenance,
+            capturedAt = capturedAt
+        )
+    }
+
     @SuppressLint("MissingPermission")
+    @Synchronized
     private fun refreshStateSnapshot(): GpsEvidence {
         val capturedAt = formatUtcTimestamp(System.currentTimeMillis())
         if (!hasLocationPermission()) {
-            val res = GpsEvidence(
-                source = "Android LocationManager/FusedLocation",
-                capturedAt = capturedAt,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "runtime_permission_missing",
-                freshnessMs = null
-            )
-            _gpsEvidence.value = res
-            return res
+            stopListeningLocked()
+            emitUnavailableLocation("runtime_permission_missing", isGnssEnabled = isLocationEnabled())
+            return _gpsEvidence.value
         }
 
         val lm = locationManager
         if (lm == null) {
-            val res = GpsEvidence(
-                source = "Android LocationManager",
-                capturedAt = capturedAt,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "location_service_unavailable",
-                freshnessMs = null
-            )
-            _gpsEvidence.value = res
-            return res
+            stopListeningLocked()
+            emitUnavailableLocation("location_service_unavailable", isGnssEnabled = false)
+            return _gpsEvidence.value
         }
 
         if (!isLocationEnabled()) {
-            val res = GpsEvidence(
-                source = "Android LocationManager",
-                capturedAt = capturedAt,
-                status = EvidenceStatus.UNAVAILABLE,
-                provenance = "all_location_providers_disabled",
-                freshnessMs = null
-            )
-            _gpsEvidence.value = res
-            return res
+            stopListeningLocked()
+            emitUnavailableLocation("all_location_providers_disabled", isGnssEnabled = false)
+            return _gpsEvidence.value
         }
 
-        var best = lastBestLocation
-        for (provider in lm.getProviders(true)) {
+        var best = lastBestLocation?.takeIf { isValidAndroidLocation(it) }
+        val providers = try {
+            lm.getProviders(true)
+        } catch (_: SecurityException) {
+            stopListeningLocked()
+            emitUnavailableLocation("runtime_permission_missing", isGnssEnabled = isLocationEnabled())
+            return _gpsEvidence.value
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        for (provider in providers) {
             val loc = try {
                 lm.getLastKnownLocation(provider)
+            } catch (_: SecurityException) {
+                stopListeningLocked()
+                emitUnavailableLocation("runtime_permission_missing", isGnssEnabled = isLocationEnabled())
+                return _gpsEvidence.value
             } catch (_: Exception) {
                 null
             }
-            if (loc != null && (best == null || loc.elapsedRealtimeNanos > best.elapsedRealtimeNanos + 5_000_000_000L || loc.accuracy < best.accuracy)) {
-                best = loc
+            if (loc != null && isValidAndroidLocation(loc)) {
+                val curBest = best
+                if (curBest == null ||
+                    loc.elapsedRealtimeNanos > curBest.elapsedRealtimeNanos + 5_000_000_000L ||
+                    (loc.hasAccuracy() && curBest.hasAccuracy() && loc.accuracy < curBest.accuracy)
+                ) {
+                    best = loc
+                }
             }
         }
 
@@ -361,12 +384,36 @@ class LocationCollector(private val context: Context) {
     }
 
     private fun onNewLocation(location: Location, sourceLabel: String): GpsEvidence {
-        lastBestLocation = location
         val capturedAt = formatUtcTimestamp(System.currentTimeMillis())
+        if (!hasLocationPermission()) {
+            stopListeningLocked()
+            emitUnavailableLocation("runtime_permission_missing", isGnssEnabled = isLocationEnabled())
+            return _gpsEvidence.value
+        }
+        if (!isLocationEnabled()) {
+            stopListeningLocked()
+            emitUnavailableLocation("all_location_providers_disabled", isGnssEnabled = false)
+            return _gpsEvidence.value
+        }
+        if (!isValidAndroidLocation(location)) {
+            val res = GpsEvidence(
+                source = sourceLabel,
+                capturedAt = capturedAt,
+                status = EvidenceStatus.UNAVAILABLE,
+                provenance = "invalid_non_finite_coordinates",
+                freshnessMs = null
+            )
+            _gpsEvidence.value = res
+            return res
+        }
+
         val nowElapsedMs = SystemClock.elapsedRealtime()
         val locElapsedMs = location.elapsedRealtimeNanos / 1_000_000L
         val ageMs = (nowElapsedMs - locElapsedMs).coerceAtLeast(0L)
-        val status = if (ageMs <= 300_000L) EvidenceStatus.ACTIVE else EvidenceStatus.STALE
+        val status = if (ageMs <= STALE_FIX_THRESHOLD_MS) EvidenceStatus.ACTIVE else EvidenceStatus.STALE
+        if (status == EvidenceStatus.ACTIVE) {
+            lastBestLocation = location
+        }
         val sats = lastSatellitesUsedInFix
             ?: location.extras?.getInt("satellites")?.takeIf { it > 0 }
         val isMocked = isLocationMocked(location)
@@ -375,20 +422,27 @@ class LocationCollector(private val context: Context) {
             source = sourceLabel,
             capturedAt = capturedAt,
             status = status,
-            provenance = if (isMocked) "emulated_or_mock_location_provider" else "device_observed_gnss",
+            provenance = when {
+                status == EvidenceStatus.STALE -> "stale_location_fix_excluded_from_live_radar"
+                isMocked -> "emulated_or_mock_location_provider"
+                else -> "device_observed_gnss"
+            },
             freshnessMs = ageMs,
             latitude = location.latitude,
             longitude = location.longitude,
-            accuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
-            altitudeMeters = if (location.hasAltitude()) location.altitude else null,
-            speedMps = if (location.hasSpeed()) location.speed else null,
-            bearingDeg = if (location.hasBearing()) location.bearing else null,
+            accuracyMeters = if (location.hasAccuracy()) location.accuracy.takeIf { it.isFinite() && it >= 0f } else null,
+            altitudeMeters = if (location.hasAltitude()) location.altitude.takeIf { it.isFinite() } else null,
+            speedMps = if (location.hasSpeed()) location.speed.takeIf { it.isFinite() && it >= 0f } else null,
+            bearingDeg = if (location.hasBearing()) location.bearing.takeIf { it.isFinite() } else null,
             provider = location.provider,
             satellitesCount = sats
         )
         _gpsEvidence.value = evidence
         return evidence
     }
+
+    private fun isValidAndroidLocation(location: Location): Boolean =
+        GeospatialEngine.isValidCoordinate(location.latitude, location.longitude)
 
     private fun isLocationMocked(location: Location): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -405,6 +459,10 @@ class LocationCollector(private val context: Context) {
         if (used != null && current.satellitesCount != used) {
             _gpsEvidence.value = current.copy(satellitesCount = used)
         }
+    }
+
+    private companion object {
+        private const val STALE_FIX_THRESHOLD_MS = 300_000L
     }
 
     private fun mapConstellation(type: Int): String = when (type) {

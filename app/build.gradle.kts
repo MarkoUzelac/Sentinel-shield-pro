@@ -53,7 +53,7 @@ val resolvedVersionCode = providers.provider {
   if (!override.isNullOrBlank() || git.isNotEmpty()) {
     semverCode(resolvedVersionName.get())
   } else {
-    1
+    semverCode(resolvedVersionName.get())
   }
 }
 
@@ -75,14 +75,14 @@ val releaseKeyAlias = providers.environmentVariable("KEY_ALIAS")
   .orElse(providers.gradleProperty("KEY_ALIAS"))
   .map { it.trim() }
   .filter { it.isNotEmpty() }
-  .orElse("sentinelshieldpro-release")
+  .orElse("upload")
 
 val releaseKeyPassword = providers.environmentVariable("KEY_PASSWORD")
   .orElse(providers.gradleProperty("KEY_PASSWORD"))
   .map { it.trim() }
   .filter { it.isNotEmpty() }
 
-val localDebugKeystore = rootProject.file("debug.keystore")
+val aiStudioDebugKeystore = rootProject.file("debug.keystore")
 
 android {
   namespace = "com.uzylabs.sentinelshield.prosec"
@@ -98,7 +98,7 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // debugConfig keeps the local development debug keystore when that file is present.
+  // debugConfig keeps the UZY LABS debug keystore when that file is present.
   // Release signing is taken from KEYSTORE_PATH / STORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
   // (environment or Gradle properties). The keystore is never committed.
   signingConfigs {
@@ -112,8 +112,8 @@ android {
       }
     }
     create("debugConfig") {
-      if (localDebugKeystore.exists()) {
-        storeFile = localDebugKeystore
+      if (aiStudioDebugKeystore.exists()) {
+        storeFile = aiStudioDebugKeystore
         storePassword = "android"
         keyAlias = "androiddebugkey"
         keyPassword = "android"
@@ -130,7 +130,7 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      signingConfig = if (localDebugKeystore.exists()) {
+      signingConfig = if (aiStudioDebugKeystore.exists()) {
         signingConfigs.getByName("debugConfig")
       } else {
         signingConfigs.getByName("debug")
