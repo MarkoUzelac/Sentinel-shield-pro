@@ -3,11 +3,13 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "npm run test:contract && npm run test:rules",
     "test:contract": "vitest run src/contract.test.ts",
-    "test:rules": "firebase emulators:exec --project demo-sentinelshield --only firestore \"vitest run src/rules.test.ts\"",
+    "test:rules": "firebase --config ../../firebase.json emulators:exec --project demo-sentinelshield --only firestore \"vitest run src/rules.test.ts\"",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
   },
