@@ -21,7 +21,7 @@ concurrency:
 jobs:
   test_build:
     name: Build, test and verify installable TEST APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
       FIREBASE_RECAPTCHA_SITE_KEY: ${{ secrets.FIREBASE_RECAPTCHA_SITE_KEY }}
