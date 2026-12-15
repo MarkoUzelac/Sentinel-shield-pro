@@ -1,135 +1,20 @@
-name: Sentinel Shield PRO — Test Build
+name: Sentinel Shield PRO Test Build (retired)
 
+# The canonical Android build/test/lint/Debug APK pipeline is
+# .github/workflows/release.yml. Keep this workflow inert to avoid duplicate
+# runners and competing artifact names while preserving its historical file path.
 on:
-  push:
-    branches:
-      - main
-      - 'work/**'
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: sentinel-test-build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  test_build:
-    name: Build, test and verify installable TEST APK
+  retired:
+    name: Retired — use Android CI & Signed Release
     runs-on: ubuntu-latest
-    timeout-minutes: 75
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.3.1"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-
-      - name: Install Android SDK packages
-        shell: bash
+      - name: Explain canonical workflow
         run: |
-          set -euo pipefail
-          sdkmanager --licenses </dev/null || true
-          sdkmanager --install "platform-tools"
-          sdkmanager --install "platforms;android-36"
-          sdkmanager --install "platforms;android-36.1"
-          sdkmanager --install "build-tools;36.0.0"
-
-      - name: Generate ephemeral debug keystore when missing
-        shell: bash
-        run: scripts/ensure-debug-keystore.sh
-
-      - name: Build debug APK, run unit tests and lint
-        run: |
-          gradle :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
-
-      - name: Verify TEST APK and prepare checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          APK_SOURCE="app/build/outputs/apk/debug/app-debug.apk"
-          METADATA_SOURCE="app/build/outputs/apk/debug/output-metadata.json"
-          test -s "$APK_SOURCE"
-          test -s "$METADATA_SOURCE"
-
-          VERSION_NAME="$(jq -r '.elements[0].versionName' "$METADATA_SOURCE")"
-          VERSION_CODE="$(jq -r '.elements[0].versionCode' "$METADATA_SOURCE")"
-          test -n "$VERSION_NAME"
-          test -n "$VERSION_CODE"
-
-          BUILD_TOOLS="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-          APKSIGNER="${BUILD_TOOLS}/apksigner"
-          AAPT="${BUILD_TOOLS}/aapt"
-          ZIPALIGN="${BUILD_TOOLS}/zipalign"
-          test -x "$APKSIGNER"
-          test -x "$AAPT"
-          test -x "$ZIPALIGN"
-
-          BADGING="$("$AAPT" dump badging "$APK_SOURCE")"
-          grep -Fq "package: name='com.uzylabs.sentinelshield.prosec'" <<< "$BADGING"
-          grep -Fq "versionCode='${VERSION_CODE}'" <<< "$BADGING"
-          grep -Fq "versionName='${VERSION_NAME}'" <<< "$BADGING"
-          grep -q '^sdkVersion:' <<< "$BADGING"
-          grep -q '^targetSdkVersion:' <<< "$BADGING"
-          grep -q 'application-debuggable' <<< "$BADGING"
-
-          mkdir -p dist
-          APK_NAME="SentinelShieldPRO-${VERSION_NAME}-TEST-debug.apk"
-          cp "$APK_SOURCE" "dist/$APK_NAME"
-
-          "$ZIPALIGN" -c -v 4 "dist/$APK_NAME"
-          "$APKSIGNER" verify --verbose --print-certs "dist/$APK_NAME" > dist/APK-SIGNATURE.txt 2>&1
-          test -s dist/APK-SIGNATURE.txt
-
-          {
-            echo "Product: Sentinel Shield PRO"
-            echo "Artifact class: TEST BUILD — DEBUG APK (not production)"
-            echo "Package ID: com.uzylabs.sentinelshield.prosec"
-            echo "Version name: $VERSION_NAME"
-            echo "Version code: $VERSION_CODE"
-            echo "Git commit: $GITHUB_SHA"
-            echo "Git ref: $GITHUB_REF"
-            echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            echo "Signing: Android Gradle debug signing; not the production signing identity"
-            echo "Compatibility: Do not assume update compatibility with a production-signed install or future runner-generated debug keys."
-          } > dist/BUILD-METADATA.txt
-
-          (
-            cd dist
-            sha256sum "$APK_NAME" > SHA256SUMS.txt
-            sha256sum -c SHA256SUMS.txt
-          )
-
-      - name: Upload TEST APK and verification reports
-        uses: actions/upload-artifact@v4
-        with:
-          name: sentinel-shield-test-${{ github.run_number }}
-          path: |
-            dist/*.apk
-            dist/SHA256SUMS.txt
-            dist/BUILD-METADATA.txt
-            dist/APK-SIGNATURE.txt
-            app/build/reports/lint-results-debug.html
-            app/build/reports/lint-results-debug.txt
-            app/build/test-results/testDebugUnitTest/
-          if-no-files-found: error
-          retention-days: 30
+          echo "This workflow was consolidated into .github/workflows/release.yml."
+          echo "Run the canonical Android CI & Signed Release workflow instead."
