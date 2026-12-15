@@ -18,6 +18,9 @@ interface CachedCellTowerDao {
     @Query("SELECT * FROM cached_cell_towers WHERE latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY fetchedAtMs DESC LIMIT :limit")
     fun observeVerifiedTowers(limit: Int = 200): Flow<List<CachedCellTowerEntity>>
 
+    @Query("SELECT * FROM cached_cell_towers ORDER BY fetchedAtMs DESC LIMIT :limit")
+    suspend fun getCachedTowersSnapshot(limit: Int = 500): List<CachedCellTowerEntity>
+
     @Query("SELECT COUNT(*) FROM cached_cell_towers WHERE latitude IS NOT NULL AND longitude IS NOT NULL")
     fun observeLocatedTowerCount(): Flow<Int>
 

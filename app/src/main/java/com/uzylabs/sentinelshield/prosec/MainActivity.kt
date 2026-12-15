@@ -757,6 +757,7 @@ fun SentinelMainApp(
                                 onClearAll = { viewModel.clearAllEvidence() },
                                 onExportCsv = { cb -> viewModel.exportEvidenceCsv(cb) },
                                 onExportPdf = { cb -> viewModel.exportEvidencePdf(cb) },
+                                onExportForensics = { format, cb -> viewModel.exportForensics(format, cb) },
                                 cloudSyncSummary = cloudSyncSummary
                             )
                             CommandSubTab.ALERTS -> NotificationCenterScreen(

@@ -735,6 +735,21 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun exportForensics(format: String, onExportReady: (Intent) -> Unit) {
+        viewModelScope.launch {
+            val telemetryLogs = database.cellDao().getRecentCellsSnapshot(1000)
+            val cachedTowers = database.cachedCellTowerDao().getCachedTowersSnapshot(500)
+            val file: File = if (format.equals("JSON", ignoreCase = true)) {
+                exportManager.exportForensicsToJson(telemetryLogs, cachedTowers)
+            } else {
+                exportManager.exportForensicsToCsv(telemetryLogs, cachedTowers)
+            }
+            val mime = if (format.equals("JSON", ignoreCase = true)) "application/json" else "text/csv"
+            val title = if (format.equals("JSON", ignoreCase = true)) "Sentinel Shield Forensic JSON" else "Sentinel Shield Forensic CSV"
+            onExportReady(exportManager.buildShareIntent(file, mime, title))
+        }
+    }
+
     fun startTelemetryService() = CellTelemetryService.start(getApplication())
     fun stopTelemetryService() = CellTelemetryService.stop(getApplication())
     fun startRfBandScan(continuous: Boolean = false) = RfBandScannerService.startScan(getApplication(), continuous)

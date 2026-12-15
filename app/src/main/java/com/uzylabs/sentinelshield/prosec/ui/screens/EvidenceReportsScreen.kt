@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -42,11 +43,13 @@ fun EvidenceReportsScreen(
     onClearAll: () -> Unit,
     onExportCsv: ((Intent) -> Unit) -> Unit,
     onExportPdf: ((Intent) -> Unit) -> Unit,
+    onExportForensics: (((String, (Intent) -> Unit) -> Unit))? = null,
     cloudSyncSummary: CloudSyncSummary = CloudSyncSummary(),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showConfirmClear by remember { mutableStateOf(false) }
+    var showForensicExportDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -141,8 +144,8 @@ fun EvidenceReportsScreen(
                 }
             }
 
-            // CSV / PDF Export Actions
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // CSV / PDF / FORENSIC Export Actions
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(
                     onClick = {
                         onExportCsv { shareIntent ->
@@ -156,9 +159,9 @@ fun EvidenceReportsScreen(
                         .heightIn(min = 48.dp)
                         .testTag("export_csv_button")
                 ) {
-                    Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("EXPORT CSV", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("LOGS CSV", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Button(
                     onClick = {
@@ -166,16 +169,29 @@ fun EvidenceReportsScreen(
                             context.startActivity(Intent.createChooser(shareIntent, "Share Audit PDF"))
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PhosphorPrimary, contentColor = PhosphorBgPrimary),
+                    colors = ButtonDefaults.buttonColors(containerColor = PhosphorSurfaceElevated, contentColor = PhosphorPrimary),
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .heightIn(min = 48.dp)
                         .testTag("export_pdf_button")
                 ) {
-                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("EXPORT PDF", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("AUDIT PDF", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Button(
+                    onClick = { showForensicExportDialog = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = PhosphorPrimary, contentColor = PhosphorBgPrimary),
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("export_forensics_button")
+                ) {
+                    Icon(Icons.Default.FolderShared, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("FORENSICS", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
@@ -279,6 +295,73 @@ fun EvidenceReportsScreen(
                     Text("CANCEL")
                 }
             }
+        )
+    }
+
+    if (showForensicExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showForensicExportDialog = false },
+            title = {
+                Text(
+                    text = "Export Cellular Forensics & Towers",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = PhosphorPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Package recorded cellular telemetry observations and OpenCellID database tower history with SHA-256 cryptographic integrity hash for external forensic analysis.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PhosphorTextSecondary
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                showForensicExportDialog = false
+                                onExportForensics?.invoke("JSON") { shareIntent ->
+                                    context.startActivity(Intent.createChooser(shareIntent, "Share Forensic JSON"))
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = PhosphorCyan, contentColor = PhosphorBgPrimary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("export_forensic_json_btn")
+                        ) {
+                            Text("JSON FORMAT", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+                        Button(
+                            onClick = {
+                                showForensicExportDialog = false
+                                onExportForensics?.invoke("CSV") { shareIntent ->
+                                    context.startActivity(Intent.createChooser(shareIntent, "Share Forensic CSV"))
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = PhosphorPrimary, contentColor = PhosphorBgPrimary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("export_forensic_csv_btn")
+                        ) {
+                            Text("CSV FORMAT", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(
+                    onClick = { showForensicExportDialog = false },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("CANCEL", color = PhosphorTextSecondary, fontSize = 10.sp)
+                }
+            },
+            containerColor = PhosphorSurface,
+            textContentColor = PhosphorTextPrimary
         )
     }
 }

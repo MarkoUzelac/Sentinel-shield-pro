@@ -140,6 +140,9 @@ class MasterUpgradeUnitTests {
             override fun observeRecentCells(limit: Int): kotlinx.coroutines.flow.Flow<List<CellEntity>> =
                 backing.map { it.take(limit) }
 
+            override suspend fun getRecentCellsSnapshot(limit: Int): List<CellEntity> =
+                backing.value.take(limit)
+
             override fun observeHistoryForCell(cellKey: String, limit: Int): kotlinx.coroutines.flow.Flow<List<CellEntity>> =
                 backing.map { list -> list.filter { it.cellKey == cellKey }.take(limit) }
 

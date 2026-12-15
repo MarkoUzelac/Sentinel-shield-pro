@@ -23,6 +23,9 @@ interface CellDao {
     @Query("SELECT * FROM cell_telemetry ORDER BY timestampMs DESC LIMIT :limit")
     fun observeRecentCells(limit: Int = 200): Flow<List<CellEntity>>
 
+    @Query("SELECT * FROM cell_telemetry ORDER BY timestampMs DESC LIMIT :limit")
+    suspend fun getRecentCellsSnapshot(limit: Int = 1000): List<CellEntity>
+
     @Query("SELECT * FROM cell_telemetry WHERE cellKey = :cellKey ORDER BY timestampMs DESC LIMIT :limit")
     fun observeHistoryForCell(cellKey: String, limit: Int = 50): Flow<List<CellEntity>>
 

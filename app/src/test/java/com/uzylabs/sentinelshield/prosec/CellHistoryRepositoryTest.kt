@@ -34,6 +34,9 @@ class CellHistoryRepositoryTest {
         override fun observeRecentCells(limit: Int): Flow<List<RoomCellEntity>> =
             records.map { it.sortedByDescending { r -> r.timestampMs }.take(limit) }
 
+        override suspend fun getRecentCellsSnapshot(limit: Int): List<RoomCellEntity> =
+            records.value.sortedByDescending { r -> r.timestampMs }.take(limit)
+
         override fun observeHistoryForCell(cellKey: String, limit: Int): Flow<List<RoomCellEntity>> =
             records.map { it.filter { r -> r.cellKey == cellKey }.sortedByDescending { r -> r.timestampMs }.take(limit) }
 
