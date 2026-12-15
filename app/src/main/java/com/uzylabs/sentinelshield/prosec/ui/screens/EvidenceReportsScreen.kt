@@ -42,8 +42,8 @@ fun EvidenceReportsScreen(
     onClearAll: () -> Unit,
     onExportCsv: ((Intent) -> Unit) -> Unit,
     onExportPdf: ((Intent) -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
     cloudSyncSummary: CloudSyncSummary = CloudSyncSummary(),
-    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showConfirmClear by remember { mutableStateOf(false) }
