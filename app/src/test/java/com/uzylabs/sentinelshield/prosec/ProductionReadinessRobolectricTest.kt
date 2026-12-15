@@ -493,6 +493,9 @@ class ProductionReadinessRobolectricTest {
 
     @Test
     fun configureAppCheck_initializesSafelyAndPersistsDebugTokenWhenConfigured() {
+        assertNotNull(
+            com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory.getInstance()
+        )
         val intentWithToken = Intent().apply {
             putExtra("FIREBASE_APPCHECK_DEBUG_TOKEN", "debug-secret-token")
         }

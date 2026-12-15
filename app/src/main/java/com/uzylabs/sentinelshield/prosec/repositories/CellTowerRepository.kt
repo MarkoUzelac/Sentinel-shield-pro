@@ -50,6 +50,7 @@ class CellTowerRepository(
     private val keyPref = stringPreferencesKey("opencellid_api_key")
     private val keyPrimaryPref = stringPreferencesKey("opencellid_api_key_primary")
     private val keySecondaryPref = stringPreferencesKey("opencellid_api_key_secondary")
+    private val preferredTierPref = stringPreferencesKey("opencellid_preferred_tier")
     private val consentPref = booleanPreferencesKey("opencellid_external_lookup_consent")
     private val cacheTtlMs = 7L * 24L * 60L * 60L * 1000L // 7 days
 
@@ -86,6 +87,16 @@ class CellTowerRepository(
             prefs[consentPref] = enabled
         }
         updateConfigState(if (enabled) "READY" else "OPT_IN_REVOKED")
+    }
+
+    suspend fun setPreferredKeyTier(tier: String) {
+        val clean = tier.uppercase().trim()
+        if (clean in listOf("AUTO", "PRIMARY", "SECONDARY")) {
+            context.openCellIdDataStore.edit { prefs ->
+                prefs[preferredTierPref] = clean
+            }
+            updateConfigState("TIER_$clean")
+        }
     }
 
     suspend fun saveApiKey(apiKey: String) {
@@ -127,6 +138,7 @@ class CellTowerRepository(
             prefs.remove(keyPref)
             prefs.remove(keyPrimaryPref)
             prefs.remove(keySecondaryPref)
+            prefs.remove(preferredTierPref)
         }
         primaryCooldownUntilMs = 0L
         secondaryCooldownUntilMs = 0L
@@ -166,6 +178,7 @@ class CellTowerRepository(
         val primary = getSavedPrimaryApiKey()
         val secondary = getSavedSecondaryApiKey()
         val consentEnabled = isExternalLookupConsentedAsync()
+        val preferredTier = context.openCellIdDataStore.data.map { it[preferredTierPref] ?: "AUTO" }.first()
         val now = System.currentTimeMillis()
         val primaryCool = (primaryCooldownUntilMs - now).coerceAtLeast(0L) / 1000L
         val secondaryCool = (secondaryCooldownUntilMs - now).coerceAtLeast(0L) / 1000L
@@ -186,6 +199,7 @@ class CellTowerRepository(
                 primaryKeyConfigured = primary.isNotBlank(),
                 secondaryKeyConfigured = secondary.isNotBlank(),
                 activeTokenTier = tier,
+                preferredKeyTier = preferredTier,
                 primaryCooldownRemainingSec = primaryCool,
                 secondaryCooldownRemainingSec = secondaryCool,
                 lastFailoverTimestamp = lastFailoverTimestampMs,
@@ -268,6 +282,7 @@ class CellTowerRepository(
             return null
         }
 
+        val preferredTier = context.openCellIdDataStore.data.map { it[preferredTierPref] ?: "AUTO" }.first()
         val primaryKey = getSavedPrimaryApiKey()
         val secondaryKey = getSavedSecondaryApiKey()
         if (primaryKey.isBlank() && secondaryKey.isBlank()) {
@@ -276,11 +291,16 @@ class CellTowerRepository(
         }
 
         val isPrimaryCooling = nowMs < primaryCooldownUntilMs
+        val skipPrimary = when (preferredTier) {
+            "PRIMARY" -> false
+            "SECONDARY" -> true
+            else -> isPrimaryCooling
+        }
         val outcome = resolver.resolveWithDualKeys(
             cell = cell,
             primaryKey = primaryKey,
             secondaryKey = secondaryKey,
-            skipPrimary = isPrimaryCooling
+            skipPrimary = skipPrimary
         )
 
         if (outcome.failedOver) {

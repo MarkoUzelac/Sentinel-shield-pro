@@ -302,7 +302,9 @@ data class CellEntity(
     val dataSource: String = "Android TelephonyManager",
     val confidenceLabel: String = "OBSERVED_UNLOCATED",
     val signalHistory: List<SignalSample> = emptyList(),
-    val subscriptionId: Int? = null
+    val subscriptionId: Int? = null,
+    val isCipheringEncrypted: Boolean = true,
+    val cipheringAlgorithm: String? = null
 ) {
     fun toCellEvidence(): CellEvidence = CellEvidence(
         technology = technology,

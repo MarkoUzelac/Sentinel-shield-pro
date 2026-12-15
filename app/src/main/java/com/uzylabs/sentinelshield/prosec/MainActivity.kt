@@ -252,6 +252,33 @@ fun SentinelMainApp(
     val servingTech = state.cellular.servingCell?.technology ?: "NO CELL"
     val batteryPct = state.battery.levelPercent
 
+
+    val vibrator = remember(appContext) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val manager = appContext.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager
+            manager?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            appContext.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+        }
+    }
+    var isVibrationMuted by remember { mutableStateOf(false) }
+    LaunchedEffect(cellAnomalyRisk) {
+        if ((cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.CRITICAL_ANOMALY ||
+             cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.HIGH_ANOMALY) && !isVibrationMuted) {
+            vibrator?.let { v ->
+                if (v.hasVibrator()) {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        v.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 250, 150, 250, 150, 450), -1))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        v.vibrate(longArrayOf(0, 250, 150, 250, 150, 450), -1)
+                    }
+                }
+            }
+        }
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -434,11 +461,78 @@ fun SentinelMainApp(
             }
         }
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            if ((cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.CRITICAL_ANOMALY ||
+                 cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.HIGH_ANOMALY)) {
+                Surface(
+                    color = if (cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.CRITICAL_ANOMALY) PhosphorRed.copy(alpha = 0.92f) else PhosphorAmber.copy(alpha = 0.92f),
+                    contentColor = Color.Black,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("global_anomaly_warning_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Column {
+                                Text(
+                                    text = if (cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.CRITICAL_ANOMALY) "CRITICAL CELLULAR ANOMALY DETECTED" else "HIGH CELLULAR RISK DETECTED",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = cellAnomalies.firstOrNull()?.title ?: "Unencrypted base station or TAC mutation detected.",
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = { isVibrationMuted = true },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Text("MUTE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                            }
+                            Button(
+                                onClick = {
+                                    currentTab = SentinelTab.INTELLIGENCE
+                                    intelSubTab = IntelligenceSubTab.ANOMALIES
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("global_banner_inspect_button")
+                            ) {
+                                Text("INSPECT", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f)
+            ) {
             when (currentTab) {
                 SentinelTab.DASHBOARD -> DashboardScreen(
                     state = state,
@@ -616,6 +710,7 @@ fun SentinelMainApp(
                                 onToggleOpenCellIdConsent = { viewModel.setOpenCellIdExternalLookupConsent(it) },
                                 onSaveOpenCellIdKey = { viewModel.saveOpenCellIdKey(it) },
                                 onSaveDualOpenCellIdKeys = { primary, secondary -> viewModel.saveDualOpenCellIdKeys(primary, secondary) },
+                                 onSetPreferredKeyTier = { viewModel.setPreferredKeyTier(it) },
                                 onClearOpenCellIdOverrides = { viewModel.clearOpenCellIdOverrides() },
                                 onClearTowerCache = { viewModel.clearTowerCache() },
                                 onSaveSatelliteUrl = { viewModel.setSatelliteTileUrl(it) },
@@ -712,5 +807,6 @@ fun SentinelMainApp(
                 }
             }
         }
+      }
     }
 }

@@ -5,26 +5,26 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.content.edit
-import com.uzylabs.sentinelshield.prosec.BuildConfig
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
-import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import com.uzylabs.sentinelshield.prosec.BuildConfig
 
 private const val TAG = "AppCheckInit"
 
 private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
 private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
-private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
 /**
  * Configures Firebase App Check before Compose UI, ViewModels, or Firebase AI Logic calls.
  * Must be invoked inside MainActivity.onCreate() with the launch Intent so debug tokens
  * are persisted synchronously via commit() before DebugAppCheckProviderFactory reads them.
- * Gracefully skips configuration when google-services.json is absent.
+ * Uses PlayIntegrityAppCheckProviderFactory in release builds and DebugAppCheckProviderFactory
+ * in debug builds. Gracefully skips configuration when google-services.json is absent.
  */
-@SuppressLint("ApplySharedPref", "LogNotTimber", "DiscouragedApi")
+@SuppressLint("ApplySharedPref", "LogNotTimber")
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
         val firebaseApp = if (FirebaseApp.getApps(context).isEmpty()) {
@@ -60,16 +60,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             )
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
         } else {
-            val resId = context.resources.getIdentifier(RECAPTCHA_SITE_KEY_RES, "string", context.packageName)
-            val siteKey = if (resId != 0) context.getString(resId) else ""
-            if (siteKey.isNotBlank()) {
-                FirebaseAppCheck.getInstance(firebaseApp).installAppCheckProviderFactory(
-                    RecaptchaAppCheckProviderFactory.getInstance(siteKey)
-                )
-                Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
-            } else {
-                Log.w(TAG, "recaptcha_site_key resource string is missing or blank; App Check release provider skipped.")
-            }
+            FirebaseAppCheck.getInstance(firebaseApp).installAppCheckProviderFactory(
+                PlayIntegrityAppCheckProviderFactory.getInstance()
+            )
+            Log.d(TAG, "PlayIntegrityAppCheckProviderFactory installed.")
         }
     } catch (e: Exception) {
         Log.e(TAG, "Failed to initialize Firebase App Check", e)

@@ -36,7 +36,9 @@ data class CellEntity(
     val longitude: Double? = null,
     val provenance: String,
     val timestampMs: Long = System.currentTimeMillis(),
-    val capturedAt: String
+    val capturedAt: String,
+    val isCipheringEncrypted: Boolean = true,
+    val cipheringAlgorithm: String? = null
 ) {
     /** Signal in dBm. Matches the field the telemetry UI and anomaly detector read. */
     val signalStrength: Int?
@@ -62,7 +64,9 @@ data class CellEntity(
             areaCode: Int? = null,
             pci: Int? = null,
             registered: Boolean = false,
-            capturedAt: String = ""
+            capturedAt: String = "",
+            isCipheringEncrypted: Boolean = true,
+            cipheringAlgorithm: String? = null
         ): CellEntity {
             val cellKey = listOf(
                 mcc ?: "x",
@@ -83,7 +87,9 @@ data class CellEntity(
                 signalDbm = signalStrength,
                 provenance = "cell_telemetry",
                 timestampMs = timestamp,
-                capturedAt = capturedAt
+                capturedAt = capturedAt,
+                isCipheringEncrypted = isCipheringEncrypted,
+                cipheringAlgorithm = cipheringAlgorithm
             )
         }
     }

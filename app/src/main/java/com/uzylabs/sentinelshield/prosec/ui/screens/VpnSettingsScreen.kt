@@ -49,6 +49,7 @@ fun VpnSettingsScreen(
     onToggleOpenCellIdConsent: (Boolean) -> Unit = {},
     onSaveOpenCellIdKey: (String) -> Unit = {},
     onSaveDualOpenCellIdKeys: ((String, String) -> Unit)? = null,
+    onSetPreferredKeyTier: ((String) -> Unit)? = null,
     onClearOpenCellIdOverrides: (() -> Unit)? = null,
     onClearTowerCache: () -> Unit,
     onSaveSatelliteUrl: (String) -> Unit,
@@ -461,12 +462,13 @@ fun VpnSettingsScreen(
             if (showTokenOverrideDialog) {
                 var primaryInput by rememberSaveable { mutableStateOf("") }
                 var secondaryInput by rememberSaveable { mutableStateOf("") }
+                var selectedTier by rememberSaveable { mutableStateOf(openCellIdConfig.preferredKeyTier.ifBlank { "AUTO" }) }
 
                 AlertDialog(
                     onDismissRequest = { showTokenOverrideDialog = false },
                     title = {
                         Text(
-                            "OpenCellID Access Tokens",
+                            "OpenCellID Access Tokens & Routing",
                             style = MaterialTheme.typography.titleMedium,
                             color = PhosphorPrimary
                         )
@@ -474,7 +476,7 @@ fun VpnSettingsScreen(
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                text = "Configure manual access tokens to override build secrets, or reset to use environment secrets.",
+                                text = "Configure manual access tokens and preferred routing mode with automatic rate-limit failover.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = PhosphorTextSecondary
                             )
@@ -498,6 +500,23 @@ fun VpnSettingsScreen(
                                     .fillMaxWidth()
                                     .testTag("opencellid_secondary_override_input")
                             )
+                            Text("Preferred Routing Mode", style = MaterialTheme.typography.labelMedium, color = PhosphorPrimary)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf("AUTO", "PRIMARY", "SECONDARY").forEach { tier ->
+                                    FilterChip(
+                                        selected = selectedTier == tier,
+                                        onClick = { selectedTier = tier },
+                                        label = { Text(tier, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("opencellid_tier_$tier")
+                                    )
+                                }
+                            }
                         }
                     },
                     confirmButton = {
@@ -505,6 +524,7 @@ fun VpnSettingsScreen(
                             onClick = {
                                 onSaveDualOpenCellIdKeys?.invoke(primaryInput, secondaryInput)
                                     ?: onSaveOpenCellIdKey(primaryInput)
+                                onSetPreferredKeyTier?.invoke(selectedTier)
                                 showTokenOverrideDialog = false
                             },
                             colors = ButtonDefaults.buttonColors(

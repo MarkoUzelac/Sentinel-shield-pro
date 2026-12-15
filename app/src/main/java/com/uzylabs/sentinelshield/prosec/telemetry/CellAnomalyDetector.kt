@@ -36,7 +36,9 @@ enum class CellAnomalyType {
     UNEXPECTED_SIGNAL_DROP,
     FORCED_2G_DOWNGRADE,
     UNVERIFIED_AREA_CODE,
-    ANOMALOUS_SIGNAL_SURGE
+    ANOMALOUS_SIGNAL_SURGE,
+    UNENCRYPTED_OR_NULL_CIPHER,
+    ANOMALOUS_TAC_SHIFT
 }
 
 /**
@@ -104,16 +106,22 @@ class CellAnomalyDetector(
         // 2. Heuristic: TAC/LAC Mutation on same Cell ID
         findings.addAll(detectTacMutationSameCell(chronological))
 
-        // 3. Heuristic: Rapid Handover Thrashing (Ping-Pong)
+        // 3. Heuristic: Anomalous TAC/LAC Shifts Across Cells
+        findings.addAll(detectAnomalousTacShifts(chronological))
+
+        // 4. Heuristic: Unencrypted or Null Ciphering Flags
+        findings.addAll(detectUnencryptedOrNullCipher(chronological))
+
+        // 5. Heuristic: Rapid Handover Thrashing (Ping-Pong)
         findings.addAll(detectHandoverThrashing(chronological))
 
-        // 4. Heuristic: Sudden Signal Plunge & Forced 2G Downgrade
+        // 6. Heuristic: Sudden Signal Plunge & Forced 2G Downgrade
         findings.addAll(detectSignalPlungesAndDowngrades(chronological))
 
-        // 5. Heuristic: Unexpected Country Shift
+        // 7. Heuristic: Unexpected Country Shift
         findings.addAll(detectUnexpectedCountryShift(chronological))
 
-        // 6. Heuristic: Missing or Null Area Codes
+        // 8. Heuristic: Missing or Null Area Codes
         findings.addAll(detectUnverifiedAreaCodes(chronological))
 
         return findings.distinctBy { it.id }
@@ -183,6 +191,59 @@ class CellAnomalyDetector(
                     technicalEvidence = "Cell ID: $cellId, Observed TACs: $distinctAreaCodes, Tech: ${latest.technology}, Timestamp: ${latest.timestamp}",
                     recommendedAction = "High probability of IMSI catcher or rogue base station clone. Monitor radio stability and avoid transmitting unencrypted sensitive data.",
                     timestampMs = latest.timestamp
+                )
+            }
+        }
+        return findings
+    }
+
+    private fun detectAnomalousTacShifts(cells: List<CellEntity>): List<CellAnomalyFinding> {
+        val findings = mutableListOf<CellAnomalyFinding>()
+        val registeredCells = cells.filter { it.registered && it.areaCode != null && it.areaCode > 0 }
+        if (registeredCells.size < 2) return findings
+
+        for (i in 1 until registeredCells.size) {
+            val prev = registeredCells[i - 1]
+            val curr = registeredCells[i]
+            val timeDiffMs = curr.timestamp - prev.timestamp
+
+            // Distinct TAC/LAC transition within 60 seconds (characteristic of forced TAC redirection / location update trap)
+            if (prev.areaCode != curr.areaCode && prev.cellId != curr.cellId && timeDiffMs in 1..60_000L) {
+                findings += CellAnomalyFinding(
+                    id = "TAC_SHIFT_${prev.areaCode}_${curr.areaCode}_${curr.timestamp}",
+                    type = CellAnomalyType.ANOMALOUS_TAC_SHIFT,
+                    riskLevel = CellAnomalyRiskLevel.CRITICAL_ANOMALY,
+                    title = "Anomalous TAC/LAC Shift Across Cells",
+                    description = "Serving cell switched tracking area code from ${prev.areaCode} to ${curr.areaCode} within ${timeDiffMs / 1000}s. Sudden TAC shifts between nearby towers indicate rogue base station location update probing.",
+                    technicalEvidence = "From TAC: ${prev.areaCode} (Cell ID: ${prev.cellId}) -> To TAC: ${curr.areaCode} (Cell ID: ${curr.cellId}), Interval: ${timeDiffMs / 1000}s, Signal: ${curr.signalStrength} dBm",
+                    recommendedAction = "Verify base station authenticity. Monitor cellular connection stability and avoid unencrypted data transfers.",
+                    timestampMs = curr.timestamp
+                )
+            }
+        }
+        return findings
+    }
+
+    private fun detectUnencryptedOrNullCipher(cells: List<CellEntity>): List<CellAnomalyFinding> {
+        val findings = mutableListOf<CellAnomalyFinding>()
+        val unencryptedAlgs = setOf("A5/0", "NULL", "NONE", "UNENCRYPTED")
+
+        cells.filter { it.registered }.forEach { cell ->
+            val algUpper = cell.cipheringAlgorithm?.trim()?.uppercase(Locale.US)
+            val isExplicitlyUnencrypted = !cell.isCipheringEncrypted ||
+                    (algUpper != null && unencryptedAlgs.contains(algUpper))
+
+            if (isExplicitlyUnencrypted) {
+                val cipherLabel = cell.cipheringAlgorithm ?: "A5/0 (Null Cipher)"
+                findings += CellAnomalyFinding(
+                    id = "UNENCRYPTED_CIPHER_${cell.cellId}_${cell.timestamp}",
+                    type = CellAnomalyType.UNENCRYPTED_OR_NULL_CIPHER,
+                    riskLevel = CellAnomalyRiskLevel.CRITICAL_ANOMALY,
+                    title = "Unencrypted Base Station (Null Cipher / A5/0)",
+                    description = "Serving cell tower is operating with air-interface encryption disabled ($cipherLabel). Commercial mobile networks enforce encryption; unencrypted transmission is a primary signature of an active IMSI catcher.",
+                    technicalEvidence = "Cell ID: ${cell.cellId}, Tech: ${cell.technology}, Cipher: $cipherLabel, EncryptedFlag: ${cell.isCipheringEncrypted}, MCC: ${cell.mcc}, MNC: ${cell.mnc}",
+                    recommendedAction = "Disconnect or switch to Airplane mode immediately. Do not send unencrypted SMS or voice calls.",
+                    timestampMs = cell.timestamp
                 )
             }
         }

@@ -633,9 +633,16 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun saveDualOpenCellIdKeys(primary: String, secondary: String) {
+    fun saveDualOpenCellIdKeys(primary: String, secondary: String, preferredTier: String = "AUTO") {
         viewModelScope.launch {
             cellTowerRepository.saveDualApiKeys(primary, secondary)
+            cellTowerRepository.setPreferredKeyTier(preferredTier)
+        }
+    }
+
+    fun setPreferredKeyTier(tier: String) {
+        viewModelScope.launch {
+            cellTowerRepository.setPreferredKeyTier(tier)
         }
     }
 

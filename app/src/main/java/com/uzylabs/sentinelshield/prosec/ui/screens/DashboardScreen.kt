@@ -435,6 +435,12 @@ fun DashboardScreen(
                     val freshnessLabel = state.cellular.freshnessMs?.let { "${it / 1000}s ago" } ?: "UNVERIFIED"
                     val confidence = servingEntity?.confidenceLabel ?: state.cellular.status.name
 
+                    val isEncrypted = servingEntity?.isCipheringEncrypted ?: (servingCell.technology != "GSM")
+                    val cipheringLabel = when {
+                        servingCell.technology == "GSM" -> "INSECURE / 2G A5/0"
+                        !isEncrypted -> "UNENCRYPTED RISK"
+                        else -> "ENCRYPTED (NAS/AS)"
+                    }
                     val metrics = listOf(
                         LiveMetricSpec("MCC", servingCell.mcc ?: "N/A", "code", "Mobile Country Code", freshnessLabel, confidence),
                         LiveMetricSpec("MNC", servingCell.mnc ?: "N/A", "code", "Mobile Network Code", freshnessLabel, confidence),
@@ -447,7 +453,8 @@ fun DashboardScreen(
                         LiveMetricSpec("RSRP", servingCell.rsrp?.let { "$it" } ?: "N/A", "dBm", "Reference Signal Received Power", freshnessLabel, confidence),
                         LiveMetricSpec("RSRQ", servingCell.rsrq?.let { "$it" } ?: "N/A", "dB", "Reference Signal Quality", freshnessLabel, confidence),
                         LiveMetricSpec("RSSI", (servingCell.rssi ?: servingCell.signalDbm)?.let { "$it" } ?: "N/A", "dBm", "Received Signal Strength", freshnessLabel, confidence),
-                        LiveMetricSpec("SINR", servingCell.sinr?.let { "$it" } ?: "N/A", "dB", "Signal-to-Interference-Noise", freshnessLabel, confidence)
+                        LiveMetricSpec("SINR", servingCell.sinr?.let { "$it" } ?: "N/A", "dB", "Signal-to-Interference-Noise", freshnessLabel, confidence),
+                        LiveMetricSpec("CIPHER", cipheringLabel, if (!isEncrypted || servingCell.technology == "GSM") "ALERT" else "SECURE", "Air-Interface Encryption Status", freshnessLabel, confidence)
                     )
 
                     metrics.chunked(2).forEach { pair ->
