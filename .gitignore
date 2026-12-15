@@ -19,3 +19,7 @@ google-services.json
 *.jks
 *.keystore
 *.p12
+
+# Never publish signing payloads or credentials as web assets
+/public/assets/aistudio/KEYSTORE_BASE64_*.txt
+/public/assets/aistudio/PRODUCTION_SIGNING_CREDENTIALS_*.txt
