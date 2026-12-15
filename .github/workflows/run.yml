@@ -1,0 +1,4 @@
+- name: Run integration
+  env:
+    LINKEX_API_KEY: ${{ secrets.sk-9H9ScghrUSSdPdTpiLXI28RMVbK1P7RlctdlQRtcqfdLeHBG }}
+  run: python integrate.py
