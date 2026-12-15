@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_debug_release:
-        description: 'Publish a clearly labeled DEBUG/TEST prerelease asset after all build gates pass'
+        description: 'Publish a clearly labeled DEBUG/TEST prerelease asset to the public download repository after all build gates pass'
         required: false
         type: boolean
         default: false
@@ -156,18 +156,23 @@ jobs:
 
       - name: Publish DEBUG prerelease asset
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.PUBLIC_DOWNLOAD_REPO_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           TAG="v1.0.1-debug"
-          gh release view "$TAG" >/dev/null 2>&1 && EXISTING=true || EXISTING=false
+          PUBLIC_REPO="MarkoUzelac/sentinel-shield-pro-download"
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::Add repository secret PUBLIC_DOWNLOAD_REPO_TOKEN with Contents: write access to ${PUBLIC_REPO}."
+            exit 1
+          fi
+          gh release view "$TAG" --repo "$PUBLIC_REPO" >/dev/null 2>&1 && EXISTING=true || EXISTING=false
           if [ "$EXISTING" = true ]; then
-            gh release upload "$TAG" downloaded/Release/*.apk downloaded/Release/SHA256SUMS.txt downloaded/Release/BUILD-METADATA.txt downloaded/Release/APK-SIGNATURE.txt --clobber
+            gh release upload "$TAG" downloaded/Release/*.apk downloaded/Release/SHA256SUMS.txt downloaded/Release/BUILD-METADATA.txt downloaded/Release/APK-SIGNATURE.txt --repo "$PUBLIC_REPO" --clobber
           else
             gh release create "$TAG" downloaded/Release/*.apk downloaded/Release/SHA256SUMS.txt downloaded/Release/BUILD-METADATA.txt downloaded/Release/APK-SIGNATURE.txt \
-              --target "$GITHUB_SHA" \
+              --repo "$PUBLIC_REPO" \
               --prerelease \
               --title "Sentinel Shield PRO v1.0.1 — DEBUG / TEST ONLY" \
-              --notes "DEBUG/TEST APK only. Not signed with the original EF production certificate. Do not install over the EF-signed production app. This prerelease is not a production release."
+              --notes "DEBUG/TEST APK only. Built from the private Sentinel Shield PRO source commit ${GITHUB_SHA}. Not signed with the original EF production certificate. Do not install over the EF-signed production app. This prerelease is not a production release."
           fi
