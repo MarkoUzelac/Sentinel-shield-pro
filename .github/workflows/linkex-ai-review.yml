@@ -43,13 +43,12 @@ jobs:
             ':!**/*.p12' ':!**/*.pem' ':!**/*.key' > "$RUNNER_TEMP/pr.diff"
 
           python3 - <<'PY'
-          import pathlib, re, sys
-          p = pathlib.Path("/tmp/linkex-review.diff")
-          raw = pathlib.Path(__import__("os").environ["RUNNER_TEMP"] + "/pr.diff").read_text(errors="replace")
+          import pathlib, re, sys, os
+          raw = pathlib.Path(os.environ["RUNNER_TEMP"] + "/pr.diff").read_text(errors="replace")
           # Remove common credential/token patterns before external AI processing.
           patterns = [
               (r'(?i)(authorization\\s*[:=]\\s*bearer\\s+)[^\\s]+', r'\\1[REDACTED]'),
-              (r'(?i)((?:api[_-]?key|secret|password|token)\\s*[:=]\\s*)["\\']?[^\\s,"\\']+', r'\\1[REDACTED]'),
+              (r'(?i)((?:api[_-]?key|secret|password|token)\\s*[:=]\\s*)[^\\s,;]+', r'\\1[REDACTED]'),
               (r'(?i)sk-[A-Za-z0-9_-]{16,}', '[REDACTED_API_KEY]'),
               (r'-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----', '[REDACTED_PRIVATE_KEY]'),
           ]
