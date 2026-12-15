@@ -42,6 +42,7 @@ import com.uzylabs.sentinelshield.prosec.ui.theme.*
 fun VpnSettingsScreen(
     state: SentinelSystemState,
     vpnState: VpnTunnelState,
+    modifier: Modifier = Modifier,
     persistedRecordCount: Int = 0,
     openCellIdConfig: OpenCellIdConfig,
     customSatelliteUrl: String,
@@ -70,7 +71,6 @@ fun VpnSettingsScreen(
     onGoogleSignOut: () -> Unit = {},
     onCloudSyncNow: () -> Unit = {},
     onDismissCloudError: () -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
     val context = LocalContext.current
