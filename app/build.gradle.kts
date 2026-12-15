@@ -13,11 +13,29 @@ plugins {
 fun semverCode(versionName: String): Int {
   val core = versionName.substringBefore("-").substringBefore("+")
   val parts = core.split(".")
-  val major = parts.getOrNull(0)?.toIntOrNull() ?: return 1
-  val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
-  val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
-  // Preserve the previously observed release-train numbering: 1.0.1 = 10100; 1.0.4 = 10400.
-  return (major * 10_000 + minor * 1_000 + patch * 100).coerceAtLeast(1)
+  if (parts.size != 3) {
+    throw GradleException("Invalid semantic version: $versionName")
+  }
+  val major = parts[0].toIntOrNull()
+    ?: throw GradleException("Invalid semantic version major component: $versionName")
+  val minor = parts[1].toIntOrNull()
+    ?: throw GradleException("Invalid semantic version minor component: $versionName")
+  val patch = parts[2].toIntOrNull()
+    ?: throw GradleException("Invalid semantic version patch component: $versionName")
+
+  // Encode bounded SemVer components without collisions:
+  // major: 0..2099, minor: 0..999, patch: 0..999.
+  // This keeps the resulting versionCode below 2,100,000,000.
+  if (major !in 0..2099 || minor !in 0..999 || patch !in 0..999) {
+    throw GradleException(
+      "Version components exceed Android versionCode bounds (major <= 2099, minor/patch <= 999): $versionName"
+    )
+  }
+  val code = major * 1_000_000 + minor * 1_000 + patch
+  if (code < 1) {
+    throw GradleException("Android versionCode must be positive: $versionName")
+  }
+  return code
 }
 
 val gitVersionName = providers.exec {
