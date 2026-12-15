@@ -3,8 +3,7 @@ name: Sentinel Shield PRO — Android CI & Signed Release
 on:
   pull_request:
     branches: [main]
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
   workflow_dispatch:
     inputs:
       version_name:
@@ -22,6 +21,11 @@ on:
         required: true
         default: false
         type: boolean
+      release_approval:
+        description: "Type RELEASE to confirm an explicitly approved production release"
+        required: true
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -198,7 +202,7 @@ jobs:
   signed_release:
     name: Gate, sign and verify production APK/AAB
     needs: build_test
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_release)
+    if: github.event_name == 'workflow_dispatch' && inputs.build_release && inputs.release_approval == 'RELEASE'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -418,13 +422,11 @@ jobs:
     if: >-
       needs.signed_release.result == 'success' &&
       (
-        startsWith(github.ref, 'refs/tags/v') ||
-        (
-          github.event_name == 'workflow_dispatch' &&
-          inputs.build_release &&
-          inputs.publish_release &&
-          github.ref == 'refs/heads/main'
-        )
+        github.event_name == 'workflow_dispatch' &&
+        inputs.build_release &&
+        inputs.publish_release &&
+        inputs.release_approval == 'RELEASE' &&
+        github.ref == 'refs/heads/main'
       )
     runs-on: ubuntu-latest
     steps:
