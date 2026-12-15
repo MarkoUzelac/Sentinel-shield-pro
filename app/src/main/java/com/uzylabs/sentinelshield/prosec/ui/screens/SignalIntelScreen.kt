@@ -25,9 +25,9 @@ import com.uzylabs.sentinelshield.prosec.ui.theme.*
 fun SignalIntelScreen(
     state: SentinelSystemState,
     onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
     onStartRfBandScan: () -> Unit = {},
     onStopRfBandScan: () -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
     val servingCell = state.cellular.servingCell
