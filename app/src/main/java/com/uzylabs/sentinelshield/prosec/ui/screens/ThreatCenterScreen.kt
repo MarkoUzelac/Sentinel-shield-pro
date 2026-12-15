@@ -40,10 +40,10 @@ fun ThreatCenterScreen(
     lastLinkInspection: LinkInspectionResult?,
     onInspectUrl: (String) -> Unit,
     onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
     isRefreshing: Boolean = false,
     geminiAnalysisState: GeminiAnalysisState = GeminiAnalysisState.Idle,
     onAnalyzeWithGemini: () -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var urlInput by remember { mutableStateOf("") }
