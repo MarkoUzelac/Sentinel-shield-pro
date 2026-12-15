@@ -92,43 +92,45 @@ jobs:
           import re
           import sys
 
-          version = os.environ["VERSION"]
-          match = re.fullmatch(r"(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)", version)
-          if not match:
-              print("::error::Release version must be stable MAJOR.MINOR.PATCH with no prerelease/build suffix.")
+          def version_code(value: str) -> int:
+              match = re.fullmatch(r"(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)", value)
+              if not match:
+                  raise ValueError("Release version must be stable MAJOR.MINOR.PATCH with no prerelease/build suffix.")
+              major, minor, patch = (int(component) for component in match.groups())
+              if major > 2099 or minor > 999 or patch > 999:
+                  raise ValueError("Version components exceed bounds: major <= 2099; minor and patch <= 999.")
+              code = major * 1_000_000 + minor * 1_000 + patch
+              if not 1 <= code < 2_100_000_000:
+                  raise ValueError(f"Invalid Android versionCode: {code}")
+              return code
+
+          try:
+              version = os.environ["VERSION"]
+              code = version_code(version)
+
+              # Regression cases include the previously colliding 1.0.10 / 1.1.0 pair.
+              cases = [
+                  ("1.0.1", 1_000_001),
+                  ("1.0.4", 1_000_004),
+                  ("1.0.10", 1_000_010),
+                  ("1.1.0", 1_001_000),
+                  ("2.0.0", 2_000_000),
+              ]
+              actual = [version_code(candidate) for candidate, _ in cases]
+              expected = [expected_code for _, expected_code in cases]
+              if actual != expected or actual != sorted(actual) or len(set(actual)) != len(actual):
+                  raise ValueError("Version-code collision/order regression cases failed.")
+
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write(f"value={version}\\n")
+                  output.write(f"code={code}\\n")
+                  output.write(f"tag=v{version}\\n")
+          except (KeyError, ValueError) as error:
+              print(f"::error::{error}")
               sys.exit(1)
 
-          major, minor, patch = (int(value) for value in match.groups())
-          if major > 2099 or minor > 999 or patch > 999:
-              print("::error::Version components exceed bounds: major <= 2099; minor and patch <= 999.")
-              sys.exit(1)
-
-          code = major * 1_000_000 + minor * 1_000 + patch
-          if not 1 <= code < 2_100_000_000:
-              print(f"::error::Invalid Android versionCode: {code}")
-              sys.exit(1)
-
-          # Regression cases: adjacent patch versions and next minor/major
-          # versions must remain strictly ordered and never collide.
-          cases = [
-              ("1.0.1", 1_000_001),
-              ("1.0.4", 1_000_004),
-              ("1.0.10", 1_000_010),
-              ("1.1.0", 1_001_000),
-              ("2.0.0", 2_000_000),
-          ]
-          values = [expected for _, expected in cases]
-          if len(set(values)) != len(values) or values != sorted(values):
-              print("::error::Version-code regression cases failed.")
-              sys.exit(1)
-
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"value={version}\\n")
-              output.write(f"code={code}\\n")
-              output.write(f"tag=v{version}\\n")
           print(f"Resolved stable versionName={version}; versionCode={code}")
           print("Version-code collision/order regression cases: PASS")
-          PY
 
       - name: Validate and prepare Gradle wrapper
         shell: bash
