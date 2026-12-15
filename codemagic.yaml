@@ -12,9 +12,11 @@ workflows:
     triggering:
       events:
         - push
+        - pull_request
       branch_patterns:
-        - pattern: 'recovery/*'
+        - pattern: 'fix/lint-cleanup-test-apk-2026-12-15'
           include: true
+          source: true
       cancel_previous_builds: true
     scripts:
       - name: Verify Java and Android SDK
@@ -23,13 +25,13 @@ workflows:
           java -version
           test -n "${ANDROID_SDK_ROOT:-}"
           test -d "$ANDROID_SDK_ROOT"
-          echo "Android SDK: $ANDROID_SDK_ROOT"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
       - name: Install project Android SDK packages
         script: |
           set -euo pipefail
           SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' 2>/dev/null | sort -V | tail -n 1)"
+            SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           fi
           if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
             echo "::error::Modern Android command-line tools sdkmanager was not found under $ANDROID_SDK_ROOT/cmdline-tools"
@@ -45,7 +47,7 @@ workflows:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-37" "platforms;android-37" "build-tools;37.0.0" "build-tools;37.0.0"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-37" "build-tools;37.0.0"
       - name: Configure Android SDK location
         script: |
           set -euo pipefail
@@ -59,19 +61,36 @@ workflows:
         script: |
           set -euo pipefail
           ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace -PVERSION_NAME=1.0.1 -PVERSION_CODE=10100
-      - name: Verify candidate package identity
+      - name: Verify APK identity, alignment and DEBUG signature
         script: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
-          AAPT="$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          APK_SOURCE="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK_SOURCE"
+          AAPT="$(find "$ANDROID_SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$ANDROID_SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          ZIPALIGN="$(find "$ANDROID_SDK_ROOT/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
           test -x "$AAPT"
-          BADGING="$("$AAPT" dump badging "$APK")"
+          test -x "$APKSIGNER"
+          test -x "$ZIPALIGN"
+          BADGING="$("$AAPT" dump badging "$APK_SOURCE")"
           grep -F "package: name='com.uzylabs.sentinelshield.prosec' versionCode='10100' versionName='1.0.1'" <<< "$BADGING"
-          if grep -q "application-debuggable" <<< "$BADGING"; then
-            echo "TEST artifact is expected to be debuggable; it must not be published as production."
-          fi
+          grep -q 'application-debuggable' <<< "$BADGING"
+          "$ZIPALIGN" -c -v 4 "$APK_SOURCE"
+          mkdir -p Release
+          cp "$APK_SOURCE" "Release/SentinelShieldPRO-1.0.1-debug.apk"
+          "$APKSIGNER" verify --verbose --print-certs "Release/SentinelShieldPRO-1.0.1-debug.apk" > Release/APK-SIGNATURE.txt 2>&1
+          {
+            echo "Build type: DEBUG / TEST ONLY"
+            echo "Source commit: $(git rev-parse HEAD)"
+            echo "Package: com.uzylabs.sentinelshield.prosec"
+            echo "Version: 1.0.1"
+            echo "Version code: 10100"
+            echo "Debuggable: true"
+            echo "Signing: Gradle Android DEBUG signing; NOT the EF production identity"
+            echo "Production update compatibility: NOT VERIFIED; do not install over EF-signed production app"
+          } > Release/BUILD-METADATA.txt
+          (cd Release && shasum -a 256 SentinelShieldPRO-1.0.1-debug.apk > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
     artifacts:
-      - app/build/outputs/apk/debug/**/*.apk
+      - Release/*
       - app/build/reports/**/*
       - app/build/test-results/**/*
