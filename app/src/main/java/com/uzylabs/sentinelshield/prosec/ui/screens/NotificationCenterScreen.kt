@@ -36,8 +36,8 @@ fun NotificationCenterScreen(
     onDeleteNotification: (Long) -> Unit,
     onClearHistory: () -> Unit,
     onNavigateToTarget: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenSettings: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
 ) {
     var selectedFilter by remember { mutableStateOf("ALL") }
     var selectedNotificationDetail by remember { mutableStateOf<NotificationLogEntity?>(null) }
