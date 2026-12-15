@@ -86,13 +86,13 @@ val aiStudioDebugKeystore = rootProject.file("debug.keystore")
 
 android {
   namespace = "com.uzylabs.sentinelshield.prosec"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
-  buildToolsVersion = "36.1.0"
+  compileSdk { version = release(37) { minorApiLevel = 2 } }
+  // Let AGP select the matching Android 17 build-tools version.
 
   defaultConfig {
     applicationId = "com.uzylabs.sentinelshield.prosec"
     minSdk = 24
-    targetSdk = 36
+    targetSdk = 37
     versionCode = resolvedVersionCode.get()
     versionName = resolvedVersionName.get()
 
