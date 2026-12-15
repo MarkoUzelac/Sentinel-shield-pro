@@ -39,9 +39,9 @@ fun CellTowersScreen(
     selectedCell: CellEvidence?,
     onSelectCell: (CellEvidence?) -> Unit,
     onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
     onStartRfBandScan: () -> Unit = {},
     onStopRfBandScan: () -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val servingCell = state.cellular.servingCell
