@@ -93,7 +93,7 @@ jobs:
           import sys
 
           def version_code(value: str) -> int:
-              match = re.fullmatch(r"(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)", value)
+              match = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", value)
               if not match:
                   raise ValueError("Release version must be stable MAJOR.MINOR.PATCH with no prerelease/build suffix.")
               major, minor, patch = (int(component) for component in match.groups())
@@ -122,9 +122,9 @@ jobs:
                   raise ValueError("Version-code collision/order regression cases failed.")
 
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-                  output.write(f"value={version}\\n")
-                  output.write(f"code={code}\\n")
-                  output.write(f"tag=v{version}\\n")
+                  output.write(f"value={version}\n")
+                  output.write(f"code={code}\n")
+                  output.write(f"tag=v{version}\n")
           except (KeyError, ValueError) as error:
               print(f"::error::{error}")
               sys.exit(1)
