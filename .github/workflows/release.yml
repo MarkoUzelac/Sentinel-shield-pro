@@ -439,7 +439,7 @@ jobs:
           name: sentinel-shield-${{ needs.build_test.outputs.tag }}-signed
           path: dist
 
-      - name: Create public GitHub Release with verified artifacts
+      - name: Create public GitHub Release with verified APK/AAB assets
         uses: softprops/action-gh-release@v2
         with:
           repository: MarkoUzelac/sentinel-shield-pro-download
