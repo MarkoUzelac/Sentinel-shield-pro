@@ -7,6 +7,15 @@
 - Target SDK: 36
 - Release tag: `v1.0.1`
 
+## Candidate fixes included in the 15 December refresh
+
+- RF Band Scanner now starts only when precise location permission is granted **and** Android Location Services are enabled.
+- Permission denial and disabled Location Services produce explicit diagnostics; the permission-result callback re-checks both conditions before invoking the scan action.
+- A focused regression test covers all four permission/location readiness combinations.
+- Codemagic Android SDK setup now selects a modern `cmdline-tools/*/bin/sdkmanager` and explicitly rejects the legacy SDK Manager path that failed with a missing JAXB class on Java 21.
+
+These are source/configuration changes only. They are **not yet validated** by a successful Codemagic build, GitHub Actions run, device test or signed release artifact.
+
 ## Current decision
 
 **NOT READY FOR PUBLIC APK DISTRIBUTION.** This candidate is prepared on a recovery branch. It must not be tagged or published until all mandatory gates below are evidenced on the exact release commit.
