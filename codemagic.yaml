@@ -49,7 +49,7 @@ workflows:
       - name: Configure Android SDK location
         script: |
           set -euo pipefail
-          printf 'sdk.dir=%s\\n' "$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+          printf 'sdk.dir=%s\n' "$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
       - name: Verify Gradle wrapper
         script: |
           set -euo pipefail
