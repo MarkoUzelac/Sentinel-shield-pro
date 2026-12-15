@@ -92,9 +92,10 @@ jobs:
 
           CORE=$(printf '%s' "$VERSION" | sed 's/[-+].*$//')
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CORE"
-          CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
-          if [[ "$CODE" -lt 1 ]]; then
-            echo "::error::Could not derive a positive Android versionCode."
+          # Preserve the previously recorded v1.0.1 artifact code (10100); v1.0.4 resolves to 10400.
+          CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 1000 + 10#$PATCH * 100))
+          if [[ "$CODE" -le 10100 ]]; then
+            echo "::error::Resolved versionCode $CODE must exceed the last recorded artifact code 10100."
             exit 1
           fi
 
@@ -238,19 +239,22 @@ jobs:
           SOURCE="app/src/main/java"
           MANIFEST="app/src/main/AndroidManifest.xml"
 
-          if ! grep -R -F -l --include='*.kt' 'ForensicDataExporter' "$SOURCE"; then
-            echo "::error title=Forensic export missing::ForensicDataExporter is not present in the checked source revision."
+          EXPORT_MANAGER="app/src/main/java/com/uzylabs/sentinelshield/prosec/data/local/EvidenceExportManager.kt"
+          VIEW_MODEL="app/src/main/java/com/uzylabs/sentinelshield/prosec/viewmodel/SentinelViewModel.kt"
+          if ! grep -Fq 'suspend fun exportForensicsToJson' "$EXPORT_MANAGER" ||              ! grep -Fq 'suspend fun exportForensicsToCsv' "$EXPORT_MANAGER" ||              ! grep -Fq 'exportManager.exportForensicsToJson' "$VIEW_MODEL" ||              ! grep -Fq 'exportManager.exportForensicsToCsv' "$VIEW_MODEL"; then
+            echo "::error title=Forensic export missing::CSV/JSON forensic export is not implemented and wired to the Evidence Reports UI."
             exit 1
           fi
           if ! grep -R -F -l --include='*.kt' 'ImsiScannerTileService' "$SOURCE"; then
             echo "::error title=Quick Settings tile missing::ImsiScannerTileService is not present in the checked source revision."
             exit 1
           fi
-          grep -R -F -q --include='*.kt' 'PathMeasure' "$SOURCE" || {
-            echo "::error::PathMeasure chart animation implementation is missing."
+          CHART="app/src/main/java/com/uzylabs/sentinelshield/prosec/ui/components/RealTimeSignalChart.kt"
+          grep -Fq 'PathMeasure(' "$CHART" && grep -Fq 'getSegment(' "$CHART" || {
+            echo "::error::Progressive PathMeasure signal-chart rendering is missing."
             exit 1
           }
-          grep -R -F -q --include='*.kt' 'PhosphorPrimary' "$SOURCE" || {
+          grep -Fq 'PhosphorPrimary' "$CHART" || {
             echo "::error::PhosphorPrimary chart styling is missing."
             exit 1
           }
