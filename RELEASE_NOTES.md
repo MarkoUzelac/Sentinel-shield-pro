@@ -1,28 +1,60 @@
-# Sentinel Shield PRO v1.0.0 (UZY LABS)
+# Sentinel Shield PRO — v1.0.4 Release Candidate
 
-Official production release of **Sentinel Shield PRO**, developed by **UZY LABS**.
+**Publisher:** UZY LABS  
+**Package:** `com.uzylabs.sentinelshield.prosec`  
+**Candidate versionName:** `1.0.4`  
+**Derived versionCode:** `10004`  
+**Status:** Release candidate — production publication is gated on source, CI, signing and device verification.
 
-## What's New
-- Migrated official package identity to `com.uzylabs.sentinelshield.prosec`.
-- Rebranded to UZY LABS professional cybersecurity identity.
-- Local DNS blocker via VpnService with selective category filtering (Spyware C2, Malware, Trackers).
-- Ad/Tracker SDK detector (Exodus Privacy signatures).
-- Paranoia Mode & Amnesty MVT forensic export.
-- Automated threat feed intelligence (URLhaus & ThreatFox) and OSINT screen.
-- Hardened security configuration, minimized permissions, and R8 optimization.
+## Candidate feature scope supplied for v1.0.4
 
-## Radar IQ Stability & Telemetry Hardening Update (14 December 2026)
-- **Target Version Identity:** `com.uzylabs.sentinelshield.prosec` · `versionName = 1.0.0` · `versionCode = 10000` (`minSdk = 24`, `targetSdk = 36`).
-- **Radar IQ Crash Prevention & Data Integrity:** `RadarCanvas` plots only `VERIFIED_EXTERNAL` cellular towers with valid finite coordinates and active GPS fixes; non-finite (`NaN`/`Infinity`) samples, zero-radius edge cases, and synthetic directions/distances for Wi-Fi, BLE, or unlocated cells are rejected while unlocated signals remain in the live feed.
-- **RF Band Scanner Permission Fix:** `RequestMultiplePermissions()` no longer triggers `onStartScan()` when denied; enforces `ACCESS_FINE_LOCATION`, active Location Services, and foreground launch checks with explicit UI diagnostics (`LOCATION PERMISSION REQUIRED`, `LOCATION SERVICES DISABLED`, `CELLULAR RADIO UNSUPPORTED`).
-- **GPS, Compass & Telephony Compatibility:** Lifecycle-bound (`ON_START`/`ON_STOP`) compass listener cleanup, stale GPS rejection, removal of `READ_PHONE_NUMBERS`, decoupling of `ACCESS_FINE_LOCATION` (`CellInfo`) from optional `READ_PHONE_STATE`, and API-gated checks for `FEATURE_TELEPHONY` (API 24–32) and `FEATURE_TELEPHONY_RADIO_ACCESS` (API 33+).
-- **OpenCellID Privacy & Consent:** External lookups default to disabled (`OPT_IN_DISABLED`), require explicit revocable opt-in, transmit only MCC/MNC/TAC/Cell ID/radio tech without embedding API keys or sending GPS/SIM IDs, and retain local Room cache reads offline.
-- **Validation Status:** Local `:app:assembleDebug`, `:app:testDebugUnitTest` (`80/80` passed), and `:app:lintDebug` passed. Physical-device testing (API 24–36, live Logcat, radio/SIM/GPS matrix) and signed `release` rebuild (`versionCode=10000`) remain required before production release publication.
+The requested release scope includes:
 
-## Verification & Integrity (Prior 2026-12-10 Baseline Artifacts)
-- **Package ID:** `com.uzylabs.sentinelshield.prosec`
-- **Signer Certificate SHA-256:** `AEC65B73CD4065461A934C17C43F588776F129300FE0AE4309D530C6C4C9B4D5`
-- **Key Algorithm:** RSA 4096-bit
-- **Baseline APK SHA-256 (`versionCode=1`):** `2bc39cf999c1dfa5028c63303d1fd7acc67d2b4cf5e5bc5c9cc675c68dc55c46`
-- **Baseline AAB SHA-256 (`versionCode=1`):** `23d3f44a4a24d1c40ec8eea80b0d84796b317b7a417d00a71889b2d5d31183cf`
-- *Note: Updated signed release APK/AAB hashes for `versionCode=10000` are generated exclusively by `.github/workflows/release.yml` using protected repository signing secrets after physical-device sign-off.*
+- **Forensic CSV and JSON export:** combine recorded telemetry and tower reference data in standardised export files, with SHA-256 integrity information.
+- **Evidence & Reports:** add an export-format selection dialog for forensic output.
+- **Real-time signal chart:** progressive curve animation with `PathMeasure` and vertical Phosphor styling.
+- **Quick Settings:** an Android `TileService` for starting/stopping the IMSI scanner.
+
+These are target release requirements. The production workflow checks the named implementation and Android manifest declarations in the exact source revision; the feature list is not, by itself, proof that the code is present or runtime-tested.
+
+## Automated build and verification
+
+The Android release workflow is:
+
+`.github/workflows/release.yml`
+
+It uses the checked-in Gradle Wrapper, JDK 17 and the project's Android SDK configuration. Pull requests run unit tests, Android lint and a Debug APK build. Release tags/manual signed-release requests additionally require:
+
+1. The v1.0.4 feature inventory to pass against the source tree and manifest.
+2. The existing production keystore and alias to be available through GitHub Actions secrets.
+3. `PRODUCTION_CERT_SHA256` to contain the approved signer fingerprint.
+4. Release APK/AAB compilation, package/version checks, APK alignment and signature verification.
+5. SHA-256 checksums generated from the exact output files.
+
+A Debug build is not a production release. Missing signing material or a signer mismatch must fail closed; no replacement certificate is generated.
+
+## Publication
+
+Only verified signed release assets may be published to the public repository:
+
+https://github.com/MarkoUzelac/sentinel-shield-pro-download
+
+The public catalogue and download portal are:
+
+https://sentinel-shield-pro-download.pages.dev/
+
+The publishing job requires a scoped `PUBLIC_DOWNLOAD_REPO_TOKEN`. Public publication remains opt-in for manual dispatch and automatic only for a valid release-tag workflow after all signed-release gates pass.
+
+## Signing identity — unresolved evidence
+
+Earlier public records contain conflicting SHA-256 certificate fingerprints for the original primary installation and the source manifest. Do not copy either value into a production workflow variable until the existing keystore certificate is compared with the APK installed by the owner and the signing lineage is confirmed. The workflow intentionally requires a protected `PRODUCTION_CERT_SHA256` value and verifies the exact APK/AAB signer against it.
+
+## Previous baseline notes
+
+The original v1.0.0 baseline introduced the primary package identity `com.uzylabs.sentinelshield.prosec`, local VPN/DNS filtering, tracker inspection, forensic workflows, threat-feed integrations and R8 optimisation.
+
+The 14 December 2026 stability notes describe Radar IQ coordinate validation, RF scanner permission gating, lifecycle-aware GPS/compass handling and OpenCellID opt-in controls. Earlier local test results do not replace a fresh CI run on the release commit or physical-device validation.
+
+## Production readiness
+
+Do not mark v1.0.4 as production-ready until all required source features are present, CI passes, the approved signing identity matches, the exact assets are published with their checksums, and installation/upgrade testing has passed on a physical Android device.
