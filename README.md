@@ -11,7 +11,9 @@
 <p align="center">
   <img alt="Publisher" src="https://img.shields.io/badge/Publisher-UZY%20LABS-FF6D00?style=for-the-badge&logo=shield&logoColor=white" />
   <img alt="Release" src="https://img.shields.io/badge/Release-v1.0.1%20CANDIDATE-FFC66D?style=for-the-badge&logo=android&logoColor=black" />
-  <img alt="Platform" src="https://img.shields.io/badge/Android-7.0%20--%2016%20(API%2024--36)-3DDC84?logo=android&logoColor=white" />
+  <img alt="Test APK" src="https://img.shields.io/badge/DEBUG%20APK-METADATA%20VERIFIED-0A7A48?style=for-the-badge&logo=android&logoColor=white" />
+  <img alt="Download asset" src="https://img.shields.io/badge/DOWNLOAD%20ASSET-PENDING-F59E0B?style=for-the-badge" />
+  <img alt="Platform" src="https://img.shields.io/badge/Android-7.0%20--%2017%20(API%2024--37)-3DDC84?logo=android&logoColor=white" />
   <img alt="License" src="https://img.shields.io/badge/License-MIT-7F52FF?logo=opensourceinitiative&logoColor=white" />
 </p>
 
@@ -19,11 +21,11 @@
 
 ## 📲 Download & Installation
 
-**v1.0.1 is a release candidate under validation. No verified production APK or AAB is currently published.** The official download portal intentionally keeps the download disabled until the release artifact passes package, version, checksum, signing-certificate and device-upgrade verification.
+**v1.0.1 is a release candidate under validation. The supplied APK metadata is verified as DEBUG/TEST only; the binary is not yet published. No verified production APK or AAB is currently available.** The official download portal intentionally keeps the download disabled until the release artifact passes package, version, checksum, signing-certificate and device-upgrade verification.
 
 - **Official download portal:** https://sentinel-shield-pro-download.pages.dev/download/
 - **Release notes and verification status:** https://sentinel-shield-pro-download.pages.dev/readme/
-- **GitHub Releases:** https://github.com/MarkoUzelac/sentinel-shield-pro-download/releases
+- **GitHub Releases:** https://github.com/MarkoUzelac/sentinel-shield-pro-download/releases (DEBUG prerelease will appear here only after fresh CI build and explicit publish step)
 - **Expected package ID:** `com.uzylabs.sentinelshield.prosec`
 - **Candidate version:** `1.0.1` / versionCode `10100`
 
