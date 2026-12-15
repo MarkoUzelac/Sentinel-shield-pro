@@ -44,9 +44,9 @@ jobs:
           set -euo pipefail
           sdkmanager --licenses </dev/null || true
           sdkmanager --install "platform-tools"
-          sdkmanager --install "platforms;android-36"
-          sdkmanager --install "platforms;android-36.1"
-          sdkmanager --install "build-tools;36.0.0"
+          sdkmanager --install "platforms;android-37"
+          sdkmanager --install "platforms;android-37"
+          sdkmanager --install "build-tools;37.0.0"
 
       - name: Generate ephemeral debug keystore when missing
         shell: bash
