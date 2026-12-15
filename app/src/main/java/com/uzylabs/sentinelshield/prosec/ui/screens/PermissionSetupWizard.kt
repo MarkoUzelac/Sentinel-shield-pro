@@ -59,8 +59,8 @@ fun PermissionSetupWizard(
     vpnConsentIntent: Intent?,
     onPermissionsUpdated: () -> Unit,
     onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
     isWizardModal: Boolean = true,
-    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
