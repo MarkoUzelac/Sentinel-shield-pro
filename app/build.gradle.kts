@@ -16,7 +16,8 @@ fun semverCode(versionName: String): Int {
   val major = parts.getOrNull(0)?.toIntOrNull() ?: return 1
   val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
   val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
-  return (major * 10_000 + minor * 100 + patch).coerceAtLeast(1)
+  // Preserve the previously observed release-train numbering: 1.0.1 = 10100; 1.0.4 = 10400.
+  return (major * 10_000 + minor * 1_000 + patch * 100).coerceAtLeast(1)
 }
 
 val gitVersionName = providers.exec {
