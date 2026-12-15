@@ -1,5 +1,6 @@
 package com.uzylabs.sentinelshield.prosec.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -22,12 +24,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.uzylabs.sentinelshield.prosec.model.*
 import com.uzylabs.sentinelshield.prosec.telemetry.GeospatialEngine
 import com.uzylabs.sentinelshield.prosec.telemetry.getBandDescription
@@ -140,6 +147,7 @@ fun selectPlottedRadarTargets(observations: List<RadarObservation>): List<RadarO
             obs.distanceMeters?.isFinite() == true
     }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RadarScreen(
     state: SentinelSystemState,
@@ -156,7 +164,8 @@ fun RadarScreen(
     var radarZoom by remember { mutableFloatStateOf(1.0f) }
     var manualRotationDeg by remember { mutableFloatStateOf(0f) }
     var headingUpMode by remember { mutableStateOf(false) }
-    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var isImmersiveMode by remember { mutableStateOf(false) }
+    var showDetailSheet by remember { mutableStateOf(false) }
 
     val validCompassHeading = state.compass.azimuthDegrees?.takeIf {
         state.compass.isHardwareSensorAvailable &&
@@ -212,11 +221,27 @@ fun RadarScreen(
         label = "SelectedPulse"
     )
 
+    val handleTargetTapped: (RadarObservation) -> Unit = { hit ->
+        onSelectObservation(hit)
+        if (hit.cellEntityId != null) {
+            onSelectCellEntity(hit.cellEntityId)
+        }
+        showDetailSheet = true
+    }
+
+    if (showDetailSheet) {
+        BackHandler { showDetailSheet = false }
+    } else if (isImmersiveMode) {
+        BackHandler { isImmersiveMode = false }
+    }
+
     BoxWithConstraints(
-        modifier = modifier.fillMaxSize().testTag("radar_screen_root"),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("radar_screen_root"),
         contentAlignment = Alignment.TopCenter
     ) {
-        val radarScopeHeight = if (maxHeight < 620.dp) 120.dp else 270.dp
+        val radarScopeHeight = if (maxHeight < 620.dp) 150.dp else 270.dp
         Column(
             modifier = Modifier
                 .widthIn(max = 760.dp)
@@ -224,7 +249,7 @@ fun RadarScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Header + Compass Telemetry
+            // Header + Compass & Immersive Toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -263,6 +288,21 @@ fun RadarScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(
+                        onClick = { isImmersiveMode = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .background(PhosphorSurfaceElevated, CircleShape)
+                            .testTag("radar_immersive_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Fullscreen,
+                            contentDescription = "Enter Immersive Radar Sweep",
+                            tint = PhosphorPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     IconButton(
                         onClick = { headingUpMode = !headingUpMode },
                         modifier = Modifier
@@ -328,388 +368,866 @@ fun RadarScreen(
                 }
             }
 
-            // Interactive Circular Radar Scope (Pinch-to-Zoom + Rotation + Tap-to-Select)
-            Box(
+            // Interactive Circular Radar Scope
+            RadarScopeCanvas(
+                plottedTargets = plottedTargets,
+                filteredCount = filteredObservations.size,
+                activeFilter = activeFilter,
+                selectedObservation = selectedObservation,
+                selectedCellEntity = selectedCellEntity,
+                sweepAngle = sweepAngle,
+                pulseAlpha = pulseAlpha,
+                radarZoom = radarZoom,
+                activeRotationOffset = activeRotationOffset,
+                effectiveHeadingUp = effectiveHeadingUp,
+                onZoomChange = { radarZoom = it },
+                onRotationChange = { manualRotationDeg = it },
+                onDotTapped = handleTargetTapped,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(radarScopeHeight)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(PhosphorBgSecondary)
-                    .border(1.dp, PhosphorBorder, RoundedCornerShape(10.dp))
-                    .semantics {
-                        contentDescription = "RF Radar Scope displaying ${filteredObservations.size} observations for filter $activeFilter"
-                    }
-                    .onSizeChanged { canvasSize = it }
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, _, zoom, rotation ->
-                        val nextZoom = (radarZoom * zoom)
-                        if (nextZoom.isFinite()) {
-                            radarZoom = nextZoom.coerceIn(0.6f, 2.5f)
-                        }
-                        if (!effectiveHeadingUp && rotation.isFinite()) {
-                            manualRotationDeg = (manualRotationDeg + rotation) % 360f
-                        }
-                    }
-                }
-                .pointerInput(plottedTargets, radarZoom, activeRotationOffset, canvasSize) {
-                    detectTapGestures { tapOffset ->
-                        if (canvasSize.width <= 0 || canvasSize.height <= 0) return@detectTapGestures
-                        val centerX = canvasSize.width / 2f
-                        val centerY = canvasSize.height / 2f
-                        val maxRadius = ((minOf(canvasSize.width, canvasSize.height) / 2f) - 42f) * radarZoom
-                        if (!maxRadius.isFinite() || maxRadius <= 1f) return@detectTapGestures
+            )
 
-                        val hit = plottedTargets.minByOrNull { obs ->
-                            val angle = obs.angleDegrees ?: return@minByOrNull Float.POSITIVE_INFINITY
-                            val distNorm = obs.distanceNormalized ?: return@minByOrNull Float.POSITIVE_INFINITY
-                            val angleDeg = angle + activeRotationOffset - 90f
-                            val rad = Math.toRadians(angleDeg.toDouble()).toFloat()
-                            val distPx = maxRadius * distNorm
-                            val bx = centerX + (distPx * cos(rad))
-                            val by = centerY + (distPx * sin(rad))
-                            if (!bx.isFinite() || !by.isFinite()) Float.POSITIVE_INFINITY
-                            else hypot(tapOffset.x - bx, tapOffset.y - by)
-                        }
-
-                        val hitAngle = hit?.angleDegrees
-                        val hitDist = hit?.distanceNormalized
-                        if (hit != null && hitAngle != null && hitDist != null) {
-                            val angleDeg = hitAngle + activeRotationOffset - 90f
-                            val rad = Math.toRadians(angleDeg.toDouble()).toFloat()
-                            val distPx = maxRadius * hitDist
-                            val bx = centerX + (distPx * cos(rad))
-                            val by = centerY + (distPx * sin(rad))
-                            if (bx.isFinite() && by.isFinite() && hypot(tapOffset.x - bx, tapOffset.y - by) <= 56f) {
-                                onSelectObservation(hit)
-                                if (hit.cellEntityId != null) {
-                                    onSelectCellEntity(hit.cellEntityId)
-                                }
+            // Compact Selected Target Lock Card (with Map & Sheet Inspector triggers)
+            if (selectedCellEntity != null) {
+                val geo = GeospatialEngine.distanceAndBearingToCell(state.gps, selectedCellEntity)
+                TacticalCard(
+                    title = "${selectedCellEntity.technology} · Cell ${selectedCellEntity.cellId ?: selectedCellEntity.pci ?: "N/A"}",
+                    icon = Icons.Default.CellTower,
+                    status = if (selectedCellEntity.locationVerificationStatus == LocationVerificationStatus.VERIFIED_EXTERNAL) {
+                        EvidenceStatus.ACTIVE
+                    } else {
+                        EvidenceStatus.ACTIVE_UNVERIFIED
+                    },
+                    action = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = { showDetailSheet = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("radar_open_sheet_button")
+                            ) {
+                                Text("SHEET", color = PhosphorPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(
+                                onClick = onNavigateToMap,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("radar_focus_map_button")
+                            ) {
+                                Text("MAP", color = PhosphorCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(
+                                onClick = {
+                                    showDetailSheet = false
+                                    onSelectCellEntity(null)
+                                    onSelectObservation(null)
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text("CLOSE", color = PhosphorTextSecondary, fontSize = 11.sp)
                             }
                         }
                     }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize().testTag("radar_canvas")) {
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val maxRadius = ((size.minDimension / 2f) - 18.dp.toPx()) * radarZoom
-                if (!maxRadius.isFinite() || maxRadius <= 1f || !center.x.isFinite() || !center.y.isFinite()) {
-                    return@Canvas
-                }
-
-                // Concentric rings
-                listOf(0.25f, 0.5f, 0.75f, 1.0f).forEach { fraction ->
-                    drawCircle(
-                        color = PhosphorPrimary.copy(alpha = if (fraction == 1f) 0.3f else 0.14f),
-                        radius = maxRadius * fraction,
-                        center = center,
-                        style = Stroke(width = 1.dp.toPx())
+                ) {
+                    TelemetryRow("MCC / MNC · TAC", "${selectedCellEntity.mcc ?: "--"} / ${selectedCellEntity.mnc ?: "--"} · ${selectedCellEntity.areaCode ?: "N/A"}")
+                    TelemetryRow(
+                        "Distance & Azimuth",
+                        geo?.let { "${GeospatialEngine.formatDistanceMeters(it.first)} @ ${it.second.roundToInt()}° (${compassCardinal(it.second)})" }
+                            ?: "UNLOCATED OBSERVATION",
+                        accentColor = if (geo != null) PhosphorPrimary else PhosphorAmber
                     )
                 }
-
-                // Crosshairs
-                drawLine(
-                    color = PhosphorBorder,
-                    start = Offset(center.x, center.y - maxRadius),
-                    end = Offset(center.x, center.y + maxRadius),
-                    strokeWidth = 1f
-                )
-                drawLine(
-                    color = PhosphorBorder,
-                    start = Offset(center.x - maxRadius, center.y),
-                    end = Offset(center.x + maxRadius, center.y),
-                    strokeWidth = 1f
-                )
-
-                // Phosphor Sweep Line + Trailing Sector
-                val sweepRad = Math.toRadians((sweepAngle - 90f).toDouble()).toFloat()
-                val sweepEndX = center.x + (maxRadius * cos(sweepRad))
-                val sweepEndY = center.y + (maxRadius * sin(sweepRad))
-
-                drawArc(
-                    brush = Brush.sweepGradient(
-                        0.0f to Color.Transparent,
-                        0.85f to Color.Transparent,
-                        1.0f to PhosphorPrimary.copy(alpha = 0.22f),
-                        center = center
-                    ),
-                    startAngle = sweepAngle - 135f,
-                    sweepAngle = 45f,
-                    useCenter = true,
-                    topLeft = Offset(center.x - maxRadius, center.y - maxRadius),
-                    size = androidx.compose.ui.geometry.Size(maxRadius * 2f, maxRadius * 2f)
-                )
-
-                drawLine(
-                    brush = Brush.linearGradient(
-                        colors = listOf(PhosphorPrimary.copy(alpha = 0.9f), PhosphorPrimary.copy(alpha = 0.15f)),
-                        start = center,
-                        end = Offset(sweepEndX, sweepEndY)
-                    ),
-                    start = center,
-                    end = Offset(sweepEndX, sweepEndY),
-                    strokeWidth = 2.dp.toPx()
-                )
-
-                // Plot ONLY verified geolocated signal targets (zero fabricated angles/distances)
-                plottedTargets.forEach { obs ->
-                    val obsAngle = obs.angleDegrees ?: return@forEach
-                    val obsDistNorm = obs.distanceNormalized ?: return@forEach
-                    val angleDeg = obsAngle + activeRotationOffset - 90f
-                    val angleRad = Math.toRadians(angleDeg.toDouble()).toFloat()
-                    val distPx = maxRadius * obsDistNorm
-                    val bx = center.x + (distPx * cos(angleRad))
-                    val by = center.y + (distPx * sin(angleRad))
-                    if (!bx.isFinite() || !by.isFinite()) return@forEach
-
-                    val blipColor = when {
-                        obs.technology == "NR" -> PhosphorPrimary
-                        obs.technology == "LTE" -> PhosphorSecondaryGreen
-                        else -> PhosphorAmber
-                    }
-
-                    val isSelected = selectedObservation?.id == obs.id ||
-                        (obs.cellEntityId != null && obs.cellEntityId == selectedCellEntity?.id)
-
-                    if (isSelected) {
-                        drawCircle(
-                            color = blipColor.copy(alpha = pulseAlpha * 0.45f),
-                            radius = 15.dp.toPx(),
-                            center = Offset(bx, by)
-                        )
-                        drawCircle(
-                            color = PhosphorCyan,
-                            radius = 11.dp.toPx(),
-                            center = Offset(bx, by),
-                            style = Stroke(width = 1.5.dp.toPx())
-                        )
-                    }
-
-                    if (obs.technology == "NR") {
-                        val r = if (isSelected) 7.dp.toPx() else 5.dp.toPx()
-                        val diamond = Path().apply {
-                            moveTo(bx, by - r)
-                            lineTo(bx + r, by)
-                            lineTo(bx, by + r)
-                            lineTo(bx - r, by)
-                            close()
+            } else if (selectedObservation != null) {
+                TacticalCard(
+                    title = "Target Locked: ${selectedObservation.label}",
+                    icon = Icons.Default.Adjust,
+                    action = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = { showDetailSheet = true },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("radar_open_sheet_button")
+                            ) {
+                                Text("SHEET", color = PhosphorPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(
+                                onClick = {
+                                    showDetailSheet = false
+                                    onSelectObservation(null)
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text("CLOSE", color = PhosphorCyan, fontSize = 11.sp)
+                            }
                         }
-                        drawPath(path = diamond, color = blipColor)
-                    } else {
-                        drawCircle(
-                            color = blipColor,
-                            radius = if (isSelected) 6.dp.toPx() else 4.dp.toPx(),
-                            center = Offset(bx, by)
-                        )
                     }
+                ) {
+                    TelemetryRow("Signal", "${selectedObservation.signalDbm} dBm · ${selectedObservation.details}")
                 }
-
-                // Device Center Marker
-                drawCircle(color = PhosphorCyan, radius = 4.dp.toPx(), center = center)
-                drawCircle(color = PhosphorTextPrimary, radius = 2.dp.toPx(), center = center)
             }
 
-            // Cardinal Compass Markers (N / E / S / W)
-            Text("N 0°", modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, color = PhosphorPrimary)
-            Text("E 90°", modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
-            Text("S 180°", modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
-            Text("W 270°", modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp), style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
-
-            // Legend & zoom corner badges (clear of cardinal markers)
-            Text(
-                text = "ZOOM ${"%.1f".format(radarZoom)}x",
-                fontSize = 8.sp,
-                fontFamily = JetBrainsMonoFontFamily,
-                color = TextMuted,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp)
-            )
-            Text(
-                text = "VERIFIED GEO ONLY (${plottedTargets.size})",
-                fontSize = 8.sp,
-                fontFamily = JetBrainsMonoFontFamily,
-                color = TextMuted,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp)
-            )
-        }
-
-        // Unified Selected CellEntity or RF Observation Detail Card
-        if (selectedCellEntity != null) {
-            val geo = GeospatialEngine.distanceAndBearingToCell(state.gps, selectedCellEntity)
-            TacticalCard(
-                title = "${selectedCellEntity.technology} · Cell ${selectedCellEntity.cellId ?: selectedCellEntity.pci ?: "N/A"}",
-                icon = Icons.Default.CellTower,
-                status = if (selectedCellEntity.locationVerificationStatus == LocationVerificationStatus.VERIFIED_EXTERNAL) {
-                    EvidenceStatus.ACTIVE
-                } else {
-                    EvidenceStatus.ACTIVE_UNVERIFIED
-                },
-                action = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(
-                            onClick = onNavigateToMap,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            // Live Observation Feed with Loading & Empty states
+            if (state.isRefreshing && filteredObservations.isEmpty()) {
+                TacticalLoadingBanner(
+                    message = "Scanning RF spectrum for cellular, Wi-Fi & BLE targets...",
+                    modifier = Modifier.testTag("radar_loading_state")
+                )
+            }
+            if (filteredObservations.isEmpty()) {
+                Box(modifier = Modifier.weight(1f)) {
+                    TacticalEmptyState(
+                        title = if (activeFilter == "ALL") "No RF Targets Observed" else "No $activeFilter Targets Observed",
+                        description = "Ensure Location and Nearby Device permissions are enabled, or trigger a live hardware scan to populate radar blips.",
+                        icon = Icons.Default.Radar,
+                        accentColor = PhosphorCyan,
+                        actionLabel = if (!state.isRefreshing) "SCAN RF" else null,
+                        actionTestTag = "radar_empty_scan_button",
+                        onAction = onRefresh,
+                        modifier = Modifier.testTag("radar_empty_state")
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(filteredObservations, key = { it.id }) { obs ->
+                        val isSelected = selectedObservation?.id == obs.id ||
+                            (obs.cellEntityId != null && obs.cellEntityId == selectedCellEntity?.id)
+                        Row(
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .heightIn(min = 48.dp)
-                                .testTag("radar_focus_map_button")
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(PhosphorSurface)
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 0.5.dp,
+                                    color = if (isSelected) PhosphorPrimary else PhosphorBorder,
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                                .clickable { handleTargetTapped(obs) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("MAP", color = PhosphorPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        TextButton(
-                            onClick = {
-                                onSelectCellEntity(null)
-                                onSelectObservation(null)
-                            },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .heightIn(min = 48.dp)
-                        ) {
-                            Text("CLOSE", color = PhosphorCyan, fontSize = 11.sp)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            ) {
+                                Text(
+                                    text = obs.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PhosphorTextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = buildString {
+                                        append(obs.details)
+                                        if (obs.distanceMeters != null && obs.angleDegrees != null) {
+                                            append(" · ${GeospatialEngine.formatDistanceMeters(obs.distanceMeters)} @ ${obs.angleDegrees.roundToInt()}°")
+                                        } else {
+                                            append(" · UNLOCATED (NO COORDS)")
+                                        }
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PhosphorTextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = "${obs.signalDbm} dBm",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (obs.category == "CELLULAR") PhosphorPrimary else PhosphorCyan,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
-            ) {
-                TelemetryRow("MCC / MNC", "${selectedCellEntity.mcc ?: "--"} / ${selectedCellEntity.mnc ?: "--"}")
-                TelemetryRow("PCI / TAC", "${selectedCellEntity.pci ?: "N/A"} / ${selectedCellEntity.areaCode ?: "N/A"}")
-                TelemetryRow("Band / Channel", getBandDescription(selectedCellEntity.technology, selectedCellEntity.channelNumber))
-                TelemetryRow(
-                    "RSRP / RSRQ / SINR",
-                    "${selectedCellEntity.rsrp ?: "--"} dBm · ${selectedCellEntity.rsrq ?: "--"} dB · ${selectedCellEntity.sinr ?: "--"} dB"
-                )
-                TelemetryRow(
-                    "Distance & Bearing",
-                    geo?.let { "${GeospatialEngine.formatDistanceMeters(it.first)} @ ${it.second.roundToInt()}°" }
-                        ?: "UNKNOWN (TOWER UNLOCATED)",
-                    accentColor = if (geo != null) PhosphorPrimary else PhosphorAmber
-                )
-                TelemetryRow(
-                    "Tower Coordinates",
-                    selectedCellEntity.coordinates?.let { "%.5f, %.5f".format(it.latitude, it.longitude) }
-                        ?: "UNLOCATED OBSERVATION (NO COORDS)"
-                )
-                TelemetryRow("Observed / Source", "${selectedCellEntity.lastObservationTimestamp} · ${selectedCellEntity.confidenceLabel}")
-                Spacer(modifier = Modifier.height(6.dp))
-                SignalHistorySparkline(samples = selectedCellEntity.signalHistory)
-            }
-        } else if (selectedObservation != null) {
-            TacticalCard(
-                title = "Target Inspector: ${selectedObservation.label}",
-                icon = Icons.Default.Adjust,
-                action = {
-                    TextButton(
-                        onClick = { onSelectObservation(null) },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .heightIn(min = 48.dp)
-                    ) {
-                        Text("CLOSE", color = PhosphorCyan, fontSize = 11.sp)
-                    }
-                }
-            ) {
-                TelemetryRow("Domain", selectedObservation.category, accentColor = PhosphorCyan)
-                TelemetryRow("Signal Strength", "${selectedObservation.signalDbm} dBm", accentColor = PhosphorPrimary)
-                TelemetryRow("Details", selectedObservation.details)
-                TelemetryRow("Observed", selectedObservation.timestamp)
             }
         }
+    }
 
-        // Live Observation Feed with Loading & Empty states
-        if (state.isRefreshing && filteredObservations.isEmpty()) {
-            TacticalLoadingBanner(
-                message = "Scanning RF spectrum for cellular, Wi-Fi & BLE targets...",
-                modifier = Modifier.testTag("radar_loading_state")
+    // Immersive Full-Screen Phosphor Radar Sweep Mode
+    if (isImmersiveMode) {
+        Dialog(
+            onDismissRequest = { isImmersiveMode = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
             )
-        }
-        if (filteredObservations.isEmpty()) {
-            Box(modifier = Modifier.weight(1f)) {
-                TacticalEmptyState(
-                    title = if (activeFilter == "ALL") "No RF Targets Observed" else "No $activeFilter Targets Observed",
-                    description = "Ensure Location and Nearby Device permissions are enabled, or trigger a live hardware scan to populate radar blips.",
-                    icon = Icons.Default.Radar,
-                    accentColor = PhosphorCyan,
-                    actionLabel = if (!state.isRefreshing) "SCAN RF" else null,
-                    actionTestTag = "radar_empty_scan_button",
-                    onAction = onRefresh,
-                    modifier = Modifier.testTag("radar_empty_state")
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(PhosphorBgPrimary)
+                    .testTag("radar_immersive_dialog"),
+                color = PhosphorBgPrimary
             ) {
-                items(filteredObservations, key = { it.id }) { obs ->
-                    val isSelected = selectedObservation?.id == obs.id ||
-                        (obs.cellEntityId != null && obs.cellEntityId == selectedCellEntity?.id)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Floating Immersive HUD Top Bar
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(PhosphorSurface)
-                            .border(
-                                width = if (isSelected) 1.5.dp else 0.5.dp,
-                                color = if (isSelected) PhosphorPrimary else PhosphorBorder,
-                                shape = RoundedCornerShape(6.dp)
-                            )
-                            .clickable {
-                                if (isSelected) {
-                                    onSelectObservation(null)
-                                    onSelectCellEntity(null)
-                                } else {
-                                    onSelectObservation(obs)
-                                    if (obs.cellEntityId != null) {
-                                        onSelectCellEntity(obs.cellEntityId)
-                                    }
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .border(1.dp, PhosphorBorder, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("radar_immersive_hud"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp)
-                        ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = obs.label,
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = "IMMERSIVE AZIMUTH SWEEP",
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = PhosphorTextPrimary,
+                                color = PhosphorPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = buildString {
-                                    append(obs.details)
-                                    if (obs.distanceMeters != null) {
-                                        append(" · ${GeospatialEngine.formatDistanceMeters(obs.distanceMeters)}")
+                                    append("${plottedTargets.size} PLOTTED · ")
+                                    if (validCompassHeading != null) {
+                                        append("HDG ${validCompassHeading.roundToInt()}° ${compassCardinal(validCompassHeading)}")
                                     } else {
-                                        append(" · UNLOCATED (NO COORDS)")
+                                        append("NORTH-UP MODE")
                                     }
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = PhosphorTextSecondary,
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = PhosphorCyan,
+                                maxLines = 1
+                            )
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            IconButton(
+                                onClick = { headingUpMode = !headingUpMode },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .background(if (effectiveHeadingUp) PhosphorPrimary.copy(alpha = 0.2f) else PhosphorBgSecondary, CircleShape)
+                            ) {
+                                Icon(Icons.Default.Explore, contentDescription = "Toggle Compass Heading-Up", tint = if (effectiveHeadingUp) PhosphorPrimary else PhosphorCyan)
+                            }
+                            IconButton(
+                                onClick = {
+                                    radarZoom = 1.0f
+                                    manualRotationDeg = 0f
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .background(PhosphorBgSecondary, CircleShape)
+                            ) {
+                                Icon(Icons.Default.MyLocation, contentDescription = "Recenter Radar", tint = PhosphorCyan)
+                            }
+                            IconButton(
+                                onClick = onRefresh,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .background(PhosphorBgSecondary, CircleShape)
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = "Refresh Sweep", tint = PhosphorPrimary)
+                            }
+                            IconButton(
+                                onClick = { isImmersiveMode = false },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .background(PhosphorRed.copy(alpha = 0.18f), CircleShape)
+                                    .testTag("radar_immersive_exit_button")
+                            ) {
+                                Icon(Icons.Default.FullscreenExit, contentDescription = "Exit Immersive Radar", tint = PhosphorTextPrimary)
+                            }
+                        }
+                    }
+
+                    // Full-Viewport Radar Scope
+                    RadarScopeCanvas(
+                        plottedTargets = plottedTargets,
+                        filteredCount = filteredObservations.size,
+                        activeFilter = activeFilter,
+                        selectedObservation = selectedObservation,
+                        selectedCellEntity = selectedCellEntity,
+                        sweepAngle = sweepAngle,
+                        pulseAlpha = pulseAlpha,
+                        radarZoom = radarZoom,
+                        activeRotationOffset = activeRotationOffset,
+                        effectiveHeadingUp = effectiveHeadingUp,
+                        onZoomChange = { radarZoom = it },
+                        onRotationChange = { manualRotationDeg = it },
+                        onDotTapped = handleTargetTapped,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+
+                    // Bottom Azimuth Tracking Bar
+                    val lockedEntity = selectedCellEntity
+                    val lockedObs = selectedObservation
+                    val lockedGeo = lockedEntity?.let { GeospatialEngine.distanceAndBearingToCell(state.gps, it) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(PhosphorSurface)
+                            .border(1.dp, if (lockedEntity != null || lockedObs != null) PhosphorCyan else PhosphorBorder, RoundedCornerShape(10.dp))
+                            .clickable(enabled = lockedEntity != null || lockedObs != null) { showDetailSheet = true }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when {
+                                    lockedEntity != null -> "LOCKED: ${lockedEntity.technology} · CI ${lockedEntity.cellId ?: lockedEntity.pci ?: "N/A"}"
+                                    lockedObs != null -> "LOCKED: ${lockedObs.label}"
+                                    else -> "TAP ANY SCAN DOT TO INSPECT BASE STATION"
+                                },
+                                fontSize = 11.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = if (lockedEntity != null || lockedObs != null) PhosphorPrimary else PhosphorTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = when {
+                                    lockedGeo != null -> "AZIMUTH ${lockedGeo.second.roundToInt()}° (${compassCardinal(lockedGeo.second)}) · DIST ${GeospatialEngine.formatDistanceMeters(lockedGeo.first)}"
+                                    lockedObs?.angleDegrees != null && lockedObs.distanceMeters != null ->
+                                        "AZIMUTH ${lockedObs.angleDegrees.roundToInt()}° · DIST ${GeospatialEngine.formatDistanceMeters(lockedObs.distanceMeters)}"
+                                    else -> "Pinch to zoom · Rotate to adjust azimuth offset"
+                                },
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = PhosphorCyan,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(
-                            text = "${obs.signalDbm} dBm",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (obs.category == "CELLULAR") PhosphorPrimary else PhosphorCyan,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (lockedEntity != null || lockedObs != null) {
+                            TextButton(
+                                onClick = { showDetailSheet = true },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Text("DETAILS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PhosphorPrimary)
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    // Live Base Station Detail Sheet (Bottom Sheet)
+    if (showDetailSheet && (selectedCellEntity != null || selectedObservation != null)) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showDetailSheet = false },
+            sheetState = sheetState,
+            containerColor = PhosphorSurface,
+            contentColor = PhosphorTextPrimary,
+            modifier = Modifier.testTag("radar_detail_sheet")
+        ) {
+            RadarTargetDetailSheetContent(
+                cellEntity = selectedCellEntity,
+                observation = selectedObservation,
+                gps = state.gps,
+                compassHeading = validCompassHeading,
+                onViewOnMap = {
+                    showDetailSheet = false
+                    isImmersiveMode = false
+                    onNavigateToMap()
+                },
+                onClose = { showDetailSheet = false }
+            )
         }
     }
+}
+
+@Composable
+private fun RadarScopeCanvas(
+    plottedTargets: List<RadarObservation>,
+    filteredCount: Int,
+    activeFilter: String,
+    selectedObservation: RadarObservation?,
+    selectedCellEntity: CellEntity?,
+    sweepAngle: Float,
+    pulseAlpha: Float,
+    radarZoom: Float,
+    activeRotationOffset: Float,
+    effectiveHeadingUp: Boolean,
+    onZoomChange: (Float) -> Unit,
+    onRotationChange: (Float) -> Unit,
+    onDotTapped: (RadarObservation) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val marginPx = with(density) { 20.dp.toPx() }
+    val hitRadiusPx = maxOf(56f, with(density) { 28.dp.toPx() })
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(PhosphorBgSecondary)
+            .border(1.dp, PhosphorBorder, RoundedCornerShape(10.dp))
+            .semantics {
+                contentDescription = "RF Radar Scope displaying $filteredCount observations for filter $activeFilter"
+            }
+            .onSizeChanged { canvasSize = it }
+            .pointerInput(effectiveHeadingUp, radarZoom) {
+                detectTransformGestures { _, _, zoom, rotation ->
+                    val nextZoom = radarZoom * zoom
+                    if (nextZoom.isFinite()) {
+                        onZoomChange(nextZoom.coerceIn(0.6f, 2.5f))
+                    }
+                    if (!effectiveHeadingUp && rotation.isFinite()) {
+                        onRotationChange((activeRotationOffset + rotation) % 360f)
+                    }
+                }
+            }
+            .pointerInput(plottedTargets, radarZoom, activeRotationOffset, canvasSize) {
+                detectTapGestures { tapOffset ->
+                    if (canvasSize.width <= 0 || canvasSize.height <= 0) return@detectTapGestures
+                    val centerX = canvasSize.width / 2f
+                    val centerY = canvasSize.height / 2f
+                    val maxRadius = ((minOf(canvasSize.width, canvasSize.height) / 2f) - marginPx) * radarZoom
+                    if (!maxRadius.isFinite() || maxRadius <= 1f) return@detectTapGestures
+
+                    val hit = plottedTargets.minByOrNull { obs ->
+                        val angle = obs.angleDegrees ?: return@minByOrNull Float.POSITIVE_INFINITY
+                        val distNorm = obs.distanceNormalized ?: return@minByOrNull Float.POSITIVE_INFINITY
+                        val angleDeg = angle + activeRotationOffset - 90f
+                        val rad = Math.toRadians(angleDeg.toDouble()).toFloat()
+                        val distPx = maxRadius * distNorm
+                        val bx = centerX + (distPx * cos(rad))
+                        val by = centerY + (distPx * sin(rad))
+                        if (!bx.isFinite() || !by.isFinite()) Float.POSITIVE_INFINITY
+                        else hypot(tapOffset.x - bx, tapOffset.y - by)
+                    }
+
+                    val hitAngle = hit?.angleDegrees
+                    val hitDist = hit?.distanceNormalized
+                    if (hit != null && hitAngle != null && hitDist != null) {
+                        val angleDeg = hitAngle + activeRotationOffset - 90f
+                        val rad = Math.toRadians(angleDeg.toDouble()).toFloat()
+                        val distPx = maxRadius * hitDist
+                        val bx = centerX + (distPx * cos(rad))
+                        val by = centerY + (distPx * sin(rad))
+                        if (bx.isFinite() && by.isFinite() && hypot(tapOffset.x - bx, tapOffset.y - by) <= hitRadiusPx) {
+                            onDotTapped(hit)
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("radar_canvas")
+        ) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val maxRadius = ((size.minDimension / 2f) - 20.dp.toPx()) * radarZoom
+            if (!maxRadius.isFinite() || maxRadius <= 1f || !center.x.isFinite() || !center.y.isFinite()) {
+                return@Canvas
+            }
+
+            // Concentric range rings
+            listOf(0.25f, 0.5f, 0.75f, 1.0f).forEach { fraction ->
+                drawCircle(
+                    color = PhosphorPrimary.copy(alpha = if (fraction == 1f) 0.34f else 0.14f),
+                    radius = maxRadius * fraction,
+                    center = center,
+                    style = Stroke(width = if (fraction == 1f) 1.5.dp.toPx() else 1.dp.toPx())
+                )
+            }
+
+            // Outer azimuth compass degree ticks every 15 deg (major ticks every 30 deg)
+            for (deg in 0 until 360 step 15) {
+                val rad = Math.toRadians((deg + activeRotationOffset - 90f).toDouble()).toFloat()
+                val isMajor = deg % 30 == 0
+                val innerR = maxRadius - if (isMajor) 8.dp.toPx() else 4.dp.toPx()
+                drawLine(
+                    color = PhosphorPrimary.copy(alpha = if (isMajor) 0.45f else 0.2f),
+                    start = Offset(center.x + innerR * cos(rad), center.y + innerR * sin(rad)),
+                    end = Offset(center.x + maxRadius * cos(rad), center.y + maxRadius * sin(rad)),
+                    strokeWidth = if (isMajor) 1.5.dp.toPx() else 1.dp.toPx()
+                )
+            }
+
+            // Cardinal Crosshairs
+            drawLine(
+                color = PhosphorBorder,
+                start = Offset(center.x, center.y - maxRadius),
+                end = Offset(center.x, center.y + maxRadius),
+                strokeWidth = 1f
+            )
+            drawLine(
+                color = PhosphorBorder,
+                start = Offset(center.x - maxRadius, center.y),
+                end = Offset(center.x + maxRadius, center.y),
+                strokeWidth = 1f
+            )
+
+            // Phosphor Sweep Sector Trail + Leading Beam
+            val sweepRad = Math.toRadians((sweepAngle - 90f).toDouble()).toFloat()
+            val sweepEndX = center.x + (maxRadius * cos(sweepRad))
+            val sweepEndY = center.y + (maxRadius * sin(sweepRad))
+
+            drawArc(
+                brush = Brush.sweepGradient(
+                    0.0f to Color.Transparent,
+                    0.82f to Color.Transparent,
+                    1.0f to PhosphorPrimary.copy(alpha = 0.26f),
+                    center = center
+                ),
+                startAngle = sweepAngle - 150f,
+                sweepAngle = 60f,
+                useCenter = true,
+                topLeft = Offset(center.x - maxRadius, center.y - maxRadius),
+                size = Size(maxRadius * 2f, maxRadius * 2f)
+            )
+
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(PhosphorPrimary.copy(alpha = 0.95f), PhosphorPrimary.copy(alpha = 0.2f)),
+                    start = center,
+                    end = Offset(sweepEndX, sweepEndY)
+                ),
+                start = center,
+                end = Offset(sweepEndX, sweepEndY),
+                strokeWidth = 2.dp.toPx()
+            )
+
+            // Plot ONLY verified geolocated signal targets (zero fabricated angles/distances)
+            plottedTargets.forEach { obs ->
+                val obsAngle = obs.angleDegrees ?: return@forEach
+                val obsDistNorm = obs.distanceNormalized ?: return@forEach
+                val targetCompassScreenAngle = ((obsAngle + activeRotationOffset) % 360f + 360f) % 360f
+                val angleDeg = targetCompassScreenAngle - 90f
+                val angleRad = Math.toRadians(angleDeg.toDouble()).toFloat()
+                val distPx = maxRadius * obsDistNorm
+                val bx = center.x + (distPx * cos(angleRad))
+                val by = center.y + (distPx * sin(angleRad))
+                if (!bx.isFinite() || !by.isFinite()) return@forEach
+
+                val blipColor = when {
+                    obs.technology == "NR" -> PhosphorPrimary
+                    obs.technology == "LTE" -> PhosphorSecondaryGreen
+                    else -> PhosphorAmber
+                }
+
+                // Sweep-triggered phosphor echo ping when sweep passes this target's azimuth
+                val sweepDelta = (((sweepAngle - targetCompassScreenAngle) % 360f) + 360f) % 360f
+                if (sweepDelta in 0f..55f) {
+                    val progress = sweepDelta / 55f
+                    drawCircle(
+                        color = blipColor.copy(alpha = (1f - progress) * 0.65f),
+                        radius = (6.dp.toPx() + progress * 14.dp.toPx()),
+                        center = Offset(bx, by),
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
+                }
+
+                val isSelected = selectedObservation?.id == obs.id ||
+                    (obs.cellEntityId != null && obs.cellEntityId == selectedCellEntity?.id)
+
+                if (isSelected) {
+                    // Azimuth Bearing Vector Lock Beam from device center to selected base station
+                    drawLine(
+                        color = PhosphorCyan.copy(alpha = 0.75f),
+                        start = center,
+                        end = Offset(bx, by),
+                        strokeWidth = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                    )
+                    drawCircle(
+                        color = blipColor.copy(alpha = pulseAlpha * 0.45f),
+                        radius = 16.dp.toPx(),
+                        center = Offset(bx, by)
+                    )
+                    drawCircle(
+                        color = PhosphorCyan,
+                        radius = 12.dp.toPx(),
+                        center = Offset(bx, by),
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
+                }
+
+                if (obs.technology == "NR") {
+                    val r = if (isSelected) 7.5.dp.toPx() else 5.5.dp.toPx()
+                    val diamond = Path().apply {
+                        moveTo(bx, by - r)
+                        lineTo(bx + r, by)
+                        lineTo(bx, by + r)
+                        lineTo(bx - r, by)
+                        close()
+                    }
+                    drawPath(path = diamond, color = blipColor)
+                } else {
+                    drawCircle(
+                        color = blipColor,
+                        radius = if (isSelected) 6.5.dp.toPx() else 4.5.dp.toPx(),
+                        center = Offset(bx, by)
+                    )
+                }
+            }
+
+            // Device Center Marker
+            drawCircle(color = PhosphorCyan, radius = 4.5.dp.toPx(), center = center)
+            drawCircle(color = PhosphorTextPrimary, radius = 2.dp.toPx(), center = center)
+        }
+
+        // Cardinal Compass Markers (N / E / S / W)
+        Text("N 0°", modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, color = PhosphorPrimary)
+        Text("E 90°", modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+        Text("S 180°", modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+        Text("W 270°", modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp), style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
+
+        // Legend & zoom corner badges (clear of cardinal markers)
+        Text(
+            text = "ZOOM ${"%.1f".format(radarZoom)}x",
+            fontSize = 8.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            color = TextMuted,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp)
+        )
+        Text(
+            text = "VERIFIED GEO ONLY (${plottedTargets.size})",
+            fontSize = 8.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            color = TextMuted,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+        )
+    }
+}
+
+@Composable
+private fun RadarTargetDetailSheetContent(
+    cellEntity: CellEntity?,
+    observation: RadarObservation?,
+    gps: GpsEvidence,
+    compassHeading: Float?,
+    onViewOnMap: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (cellEntity != null) {
+            val geo = GeospatialEngine.distanceAndBearingToCell(gps, cellEntity)
+            val bearingDeg = geo?.second ?: observation?.angleDegrees
+            val distanceMeters = geo?.first ?: observation?.distanceMeters
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${cellEntity.technology} BASE STATION",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PhosphorCyan,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Cell ID ${cellEntity.cellId ?: cellEntity.pci ?: "N/A"}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = PhosphorTextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                StatusBadge(
+                    status = if (cellEntity.locationVerificationStatus == LocationVerificationStatus.VERIFIED_EXTERNAL) {
+                        EvidenceStatus.ACTIVE
+                    } else {
+                        EvidenceStatus.ACTIVE_UNVERIFIED
+                    }
+                )
+            }
+
+            // Azimuth & Range Banner
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(PhosphorBgSecondary)
+                    .border(1.dp, PhosphorBorder, RoundedCornerShape(8.dp))
+                    .padding(12.dp)
+                    .testTag("radar_sheet_azimuth"),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("TRUE AZIMUTH", fontSize = 9.sp, fontFamily = JetBrainsMonoFontFamily, color = TextMuted)
+                    Text(
+                        text = bearingDeg?.let { "${it.roundToInt()}° ${compassCardinal(it)}" } ?: "UNLOCATED",
+                        fontSize = 18.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = if (bearingDeg != null) PhosphorPrimary else PhosphorAmber
+                    )
+                    if (bearingDeg != null && compassHeading != null) {
+                        val rel = relativeBearingDelta(bearingDeg, compassHeading)
+                        Text(
+                            text = "REL ${if (rel >= 0) "+${rel.roundToInt()}" else "${rel.roundToInt()}"}° FROM HDG",
+                            fontSize = 10.sp,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            color = PhosphorCyan
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("RANGE", fontSize = 9.sp, fontFamily = JetBrainsMonoFontFamily, color = TextMuted)
+                    Text(
+                        text = distanceMeters?.let { GeospatialEngine.formatDistanceMeters(it) } ?: "N/A",
+                        fontSize = 18.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = PhosphorCyan
+                    )
+                    Text(
+                        text = if (cellEntity.registered) "SERVING CELL" else "NEIGHBOR CELL",
+                        fontSize = 10.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        color = PhosphorSecondaryGreen
+                    )
+                }
+            }
+
+            TelemetryRow("MCC / MNC", "${cellEntity.mcc ?: "--"} / ${cellEntity.mnc ?: "--"}")
+            TelemetryRow("TAC / LAC · PCI", "${cellEntity.areaCode ?: "N/A"} · ${cellEntity.pci ?: "N/A"}")
+            TelemetryRow("Band / Channel", getBandDescription(cellEntity.technology, cellEntity.channelNumber))
+            TelemetryRow(
+                "RSRP / RSSI",
+                "${cellEntity.rsrp ?: "--"} dBm · ${(cellEntity.rssi ?: cellEntity.signalDbm) ?: "--"} dBm",
+                accentColor = PhosphorPrimary
+            )
+            TelemetryRow(
+                "RSRQ / SINR",
+                "${cellEntity.rsrq ?: "--"} dB · ${cellEntity.sinr ?: "--"} dB"
+            )
+            TelemetryRow(
+                "Coordinates",
+                cellEntity.coordinates?.let { "%.5f, %.5f".format(it.latitude, it.longitude) }
+                    ?: "UNLOCATED OBSERVATION (NO COORDS)"
+            )
+            TelemetryRow("Observed / Provenance", "${cellEntity.lastObservationTimestamp} · ${cellEntity.confidenceLabel}")
+
+            SignalHistorySparkline(samples = cellEntity.signalHistory)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onViewOnMap,
+                    colors = ButtonDefaults.buttonColors(containerColor = PhosphorPrimary, contentColor = PhosphorBgPrimary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("radar_sheet_map_button")
+                ) {
+                    Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("VIEW ON MAP", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("radar_sheet_close_button")
+                ) {
+                    Text("CLOSE", fontWeight = FontWeight.Bold, color = PhosphorCyan)
+                }
+            }
+        } else if (observation != null) {
+            Text(
+                text = "${observation.category} TARGET",
+                style = MaterialTheme.typography.labelSmall,
+                color = PhosphorCyan,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = observation.label,
+                style = MaterialTheme.typography.titleLarge,
+                color = PhosphorTextPrimary,
+                fontWeight = FontWeight.Bold
+            )
+            TelemetryRow("Signal Strength", "${observation.signalDbm} dBm", accentColor = PhosphorPrimary)
+            TelemetryRow("Details", observation.details)
+            TelemetryRow("Observed", observation.timestamp)
+
+            OutlinedButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .testTag("radar_sheet_close_button")
+            ) {
+                Text("CLOSE", fontWeight = FontWeight.Bold, color = PhosphorCyan)
+            }
+        }
+    }
+}
+
+private fun compassCardinal(degrees: Float): String {
+    val norm = ((degrees % 360f) + 360f) % 360f
+    return when {
+        norm < 22.5f || norm >= 337.5f -> "N"
+        norm < 67.5f -> "NE"
+        norm < 112.5f -> "E"
+        norm < 157.5f -> "SE"
+        norm < 202.5f -> "S"
+        norm < 247.5f -> "SW"
+        norm < 292.5f -> "W"
+        else -> "NW"
+    }
+}
+
+private fun relativeBearingDelta(targetBearing: Float, heading: Float): Float {
+    var delta = (targetBearing - heading) % 360f
+    if (delta > 180f) delta -= 360f
+    if (delta < -180f) delta += 360f
+    return delta
 }

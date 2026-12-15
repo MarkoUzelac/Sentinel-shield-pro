@@ -1,4 +1,4 @@
-name: Android & Web CI
+name: Android CI
 
 on:
   push:
@@ -15,14 +15,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-web-ci-${{ github.ref }}
+  group: android-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build_verify:
-    name: Build Android APK and Verify React Web Build
+  android_build_and_verify:
+    name: Build, Test, Lint & Verify Android APK (JDK 17)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,18 +34,17 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Node.js for Vite React check
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: 'npm'
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
 
-      - name: Install Android SDK packages (API 35 & 36)
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platforms and build-tools
         shell: bash
         run: |
           set -euo pipefail
@@ -52,32 +52,70 @@ jobs:
           sdkmanager --install "platform-tools"
           sdkmanager --install "platforms;android-35"
           sdkmanager --install "platforms;android-36"
+          sdkmanager --install "platforms;android-36.1"
           sdkmanager --install "build-tools;35.0.0"
           sdkmanager --install "build-tools;36.0.0"
 
-      - name: Generate ephemeral debug keystore when missing
-        shell: bash
-        run: scripts/ensure-debug-keystore.sh || true
-
-      - name: Build Android Debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
-
-      - name: Run Android Unit Tests & Lint
-        run: |
-          gradle :app:testDebugUnitTest --no-daemon --stacktrace
-          gradle :app:lintDebug --no-daemon --stacktrace
-
-      - name: Verify Vite React Web Build (if package.json present)
+      - name: Ensure ephemeral debug keystore exists
         shell: bash
         run: |
-          if [[ -f package.json ]]; then
-            npm ci || npm install
-            npm run build --if-present
-          else
-            echo "No root package.json present; skipping Web Vite build check."
+          set -euo pipefail
+          chmod +x scripts/ensure-debug-keystore.sh
+          scripts/ensure-debug-keystore.sh
+
+      - name: Run Gradle clean, test, lint, and assembleDebug
+        run: gradle clean test lint assembleDebug --no-daemon --stacktrace
+
+      - name: Verify generated Debug APK (ZIP integrity, alignment, signing, badging)
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          if [[ ! -s "${APK_PATH}" ]]; then
+            echo "::error::Generated APK not found or empty at ${APK_PATH}"
+            exit 1
           fi
 
-      - name: Upload Debug APK and Reports Artifact
+          echo "=== Verifying APK ZIP structure ==="
+          unzip -t "${APK_PATH}" >/dev/null
+          echo "ZIP integrity check passed."
+
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [[ -z "${SDK_DIR}" ]]; then
+            echo "::error::ANDROID_SDK_ROOT / ANDROID_HOME is not set."
+            exit 1
+          fi
+
+          BUILD_TOOLS="$(find "${SDK_DIR}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          APKSIGNER="${BUILD_TOOLS}/apksigner"
+          ZIPALIGN="${BUILD_TOOLS}/zipalign"
+          AAPT="${BUILD_TOOLS}/aapt"
+
+          test -x "${APKSIGNER}"
+          test -x "${ZIPALIGN}"
+          test -x "${AAPT}"
+
+          echo "=== Verifying 4-byte APK alignment ==="
+          "${ZIPALIGN}" -c -v 4 "${APK_PATH}" | tail -n 5
+
+          mkdir -p dist
+          cp "${APK_PATH}" dist/sentinel-shield-pro-debug.apk
+
+          echo "=== Verifying APK v1/v2/v3 signatures ==="
+          "${APKSIGNER}" verify --verbose --print-certs dist/sentinel-shield-pro-debug.apk | tee dist/APK-SIGNATURE.txt
+
+          echo "=== Verifying package identity via aapt badging ==="
+          BADGING="$("${AAPT}" dump badging dist/sentinel-shield-pro-debug.apk)"
+          grep -Fq "package: name='com.uzylabs.sentinelshield.prosec'" <<< "${BADGING}"
+          echo "Verified package com.uzylabs.sentinelshield.prosec"
+
+          (
+            cd dist
+            sha256sum sentinel-shield-pro-debug.apk > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+      - name: Upload verified APK and reports artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -85,6 +123,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           path: |
-            app/build/outputs/apk/debug/
+            dist/sentinel-shield-pro-debug.apk
+            dist/APK-SIGNATURE.txt
+            dist/SHA256SUMS.txt
+            app/build/outputs/apk/debug/app-debug.apk
             app/build/reports/
-            dist/
+            app/build/test-results/

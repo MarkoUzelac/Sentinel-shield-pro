@@ -67,7 +67,8 @@ data class CellEvidence(
     val bandwidthKhz: Int? = null,
     val hardwareBands: List<Int> = emptyList(),
     val timestampElapsedRealtimeMs: Long? = null,
-    val coordinates: CellCoordinates? = null
+    val coordinates: CellCoordinates? = null,
+    val subscriptionId: Int? = null
 )
 
 /**
@@ -300,7 +301,8 @@ data class CellEntity(
     val provenance: String,
     val dataSource: String = "Android TelephonyManager",
     val confidenceLabel: String = "OBSERVED_UNLOCATED",
-    val signalHistory: List<SignalSample> = emptyList()
+    val signalHistory: List<SignalSample> = emptyList(),
+    val subscriptionId: Int? = null
 ) {
     fun toCellEvidence(): CellEvidence = CellEvidence(
         technology = technology,
@@ -319,7 +321,8 @@ data class CellEntity(
         channelNumber = channelNumber,
         bandwidthKhz = bandwidthKhz,
         timestampElapsedRealtimeMs = elapsedRealtimeMs,
-        coordinates = coordinates
+        coordinates = coordinates,
+        subscriptionId = subscriptionId
     )
 }
 

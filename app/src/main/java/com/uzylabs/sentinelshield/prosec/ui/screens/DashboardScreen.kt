@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -26,8 +27,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.uzylabs.sentinelshield.prosec.model.CellEntity
+import com.uzylabs.sentinelshield.prosec.model.CellEvidence
 import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
 import com.uzylabs.sentinelshield.prosec.model.SentinelSystemState
+import com.uzylabs.sentinelshield.prosec.model.SubscriptionEvidence
 import com.uzylabs.sentinelshield.prosec.model.ThreatClassification
 import com.uzylabs.sentinelshield.prosec.telemetry.GeospatialEngine
 import com.uzylabs.sentinelshield.prosec.telemetry.evaluateSignalQuality
@@ -65,10 +69,17 @@ fun DashboardScreen(
         }
     }
 
-    val servingCell = state.cellular.servingCell
-    val servingEntity = state.cellEntities.firstOrNull { it.registered } ?: state.cellEntities.firstOrNull()
+    val hasPhoneStatePermission =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
     val subscriptions = state.cellular.subscriptions
     val activeSim = subscriptions.getOrNull(selectedSimIndex.coerceIn(0, (subscriptions.size - 1).coerceAtLeast(0)))
+    val servingCell = remember(state.cellular, activeSim, subscriptions.size) {
+        resolveCellForSubscription(state.cellular.cells, activeSim?.subscriptionId, subscriptions.size)
+            ?: state.cellular.servingCell
+    }
+    val servingEntity = remember(state.cellEntities, activeSim, servingCell) {
+        resolveEntityForSubscription(state.cellEntities, activeSim?.subscriptionId, servingCell)
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -277,10 +288,72 @@ fun DashboardScreen(
                     }
                 }
 
+                if (!hasPhoneStatePermission) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val needed = mutableListOf(Manifest.permission.READ_PHONE_STATE)
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                                needed += Manifest.permission.ACCESS_FINE_LOCATION
+                            }
+                            permissionLauncher.launch(needed.toTypedArray())
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("dashboard_grant_phone_state_button"),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorCyan)
+                    ) {
+                        Icon(Icons.Default.SimCard, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "ENABLE MULTI-SIM SUBSCRIPTION POLLING",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
                 TelemetryRow("Power Profile", state.serviceState.batteryMode, accentColor = PhosphorCyan)
                 TelemetryRow("Service Callbacks", state.serviceState.callbackCount.toString())
                 TelemetryRow("WorkManager Idle Sync", if (state.serviceState.workManagerScheduled) "SCHEDULED (15m · IDLE)" else "PAUSED")
+            }
+
+            // Live Multi-SIM Subscription Telemetry Tiles (TelephonyManager + SubscriptionManager)
+            if (subscriptions.isNotEmpty()) {
+                TacticalCard(
+                    title = "Active SIM Subscriptions (${subscriptions.size})",
+                    icon = Icons.Default.SimCard,
+                    status = state.cellular.status
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("dashboard_multisim_section")
+                    ) {
+                        subscriptions.forEachIndexed { idx, sub ->
+                            val subCell = resolveCellForSubscription(state.cellular.cells, sub.subscriptionId, subscriptions.size)
+                            val isSelectedSim = idx == selectedSimIndex.coerceIn(0, (subscriptions.size - 1).coerceAtLeast(0))
+                            MultiSimSubscriptionTile(
+                                subscription = sub,
+                                cell = subCell,
+                                isSelected = isSelectedSim,
+                                onSelect = { selectedSimIndex = idx }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    EvidenceProvenanceFooter(
+                        source = "SubscriptionManager + TelephonyManager.createForSubscriptionId",
+                        capturedAt = state.cellular.capturedAt,
+                        provenance = state.cellular.provenance,
+                        freshnessMs = state.cellular.freshnessMs
+                    )
+                }
             }
 
             // System Integrity Matrix
@@ -310,8 +383,13 @@ fun DashboardScreen(
             }
 
             // Full Live Radio Telemetry Grid (MCC, MNC, CI, eNodeB, NCI, TAC, PCI, EARFCN, RSRP, RSRQ, RSSI, SINR)
+            val matrixTitle = if (activeSim != null) {
+                "Live Radio Matrix · SIM ${activeSim.simSlotIndex + 1}"
+            } else {
+                "Live Radio Telemetry Matrix"
+            }
             TacticalCard(
-                title = "Live Radio Telemetry Matrix",
+                title = matrixTitle,
                 icon = Icons.Default.Sensors,
                 status = state.cellular.status,
                 action = {
@@ -585,5 +663,166 @@ private fun DomainStatusPill(
         )
         Spacer(modifier = Modifier.height(2.dp))
         StatusBadge(status = status)
+    }
+}
+
+private fun resolveCellForSubscription(
+    cells: List<CellEvidence>,
+    subscriptionId: Int?,
+    totalSubscriptions: Int
+): CellEvidence? {
+    if (cells.isEmpty()) return null
+    if (subscriptionId != null) {
+        val scoped = cells.filter { it.subscriptionId == subscriptionId }
+        if (scoped.isNotEmpty()) {
+            return scoped.firstOrNull { it.registered } ?: scoped.first()
+        }
+        if (totalSubscriptions > 1) {
+            return null
+        }
+    }
+    return cells.firstOrNull { it.registered } ?: cells.firstOrNull()
+}
+
+private fun resolveEntityForSubscription(
+    entities: List<CellEntity>,
+    subscriptionId: Int?,
+    servingCell: CellEvidence?
+): CellEntity? {
+    if (entities.isEmpty()) return null
+    if (subscriptionId != null) {
+        val scoped = entities.filter { it.subscriptionId == subscriptionId }
+        if (scoped.isNotEmpty()) {
+            return scoped.firstOrNull { it.registered } ?: scoped.first()
+        }
+    }
+    if (servingCell != null) {
+        val matched = entities.firstOrNull {
+            it.cellId == servingCell.cellId &&
+                it.technology == servingCell.technology &&
+                it.areaCode == servingCell.areaCode
+        }
+        if (matched != null) return matched
+    }
+    return entities.firstOrNull { it.registered } ?: entities.firstOrNull()
+}
+
+@Composable
+private fun MultiSimSubscriptionTile(
+    subscription: SubscriptionEvidence,
+    cell: CellEvidence?,
+    isSelected: Boolean,
+    onSelect: () -> Unit
+) {
+    val borderColor = if (isSelected) PhosphorPrimary else PhosphorBorder
+    val borderWidth = if (isSelected) 1.5.dp else 0.75.dp
+    val signalDbm = cell?.rsrp ?: cell?.rssi ?: cell?.signalDbm
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isSelected) PhosphorSurfaceElevated else PhosphorBgSecondary)
+            .border(borderWidth, borderColor, RoundedCornerShape(8.dp))
+            .clickable(onClick = onSelect)
+            .padding(10.dp)
+            .testTag("dashboard_sim_tile_${subscription.subscriptionId}"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (isSelected) PhosphorPrimary.copy(alpha = 0.2f) else PhosphorSurface)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "SIM ${subscription.simSlotIndex + 1}",
+                        fontSize = 10.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isSelected) PhosphorPrimary else PhosphorCyan
+                    )
+                }
+                Text(
+                    text = subscription.carrierName?.takeIf { it.isNotBlank() }
+                        ?: subscription.displayName?.takeIf { it.isNotBlank() }
+                        ?: "Sub #${subscription.subscriptionId}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = PhosphorTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subscription.isNetworkRoaming) {
+                    Text(
+                        text = "ROAM",
+                        fontSize = 9.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = PhosphorAmber
+                    )
+                }
+            }
+            Text(
+                text = cell?.technology ?: "NO CELL",
+                fontSize = 10.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                color = if (cell != null) PhosphorSecondaryGreen else TextMuted
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SimTileDatum("MCC/MNC", "${cell?.mcc ?: "--"}/${cell?.mnc ?: "--"}", Modifier.weight(1f))
+            SimTileDatum("CELL ID", cell?.cellId?.toString() ?: "--", Modifier.weight(1.2f))
+            SimTileDatum("TAC/LAC", cell?.areaCode?.toString() ?: "--", Modifier.weight(0.9f))
+            SimTileDatum(
+                label = if (cell?.rsrp != null) "RSRP" else "RSSI",
+                value = signalDbm?.let { "$it dBm" } ?: "--",
+                modifier = Modifier.weight(1f),
+                highlight = signalDbm != null
+            )
+        }
+    }
+}
+
+@Composable
+private fun SimTileDatum(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    highlight: Boolean = false
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            fontSize = 8.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            color = TextMuted,
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            fontSize = 11.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = if (highlight) PhosphorPrimary else PhosphorTextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

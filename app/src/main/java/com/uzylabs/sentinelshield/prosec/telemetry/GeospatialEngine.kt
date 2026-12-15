@@ -202,7 +202,8 @@ object GeospatialEngine {
                 provenance = snapshot.provenance,
                 dataSource = snapshot.source,
                 confidenceLabel = confidence,
-                signalHistory = updatedHistory
+                signalHistory = updatedHistory,
+                subscriptionId = cell.subscriptionId ?: prev?.subscriptionId
             )
         }
     }
