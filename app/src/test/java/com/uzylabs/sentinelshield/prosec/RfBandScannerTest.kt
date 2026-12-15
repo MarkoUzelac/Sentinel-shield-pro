@@ -26,6 +26,7 @@ import com.uzylabs.sentinelshield.prosec.telemetry.RfBandScannerService
 import com.uzylabs.sentinelshield.prosec.telemetry.RfBandSpectrumAnalyzer
 import com.uzylabs.sentinelshield.prosec.telemetry.SentinelTelemetryRepository
 import com.uzylabs.sentinelshield.prosec.ui.components.RfBandScannerCard
+import com.uzylabs.sentinelshield.prosec.ui.components.canStartRfBandScan
 import com.uzylabs.sentinelshield.prosec.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -275,4 +276,12 @@ class RfBandScannerTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rf_band_empty_state").assertIsDisplayed()
     }
+    @Test
+    fun scanStartRequiresPreciseLocationAndEnabledLocationServices() {
+        assertFalse(canStartRfBandScan(hasFineLocationPermission = false, locationServicesEnabled = true))
+        assertFalse(canStartRfBandScan(hasFineLocationPermission = true, locationServicesEnabled = false))
+        assertFalse(canStartRfBandScan(hasFineLocationPermission = false, locationServicesEnabled = false))
+        assertTrue(canStartRfBandScan(hasFineLocationPermission = true, locationServicesEnabled = true))
+    }
+
 }
