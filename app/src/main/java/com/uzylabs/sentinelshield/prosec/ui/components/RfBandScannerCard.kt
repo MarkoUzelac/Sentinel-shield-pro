@@ -1,6 +1,8 @@
 package com.uzylabs.sentinelshield.prosec.ui.components
 
 import android.Manifest
+import android.content.Context
+import android.location.LocationManager
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
 import com.uzylabs.sentinelshield.prosec.model.RfBandScanSummary
 import com.uzylabs.sentinelshield.prosec.model.RfFrequencyBandSummary
@@ -77,6 +80,9 @@ private enum class RfBandDomainFilter(val key: String, val label: String) {
     BLE("BLE", "BLE")
 }
 
+internal fun canStartRfBandScan(hasFineLocationPermission: Boolean, locationServicesEnabled: Boolean): Boolean =
+    hasFineLocationPermission && locationServicesEnabled
+
 /**
  * Displays detected cell tower count and local RF frequency bands scanned by
  * RfBandScannerService and RfBandSpectrumAnalyzer.
@@ -90,12 +96,25 @@ fun RfBandScannerCard(
 ) {
     val context = LocalContext.current
     var activeDomain by remember { mutableStateOf(RfBandDomainFilter.ALL) }
+    var permissionDiagnostic by remember { mutableStateOf<String?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+    ) { grants ->
+        val fineGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        val locationEnabled = locationManager != null && LocationManagerCompat.isLocationEnabled(locationManager)
+
+        if (canStartRfBandScan(fineGranted, locationEnabled)) {
+            permissionDiagnostic = null
             onStartScan()
+        } else {
+            permissionDiagnostic = if (!fineGranted) {
+                "Precise location permission was denied. RF Band Scanner did not start."
+            } else {
+                "Android Location Services are disabled. Enable Location before starting RF Band Scanner."
+            }
         }
     }
 
@@ -119,14 +138,25 @@ fun RfBandScannerCard(
                     if (summary.isScanning) {
                         onStopScan()
                     } else {
-                        val missing = mutableListOf<String>()
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                            missing += Manifest.permission.ACCESS_FINE_LOCATION
-                        }
-                        if (missing.isNotEmpty()) {
-                            permissionLauncher.launch(missing.toTypedArray())
-                        } else {
-                            onStartScan()
+                        val fineGranted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.ACCESS_FINE_LOCATION
+                        ) == PackageManager.PERMISSION_GRANTED
+                        val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                        val locationEnabled = locationManager != null && LocationManagerCompat.isLocationEnabled(locationManager)
+
+                        when {
+                            !fineGranted -> {
+                                permissionDiagnostic = "Precise location permission is required. RF Band Scanner did not start."
+                                permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
+                            }
+                            !canStartRfBandScan(fineGranted, locationEnabled) -> {
+                                permissionDiagnostic = "Android Location Services are disabled. Enable Location before starting RF Band Scanner."
+                            }
+                            else -> {
+                                permissionDiagnostic = null
+                                onStartScan()
+                            }
                         }
                     }
                 },
@@ -152,6 +182,16 @@ fun RfBandScannerCard(
             }
         }
     ) {
+        permissionDiagnostic?.let { diagnostic ->
+            Text(
+                text = diagnostic,
+                color = StatusCritical,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            )
+        }
+
         // Prominent KPI Readout: Detected Tower Count + Active RF Bands
         Row(
             modifier = Modifier.fillMaxWidth(),
