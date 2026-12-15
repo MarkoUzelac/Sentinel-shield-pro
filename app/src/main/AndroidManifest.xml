@@ -77,6 +77,12 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!--
+          ImsiScannerTileService is intentionally not declared until its actual
+          TileService implementation is added and reviewed. Production release
+          remains blocked by the feature-inventory gate in release.yml.
+        -->
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
