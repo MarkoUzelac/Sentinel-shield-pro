@@ -10,7 +10,7 @@
 
 <p align="center">
   <img alt="Publisher" src="https://img.shields.io/badge/Publisher-UZY%20LABS-FF6D00?style=for-the-badge&logo=shield&logoColor=white" />
-  <img alt="Release" src="https://img.shields.io/badge/Release-v1.0.0%20PROD-00E676?style=for-the-badge&logo=android&logoColor=black" />
+  <img alt="Release" src="https://img.shields.io/badge/Release-v1.0.1%20CANDIDATE-FFC66D?style=for-the-badge&logo=android&logoColor=black" />
   <img alt="Platform" src="https://img.shields.io/badge/Android-7.0%20--%2016%20(API%2024--36)-3DDC84?logo=android&logoColor=white" />
   <img alt="License" src="https://img.shields.io/badge/License-MIT-7F52FF?logo=opensourceinitiative&logoColor=white" />
 </p>
@@ -19,28 +19,24 @@
 
 ## 📲 Download & Installation
 
-Get the official production-signed release of **Sentinel Shield PRO v1.0.0** by **UZY LABS**.
+**v1.0.1 is a release candidate under validation. No verified production APK or AAB is currently published.** The official download portal intentionally keeps the download disabled until the release artifact passes package, version, checksum, signing-certificate and device-upgrade verification.
 
-<p align="center">
-  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/blob/main/release/SentinelShieldPRO-1.0.0-release.apk">
-    <img src="https://img.shields.io/badge/DOWNLOAD-PRODUCTION%20APK-00E676?style=for-the-badge&logo=android&logoColor=black" alt="Download Production APK" height="50" />
-  </a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/blob/main/release/SentinelShieldPRO-1.0.0-release.aab">
-    <img src="https://img.shields.io/badge/DOWNLOAD-PRODUCTION%20AAB-2979FF?style=for-the-badge&logo=googleplay&logoColor=white" alt="Download Production AAB" height="50" />
-  </a>
-</p>
+- **Official download portal:** https://sentinel-shield-pro-download.pages.dev/download/
+- **Release notes and verification status:** https://sentinel-shield-pro-download.pages.dev/readme/
+- **GitHub Releases:** https://github.com/MarkoUzelac/sentinel-shield-pro-download/releases
+- **Expected package ID:** `com.uzylabs.sentinelshield.prosec`
+- **Candidate version:** `1.0.1` / versionCode `10100`
 
-### Quick Links
-- **Direct APK:** [SentinelShieldPRO-1.0.0-release.apk](https://github.com/MarkoUzelac/Sentinel-shield-pro/blob/main/release/SentinelShieldPRO-1.0.0-release.apk)
-- **Direct AAB:** [SentinelShieldPRO-1.0.0-release.aab](https://github.com/MarkoUzelac/Sentinel-shield-pro/blob/main/release/SentinelShieldPRO-1.0.0-release.aab)
-- **Release Folder:** [Browse release/](https://github.com/MarkoUzelac/Sentinel-shield-pro/tree/main/release)
-- **GitHub Releases:** [Releases Page](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases)
-- **Package ID:** `com.uzylabs.sentinelshield.prosec`
-- **Signer SHA-256:** `AEC65B73CD4065461A934C17C43F588776F129300FE0AE4309D530C6C4C9B4D5`
-- **SHA-256 Checksums:** [SHA256SUMS.txt](https://github.com/MarkoUzelac/Sentinel-shield-pro/blob/main/release/SHA256SUMS.txt)
+### Original installation signing identity
 
----
+The owner-supplied original v1.0.0 APK was matched to its previously recorded SHA-256 and its signing certificate was verified. The public certificate SHA-256 fingerprint is:
+
+```text
+EF:D2:10:81:1D:FD:78:F9:BA:9D:22:D1:6C:A2:25:59:
+A0:81:BB:B9:76:E4:8F:B6:0D:98:F1:F1:48:D8:FD:43
+```
+
+This is certificate metadata, **not the private signing key**. The matching private keystore has not yet been recovered. A separately generated key with a different fingerprint must not be used to sign an update for existing installations. Do not install a differently signed APK over the original app.
 
 ## 🖼️ Interface Showcase
 
@@ -80,7 +76,7 @@ Get the official production-signed release of **Sentinel Shield PRO v1.0.0** by 
 ## 🛡️ Privacy & Security Guarantee
 - **100% Local Processing:** Core telemetry, DNS blocking, and security evaluations run entirely on your device.
 - **Minimal Permissions:** Stripped of unnecessary telephonic (`READ_PHONE_NUMBERS`) and SMS permissions to respect user privacy and Google Play policy.
-- **Cryptographic Integrity:** Signed with a permanent UZY LABS RSA-4096 production key.
+- **Cryptographic Integrity:** Existing v1.0.0 signer certificate identity is documented above. A v1.0.1 production signature and matching private key remain pending verification.
 
 ---
 
