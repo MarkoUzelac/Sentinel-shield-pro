@@ -1,25 +1,32 @@
-*.iml
-.gradle/
-.kotlin/
-local.properties
-.idea/
-.DS_Store
-/build/
-/app/build/
-/captures/
-.externalNativeBuild/
-.cxx/
-
-# Local credentials and signing material
+# Local secrets and signing material
 .env
 .env.*
 !.env.example
-google-services.json
-*-debug.log
 *.jks
 *.keystore
 *.p12
+*.pfx
+local.properties
+app/google-services.json
+**/google-services.json
 
-# Never publish signing payloads or credentials as web assets
-/public/assets/aistudio/KEYSTORE_BASE64_*.txt
-/public/assets/aistudio/PRODUCTION_SIGNING_CREDENTIALS_*.txt
+# Gradle / Android Studio
+.gradle/
+**/build/
+.idea/
+*.iml
+
+# Generated artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.log
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS/editor
+.DS_Store
+Thumbs.db
