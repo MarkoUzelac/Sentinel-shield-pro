@@ -1,4 +1,4 @@
-name: Android & Web CI
+name: Android CI
 
 on:
   push:
@@ -15,14 +15,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-web-ci-${{ github.ref }}
+  group: android-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build_verify:
-    name: Build Android APK and Verify React Web Build
+    name: Build, unit tests and lint
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,58 +33,85 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Node.js for Vite React check
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: 'npm'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Set up Gradle
+      - name: Set up Gradle wrapper caching
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.3.1"
 
-      - name: Install Android SDK packages (API 35 & 36)
+      - name: Verify Android SDK and install required packages
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --licenses </dev/null || true
-          sdkmanager --install "platform-tools"
-          sdkmanager --install "platforms;android-35"
-          sdkmanager --install "platforms;android-36"
-          sdkmanager --install "build-tools;35.0.0"
-          sdkmanager --install "build-tools;36.0.0"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$SDK_ROOT" || ! -d "$SDK_ROOT/cmdline-tools" ]]; then
+            echo "::error::Android SDK command-line tools were not provisioned."
+            env | grep -E '^ANDROID_(HOME|SDK_ROOT)=' || true
+            exit 1
+          fi
+
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "::error::Modern cmdline-tools sdkmanager was not found."
+            find "$SDK_ROOT" -maxdepth 5 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+
+          case "$SDKMANAGER" in
+            */cmdline-tools/*/bin/sdkmanager) ;;
+            *) echo "::error::Refusing legacy SDK manager: $SDKMANAGER"; exit 1 ;;
+          esac
+
+          echo "Using SDK manager: $SDKMANAGER"
+          "$SDKMANAGER" --version
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "platforms;android-36.1" \
+            "build-tools;36.0.0"
 
       - name: Generate ephemeral debug keystore when missing
         shell: bash
-        run: scripts/ensure-debug-keystore.sh || true
+        run: scripts/ensure-debug-keystore.sh
 
-      - name: Build Android Debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
-
-      - name: Run Android Unit Tests & Lint
-        run: |
-          gradle :app:testDebugUnitTest --no-daemon --stacktrace
-          gradle :app:lintDebug --no-daemon --stacktrace
-
-      - name: Verify Vite React Web Build (if package.json present)
+      - name: Verify project Gradle wrapper
         shell: bash
         run: |
-          if [[ -f package.json ]]; then
-            npm ci || npm install
-            npm run build --if-present
-          else
-            echo "No root package.json present; skipping Web Vite build check."
-          fi
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --version
 
-      - name: Upload Debug APK and Reports Artifact
+      - name: Build debug APK, run unit tests and lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew \
+            :app:assembleDebug \
+            :app:testDebugUnitTest \
+            :app:lintDebug \
+            --no-daemon \
+            --stacktrace
+
+      - name: Verify debug APK exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload debug APK and reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sentinel-shield-pro-debug-apk-${{ github.run_number }}
+          name: sentinel-shield-pro-debug-validation-${{ github.run_number }}
           if-no-files-found: warn
           retention-days: 14
           path: |
             app/build/outputs/apk/debug/
             app/build/reports/
-            dist/
+            app/build/test-results/
+
+      # This job creates TEST/debug artifacts only. Never publish them as production.
