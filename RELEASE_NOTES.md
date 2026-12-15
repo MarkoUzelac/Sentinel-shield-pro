@@ -26,3 +26,8 @@ Official production release of **Sentinel Shield PRO**, developed by **UZY LABS*
 - **Baseline APK SHA-256 (`versionCode=1`):** `2bc39cf999c1dfa5028c63303d1fd7acc67d2b4cf5e5bc5c9cc675c68dc55c46`
 - **Baseline AAB SHA-256 (`versionCode=1`):** `23d3f44a4a24d1c40ec8eea80b0d84796b317b7a417d00a71889b2d5d31183cf`
 - *Note: Updated signed release APK/AAB hashes for `versionCode=10000` are generated exclusively by `.github/workflows/release.yml` using protected repository signing secrets after physical-device sign-off.*
+
+
+## v1.0.1 debug candidate — inspected, not released
+
+The supplied APK identifies as `com.uzylabs.sentinelshield.prosec` version `1.0.1` (code `10100`), but is `debuggable=true` and signed with the Android Debug certificate. It is not compatible as an update to the EF-signed v1.0.0 installation. Its SHA-256 is `9e68c01f79286a9cbb2f7f2a2631ef332850d7d0fa58e5926e00c9e0c3c12371`. This candidate is not published as a release asset. See `Release/README.md`.
