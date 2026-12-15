@@ -8,7 +8,6 @@ import android.service.quicksettings.TileService
 import androidx.core.location.LocationManagerCompat
 import com.uzylabs.sentinelshield.prosec.MainActivity
 import com.uzylabs.sentinelshield.prosec.R
-import com.uzylabs.sentinelshield.prosec.telemetry.CellularRepository
 
 /**
  * Quick Settings toggle for the app's real cellular telemetry monitor.
