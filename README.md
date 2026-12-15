@@ -90,3 +90,8 @@ This is certificate metadata, **not the private signing key**. The matching priv
 
 ## 📄 License
 Sentinel Shield PRO is released under the **MIT License**. See [LICENSE](LICENSE) for details.
+
+
+## Release candidate
+
+The supplied v1.0.1 APK was inspected as a DEBUG/TEST artifact only. Its package/version identity matches the candidate, but it is debuggable and Android Debug-signed; it is not an EF-signed update. See [`Release/README.md`](Release/README.md). The binary itself is not in this repository yet, so no download URL is published. The original EF private key is not available.
