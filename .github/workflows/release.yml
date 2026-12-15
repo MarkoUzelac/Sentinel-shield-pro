@@ -241,7 +241,10 @@ jobs:
 
           EXPORT_MANAGER="app/src/main/java/com/uzylabs/sentinelshield/prosec/data/local/EvidenceExportManager.kt"
           VIEW_MODEL="app/src/main/java/com/uzylabs/sentinelshield/prosec/viewmodel/SentinelViewModel.kt"
-          if ! grep -Fq 'suspend fun exportForensicsToJson' "$EXPORT_MANAGER" ||              ! grep -Fq 'suspend fun exportForensicsToCsv' "$EXPORT_MANAGER" ||              ! grep -Fq 'exportManager.exportForensicsToJson' "$VIEW_MODEL" ||              ! grep -Fq 'exportManager.exportForensicsToCsv' "$VIEW_MODEL"; then
+          if ! grep -Fq 'suspend fun exportForensicsToJson' "$EXPORT_MANAGER" || \
+             ! grep -Fq 'suspend fun exportForensicsToCsv' "$EXPORT_MANAGER" || \
+             ! grep -Fq 'exportManager.exportForensicsToJson' "$VIEW_MODEL" || \
+             ! grep -Fq 'exportManager.exportForensicsToCsv' "$VIEW_MODEL"; then
             echo "::error title=Forensic export missing::CSV/JSON forensic export is not implemented and wired to the Evidence Reports UI."
             exit 1
           fi
@@ -260,6 +263,10 @@ jobs:
           }
           grep -Fq 'ImsiScannerTileService' "$MANIFEST" || {
             echo "::error::ImsiScannerTileService is not registered in AndroidManifest.xml."
+            exit 1
+          }
+          grep -Fq 'android:exported="true"' "$MANIFEST" || {
+            echo "::error::Quick Settings tile must be exported for system binding."
             exit 1
           }
           grep -Fq 'android.permission.BIND_QUICK_SETTINGS_TILE' "$MANIFEST" || {
