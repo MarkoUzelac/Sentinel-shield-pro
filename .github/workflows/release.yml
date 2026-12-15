@@ -261,22 +261,11 @@ jobs:
             echo "::error::PhosphorPrimary chart styling is missing."
             exit 1
           }
-          grep -Fq 'ImsiScannerTileService' "$MANIFEST" || {
-            echo "::error::ImsiScannerTileService is not registered in AndroidManifest.xml."
+          TILE_MANIFEST="$(sed -n '/android:name=".telemetry.ImsiScannerTileService"/,/<\/service>/p' "$MANIFEST")"
+          if [[ -z "$TILE_MANIFEST" ]] ||              ! grep -Fq 'android:exported="true"' <<< "$TILE_MANIFEST" ||              ! grep -Fq 'android.permission.BIND_QUICK_SETTINGS_TILE' <<< "$TILE_MANIFEST" ||              ! grep -Fq 'android.service.quicksettings.action.QS_TILE' <<< "$TILE_MANIFEST"; then
+            echo "::error::Quick Settings tile must be registered as exported, system-bound and associated with the QS_TILE action."
             exit 1
-          }
-          grep -Fq 'android:exported="true"' "$MANIFEST" || {
-            echo "::error::Quick Settings tile must be exported for system binding."
-            exit 1
-          }
-          grep -Fq 'android.permission.BIND_QUICK_SETTINGS_TILE' "$MANIFEST" || {
-            echo "::error::Quick Settings tile binding permission is missing."
-            exit 1
-          }
-          grep -Fq 'android.service.quicksettings.action.QS_TILE' "$MANIFEST" || {
-            echo "::error::Quick Settings tile intent action is missing."
-            exit 1
-          }
+          fi
           echo "v1.0.4 release feature inventory: PASS"
 
       - name: Restore and validate the existing production keystore
