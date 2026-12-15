@@ -10,6 +10,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -109,6 +110,8 @@ object GoogleAuthManager {
                 } else {
                     onUnauthenticated()
                 }
+            } catch (_: NoCredentialException) {
+                onUnauthenticated()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -153,6 +156,8 @@ object GoogleAuthManager {
                 } else {
                     onAuthError("Unexpected credential type returned by Google Sign-In.")
                 }
+            } catch (_: NoCredentialException) {
+                onAuthError("No eligible Google account is available on this device.")
             } catch (e: GetCredentialCancellationException) {
                 Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
                 onAuthCancelled()

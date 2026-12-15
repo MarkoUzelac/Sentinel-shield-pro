@@ -1,6 +1,7 @@
 package com.uzylabs.sentinelshield.prosec.telemetry
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -74,63 +75,42 @@ class CellularRepository(private val context: Context) {
             emptyList()
         }
 
-        val taggedRawCells = mutableListOf<Pair<Int?, CellInfo>>()
-        var encounteredSecurityException = false
-        var encounteredUnsupported = false
-        var encounteredRuntimeError = false
-        var anySubscriptionReadSucceeded = false
-
-        // Multi-SIM extraction: poll every active subscription via TelephonyManager.createForSubscriptionId
-        if (subscriptions.isNotEmpty()) {
-            for (sub in subscriptions) {
-                try {
-                    val subTm = tm.createForSubscriptionId(sub.subscriptionId)
-                    val subCells = subTm.allCellInfo.orEmpty()
-                    anySubscriptionReadSucceeded = true
-                    subCells.forEach { info -> taggedRawCells.add(sub.subscriptionId to info) }
-                } catch (_: SecurityException) {
-                    encounteredSecurityException = true
-                } catch (_: UnsupportedOperationException) {
-                    encounteredUnsupported = true
-                } catch (_: RuntimeException) {
-                    encounteredRuntimeError = true
-                }
-            }
-        }
-
-        // Also query default TelephonyManager (acts as primary fallback when READ_PHONE_STATE is absent or sub-scoped calls fail)
-        try {
-            val defaultCells = tm.allCellInfo.orEmpty()
-            anySubscriptionReadSucceeded = true
-            defaultCells.forEach { info -> taggedRawCells.add(null to info) }
+        val rawCellInfos = try {
+            tm.allCellInfo.orEmpty()
         } catch (_: SecurityException) {
-            encounteredSecurityException = true
-        } catch (_: UnsupportedOperationException) {
-            encounteredUnsupported = true
-        } catch (_: RuntimeException) {
-            encounteredRuntimeError = true
-        }
-
-        if (!anySubscriptionReadSucceeded && taggedRawCells.isEmpty()) {
-            val errorProvenance = when {
-                encounteredSecurityException -> "telephony_security_exception"
-                encounteredUnsupported -> "telephony_hardware_unsupported"
-                encounteredRuntimeError -> "telephony_read_error"
-                else -> "telephony_read_error"
-            }
             return CellularSnapshot(
                 source = "Android TelephonyManager/SubscriptionManager",
                 capturedAt = capturedAt,
                 status = EvidenceStatus.UNAVAILABLE,
-                provenance = errorProvenance,
+                provenance = "telephony_security_exception",
+                freshnessMs = null,
+                subscriptions = subscriptions,
+                cells = emptyList()
+            )
+        } catch (_: UnsupportedOperationException) {
+            return CellularSnapshot(
+                source = "Android TelephonyManager/SubscriptionManager",
+                capturedAt = capturedAt,
+                status = EvidenceStatus.UNAVAILABLE,
+                provenance = "telephony_hardware_unsupported",
+                freshnessMs = null,
+                subscriptions = subscriptions,
+                cells = emptyList()
+            )
+        } catch (_: RuntimeException) {
+            return CellularSnapshot(
+                source = "Android TelephonyManager/SubscriptionManager",
+                capturedAt = capturedAt,
+                status = EvidenceStatus.UNAVAILABLE,
+                provenance = "telephony_read_error",
                 freshnessMs = null,
                 subscriptions = subscriptions,
                 cells = emptyList()
             )
         }
 
-        return buildSnapshotFromTaggedCellInfos(
-            taggedRawCellInfos = taggedRawCells,
+        return buildSnapshotFromRawCellInfos(
+            rawCellInfos = rawCellInfos,
             subscriptions = subscriptions,
             source = "Android TelephonyManager/SubscriptionManager",
             capturedAt = capturedAt,
@@ -167,41 +147,21 @@ class CellularRepository(private val context: Context) {
         source: String = "Android TelephonyManager",
         capturedAt: String = formatUtcTimestamp(System.currentTimeMillis()),
         nowElapsedRealtimeMs: Long = SystemClock.elapsedRealtime()
-    ): CellularSnapshot = buildSnapshotFromTaggedCellInfos(
-        taggedRawCellInfos = rawCellInfos.map { null to it },
-        subscriptions = subscriptions,
-        source = source,
-        capturedAt = capturedAt,
-        nowElapsedRealtimeMs = nowElapsedRealtimeMs
-    )
-
-    fun buildSnapshotFromTaggedCellInfos(
-        taggedRawCellInfos: List<Pair<Int?, CellInfo>>,
-        subscriptions: List<SubscriptionEvidence> = getActiveSubscriptions(),
-        source: String = "Android TelephonyManager/SubscriptionManager",
-        capturedAt: String = formatUtcTimestamp(System.currentTimeMillis()),
-        nowElapsedRealtimeMs: Long = SystemClock.elapsedRealtime()
     ): CellularSnapshot {
-        val mapped = taggedRawCellInfos.mapNotNull { (subId, info) ->
+        val cells = rawCellInfos.mapNotNull { info ->
             try {
-                mapCellInfo(info, subId)
+                mapCellInfo(info)
             } catch (_: RuntimeException) {
                 null
             }
         }
-        val cells = deduplicateCells(mapped)
         val freshness = calculateCellFreshness(
             hasCells = cells.isNotEmpty(),
             nowElapsedRealtimeMs = nowElapsedRealtimeMs,
             timestampsElapsedRealtimeMs = cells.mapNotNull { it.timestampElapsedRealtimeMs },
             ttlMillis = 300_000L
         )
-        val activeSubCount = cells.mapNotNull { it.subscriptionId }.distinct().size
-        val provenance = when {
-            cells.isEmpty() -> "no_cells_in_range"
-            activeSubCount > 1 -> "device_observed_cell_info_multisim"
-            else -> "device_observed_cell_info"
-        }
+        val provenance = if (cells.isNotEmpty()) "device_observed_cell_info" else "no_cells_in_range"
 
         return CellularSnapshot(
             source = source,
@@ -214,76 +174,7 @@ class CellularRepository(private val context: Context) {
         )
     }
 
-    internal fun deduplicateCells(cells: List<CellEvidence>): List<CellEvidence> {
-        if (cells.size <= 1) return cells
-
-        // Process subscription-scoped observations before unscoped default-TelephonyManager observations
-        // so default-TM echoes merge cleanly into subscription-tagged cells without duplicating towers.
-        val ordered = cells.sortedBy { if (it.subscriptionId != null) 0 else 1 }
-        val result = mutableListOf<CellEvidence>()
-
-        for (candidate in ordered) {
-            val matchIndex = result.indexOfFirst { existing ->
-                samePhysicalCell(existing, candidate) &&
-                    (candidate.subscriptionId == null ||
-                        existing.subscriptionId == null ||
-                        existing.subscriptionId == candidate.subscriptionId)
-            }
-            if (matchIndex >= 0) {
-                result[matchIndex] = mergeCellPair(result[matchIndex], candidate)
-            } else {
-                result.add(candidate)
-            }
-        }
-        return result
-    }
-
-    private fun samePhysicalCell(a: CellEvidence, b: CellEvidence): Boolean {
-        if (a.technology != b.technology) return false
-        if (a.mcc != null && b.mcc != null && a.mcc != b.mcc) return false
-        if (a.mnc != null && b.mnc != null && a.mnc != b.mnc) return false
-        if (a.cellId != null || b.cellId != null) {
-            return a.cellId == b.cellId &&
-                (a.areaCode == null || b.areaCode == null || a.areaCode == b.areaCode)
-        }
-        if (a.pci != null || b.pci != null) {
-            return a.pci == b.pci &&
-                (a.channelNumber == null || b.channelNumber == null || a.channelNumber == b.channelNumber)
-        }
-        return a.channelNumber != null && a.channelNumber == b.channelNumber && a.areaCode == b.areaCode
-    }
-
-    private fun mergeCellPair(primary: CellEvidence, incoming: CellEvidence): CellEvidence {
-        val primaryTs = primary.timestampElapsedRealtimeMs ?: Long.MIN_VALUE
-        val incomingTs = incoming.timestampElapsedRealtimeMs ?: Long.MIN_VALUE
-        val newer = if (incomingTs > primaryTs) incoming else primary
-        val older = if (newer === incoming) primary else incoming
-
-        return newer.copy(
-            registered = primary.registered || incoming.registered,
-            subscriptionId = primary.subscriptionId ?: incoming.subscriptionId,
-            mcc = newer.mcc ?: older.mcc,
-            mnc = newer.mnc ?: older.mnc,
-            cellId = newer.cellId ?: older.cellId,
-            areaCode = newer.areaCode ?: older.areaCode,
-            pci = newer.pci ?: older.pci,
-            signalDbm = newer.signalDbm ?: older.signalDbm,
-            signalLevel = newer.signalLevel ?: older.signalLevel,
-            rsrp = newer.rsrp ?: older.rsrp,
-            rsrq = newer.rsrq ?: older.rsrq,
-            sinr = newer.sinr ?: older.sinr,
-            rssi = newer.rssi ?: older.rssi,
-            channelNumber = newer.channelNumber ?: older.channelNumber,
-            bandwidthKhz = newer.bandwidthKhz ?: older.bandwidthKhz,
-            hardwareBands = if (newer.hardwareBands.isNotEmpty()) newer.hardwareBands else older.hardwareBands,
-            timestampElapsedRealtimeMs = maxOf(
-                primary.timestampElapsedRealtimeMs ?: Long.MIN_VALUE,
-                incoming.timestampElapsedRealtimeMs ?: Long.MIN_VALUE
-            ).takeUnless { it == Long.MIN_VALUE },
-            coordinates = newer.coordinates ?: older.coordinates
-        )
-    }
-
+    @SuppressLint("InlinedApi") // FEATURE_TELEPHONY_RADIO_ACCESS is only read on API 33+ below.
     fun hasTelephonyHardware(
         packageManager: PackageManager = context.packageManager,
         sdkInt: Int = Build.VERSION.SDK_INT
@@ -313,19 +204,19 @@ class CellularRepository(private val context: Context) {
     fun hasPhoneStatePermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
 
-    private fun mapCellInfo(info: CellInfo, subscriptionId: Int? = null): CellEvidence? {
+    private fun mapCellInfo(info: CellInfo): CellEvidence? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             when (info) {
-                is CellInfoNr -> return mapNrCell(info, subscriptionId)
-                is CellInfoTdscdma -> return mapTdscdmaCell(info, subscriptionId)
+                is CellInfoNr -> return mapNrCell(info)
+                is CellInfoTdscdma -> return mapTdscdmaCell(info)
             }
         }
 
         return when (info) {
-            is CellInfoLte -> mapLteCell(info, subscriptionId)
-            is CellInfoWcdma -> mapWcdmaCell(info, subscriptionId)
-            is CellInfoGsm -> mapGsmCell(info, subscriptionId)
-            is CellInfoCdma -> mapCdmaCell(info, subscriptionId)
+            is CellInfoLte -> mapLteCell(info)
+            is CellInfoWcdma -> mapWcdmaCell(info)
+            is CellInfoGsm -> mapGsmCell(info)
+            is CellInfoCdma -> mapCdmaCell(info)
             else -> CellEvidence(
                 technology = "UNKNOWN",
                 registered = info.isRegistered,
@@ -336,13 +227,12 @@ class CellularRepository(private val context: Context) {
                 pci = null,
                 signalDbm = null,
                 signalLevel = null,
-                timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info),
-                subscriptionId = subscriptionId
+                timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
             )
         }
     }
 
-    private fun mapLteCell(info: CellInfoLte, subscriptionId: Int? = null): CellEvidence {
+    private fun mapLteCell(info: CellInfoLte): CellEvidence {
         val id = info.cellIdentity
         val sig = info.cellSignalStrength
 
@@ -393,13 +283,12 @@ class CellularRepository(private val context: Context) {
             channelNumber = earfcn,
             bandwidthKhz = bw,
             hardwareBands = hardwareBands,
-            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info),
-            subscriptionId = subscriptionId
+            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
         )
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun mapNrCell(info: CellInfoNr, subscriptionId: Int? = null): CellEvidence {
+    private fun mapNrCell(info: CellInfoNr): CellEvidence {
         val id = info.cellIdentity as? CellIdentityNr
         val sig = info.cellSignalStrength as? CellSignalStrengthNr
 
@@ -429,12 +318,11 @@ class CellularRepository(private val context: Context) {
             sinr = sig?.ssSinr?.takeUnless { it == CellInfo.UNAVAILABLE },
             channelNumber = mappedFields.channelNumber,
             hardwareBands = hardwareBands,
-            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info),
-            subscriptionId = subscriptionId
+            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
         )
     }
 
-    private fun mapWcdmaCell(info: CellInfoWcdma, subscriptionId: Int? = null): CellEvidence {
+    private fun mapWcdmaCell(info: CellInfoWcdma): CellEvidence {
         val id = info.cellIdentity
         val sig = info.cellSignalStrength
 
@@ -451,22 +339,15 @@ class CellularRepository(private val context: Context) {
             signalDbm = sig.dbm.takeUnless { it == CELL_UNAVAILABLE },
             signalLevel = sig.level.takeUnless { it == 0 },
             channelNumber = uarfcn,
-            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info),
-            subscriptionId = subscriptionId
+            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
         )
     }
 
-    private fun mapGsmCell(info: CellInfoGsm, subscriptionId: Int? = null): CellEvidence {
+    private fun mapGsmCell(info: CellInfoGsm): CellEvidence {
         val id = info.cellIdentity
         val sig = info.cellSignalStrength
 
         val arfcn = id.arfcn.takeUnless { it == CELL_UNAVAILABLE }
-        val dbm = sig.dbm.takeUnless { it == CELL_UNAVAILABLE }
-        val gsmRssi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            sig.rssi.takeUnless { it == CELL_UNAVAILABLE } ?: dbm
-        } else {
-            dbm
-        }
 
         return CellEvidence(
             technology = "GSM",
@@ -476,17 +357,15 @@ class CellularRepository(private val context: Context) {
             cellId = id.cid.takeUnless { it == CELL_UNAVAILABLE }?.toLong(),
             areaCode = id.lac.takeUnless { it == CELL_UNAVAILABLE },
             pci = id.bsic.takeUnless { it == CELL_UNAVAILABLE },
-            signalDbm = dbm,
+            signalDbm = sig.dbm.takeUnless { it == CELL_UNAVAILABLE },
             signalLevel = sig.level.takeUnless { it == 0 },
-            rssi = gsmRssi,
             channelNumber = arfcn,
-            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info),
-            subscriptionId = subscriptionId
+            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
         )
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun mapTdscdmaCell(info: CellInfoTdscdma, subscriptionId: Int? = null): CellEvidence {
+    private fun mapTdscdmaCell(info: CellInfoTdscdma): CellEvidence {
         val id = info.cellIdentity
         val sig = info.cellSignalStrength
 
@@ -500,12 +379,11 @@ class CellularRepository(private val context: Context) {
             pci = id.cpid.takeUnless { it == CellInfo.UNAVAILABLE },
             signalDbm = sig.dbm.takeUnless { it == CellInfo.UNAVAILABLE },
             signalLevel = sig.level.takeUnless { it == 0 },
-            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info),
-            subscriptionId = subscriptionId
+            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
         )
     }
 
-    private fun mapCdmaCell(info: CellInfoCdma, subscriptionId: Int? = null): CellEvidence {
+    private fun mapCdmaCell(info: CellInfoCdma): CellEvidence {
         val id = info.cellIdentity
         val sig = info.cellSignalStrength
 
@@ -519,8 +397,7 @@ class CellularRepository(private val context: Context) {
             pci = null,
             signalDbm = sig.dbm.takeUnless { it == CELL_UNAVAILABLE },
             signalLevel = sig.level.takeUnless { it == 0 },
-            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info),
-            subscriptionId = subscriptionId
+            timestampElapsedRealtimeMs = timestampElapsedRealtimeMs(info)
         )
     }
 
