@@ -46,9 +46,9 @@ fun DashboardScreen(
     onNavigateToMap: () -> Unit,
     onNavigateToNetwork: () -> Unit,
     onNavigateToSecurity: () -> Unit,
+    modifier: Modifier = Modifier,
     onStartRfBandScan: () -> Unit = {},
     onStopRfBandScan: () -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
