@@ -77,11 +77,17 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
-        <!--
-          ImsiScannerTileService is intentionally not declared until its actual
-          TileService implementation is added and reviewed. Production release
-          remains blocked by the feature-inventory gate in release.yml.
-        -->
+        <service
+            android:name=".telemetry.ImsiScannerTileService"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/ic_sentinel_notification"
+            android:label="@string/cell_watch_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"
