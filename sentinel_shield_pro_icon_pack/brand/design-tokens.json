@@ -1,0 +1,33 @@
+{
+  "product": "Sentinel Shield Pro",
+  "visual_direction": "Portfolio-aligned premium enterprise cybersecurity identity",
+  "palette": {
+    "background": "#080C0A",
+    "surface": "#101713",
+    "surface_elevated": "#17221B",
+    "text_primary": "#E8F2EC",
+    "text_secondary": "#A6EFC0",
+    "accent_primary": "#65FF9A",
+    "accent_secondary": "#00D7C8",
+    "accent_cyan": "#36DCE8",
+    "border": "#294536",
+    "success": "#65FF9A",
+    "warning": "#FFC66D",
+    "danger": "#FF6B78",
+    "muted": "#789184"
+  },
+  "typography": {
+    "primary": "IBM Plex Sans",
+    "technical": "IBM Plex Mono",
+    "fallback": "system-ui, sans-serif"
+  },
+  "principles": [
+    "OLED-dark graphite surfaces",
+    "Warm-white typography and phosphor-green primary actions",
+    "Restrained cyan as a secondary technical accent",
+    "Clean geometry and subtle technical detailing",
+    "No excessive Matrix effects or gaming aesthetics",
+    "Legible silhouettes at 16\u201324 px",
+    "Security status must reflect real runtime state"
+  ]
+}

@@ -1,0 +1,771 @@
+[
+  {
+    "path": "README.md",
+    "bytes": 2071
+  },
+  {
+    "path": "android/adaptive/sentinel-adaptive-foreground-432.png",
+    "bytes": 28828,
+    "dimensions": [
+      432,
+      432
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "android/adaptive/sentinel-adaptive-foreground.svg",
+    "bytes": 1405
+  },
+  {
+    "path": "android/launcher/sentinel-launcher-144.png",
+    "bytes": 18864,
+    "dimensions": [
+      144,
+      144
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "android/launcher/sentinel-launcher-192.png",
+    "bytes": 26917,
+    "dimensions": [
+      192,
+      192
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "android/launcher/sentinel-launcher-256.png",
+    "bytes": 38601,
+    "dimensions": [
+      256,
+      256
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "android/launcher/sentinel-launcher-36.png",
+    "bytes": 2910,
+    "dimensions": [
+      36,
+      36
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "android/launcher/sentinel-launcher-48.png",
+    "bytes": 4495,
+    "dimensions": [
+      48,
+      48
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "android/launcher/sentinel-launcher-512.png",
+    "bytes": 88804,
+    "dimensions": [
+      512,
+      512
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "android/launcher/sentinel-launcher-72.png",
+    "bytes": 7678,
+    "dimensions": [
+      72,
+      72
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "android/launcher/sentinel-launcher-96.png",
+    "bytes": 11198,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "android/launcher/sentinel-launcher.svg",
+    "bytes": 2245
+  },
+  {
+    "path": "android/notification/sentinel-notification-96.png",
+    "bytes": 2519,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "android/notification/sentinel-notification.svg",
+    "bytes": 304
+  },
+  {
+    "path": "app-icons/sentinel-launcher.svg",
+    "bytes": 2245
+  },
+  {
+    "path": "brand/design-tokens.json",
+    "bytes": 1033
+  },
+  {
+    "path": "brand/sentinel-shield-mark-1024.png",
+    "bytes": 138327,
+    "dimensions": [
+      1024,
+      1024
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "brand/sentinel-shield-mark-256.png",
+    "bytes": 26726,
+    "dimensions": [
+      256,
+      256
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "brand/sentinel-shield-mark-512.png",
+    "bytes": 59763,
+    "dimensions": [
+      512,
+      512
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "brand/sentinel-shield-mark.svg",
+    "bytes": 1358
+  },
+  {
+    "path": "brand/sentinel-shield-wordmark.svg",
+    "bytes": 1701
+  },
+  {
+    "path": "docs/ASSET_MANIFEST.json",
+    "bytes": 12457
+  },
+  {
+    "path": "docs/GOOGLE_AI_STUDIO_PROMPT.md",
+    "bytes": 2594
+  },
+  {
+    "path": "favicon/favicon-128.png",
+    "bytes": 16142,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "favicon/favicon-16.png",
+    "bytes": 878,
+    "dimensions": [
+      16,
+      16
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "favicon/favicon-256.png",
+    "bytes": 38601,
+    "dimensions": [
+      256,
+      256
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "favicon/favicon-32.png",
+    "bytes": 2508,
+    "dimensions": [
+      32,
+      32
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "favicon/favicon-48.png",
+    "bytes": 4495,
+    "dimensions": [
+      48,
+      48
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "favicon/favicon-512.png",
+    "bytes": 88804,
+    "dimensions": [
+      512,
+      512
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "favicon/favicon.ico",
+    "bytes": 895
+  },
+  {
+    "path": "favicon/favicon.svg",
+    "bytes": 2245
+  },
+  {
+    "path": "feature-icons/png/app-integrity.png",
+    "bytes": 2339,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/app-settings.png",
+    "bytes": 4805,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/backup.png",
+    "bytes": 1693,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/bluetooth.png",
+    "bytes": 2364,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/dashboard.png",
+    "bytes": 1502,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/device-health.png",
+    "bytes": 2387,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/firewall.png",
+    "bytes": 820,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/location-privacy.png",
+    "bytes": 4713,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/logs.png",
+    "bytes": 792,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/malware-protection.png",
+    "bytes": 4374,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/network-guard.png",
+    "bytes": 3260,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/permissions.png",
+    "bytes": 3562,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/privacy-shield.png",
+    "bytes": 4271,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/rf-band-scan.png",
+    "bytes": 4546,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/shield-check.png",
+    "bytes": 4131,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/signal-monitor.png",
+    "bytes": 972,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/sim-guard.png",
+    "bytes": 1729,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/threat-scan.png",
+    "bytes": 6043,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/update.png",
+    "bytes": 3562,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/vpn-secure.png",
+    "bytes": 3635,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/png/wifi-scan.png",
+    "bytes": 3227,
+    "dimensions": [
+      128,
+      128
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "feature-icons/svg/app-integrity.svg",
+    "bytes": 326
+  },
+  {
+    "path": "feature-icons/svg/app-settings.svg",
+    "bytes": 372
+  },
+  {
+    "path": "feature-icons/svg/backup.svg",
+    "bytes": 256
+  },
+  {
+    "path": "feature-icons/svg/bluetooth.svg",
+    "bytes": 276
+  },
+  {
+    "path": "feature-icons/svg/dashboard.svg",
+    "bytes": 414
+  },
+  {
+    "path": "feature-icons/svg/device-health.svg",
+    "bytes": 294
+  },
+  {
+    "path": "feature-icons/svg/firewall.svg",
+    "bytes": 302
+  },
+  {
+    "path": "feature-icons/svg/location-privacy.svg",
+    "bytes": 308
+  },
+  {
+    "path": "feature-icons/svg/logs.svg",
+    "bytes": 262
+  },
+  {
+    "path": "feature-icons/svg/malware-protection.svg",
+    "bytes": 337
+  },
+  {
+    "path": "feature-icons/svg/network-guard.svg",
+    "bytes": 323
+  },
+  {
+    "path": "feature-icons/svg/permissions.svg",
+    "bytes": 317
+  },
+  {
+    "path": "feature-icons/svg/privacy-shield.svg",
+    "bytes": 381
+  },
+  {
+    "path": "feature-icons/svg/rf-band-scan.svg",
+    "bytes": 361
+  },
+  {
+    "path": "feature-icons/svg/shield-check.svg",
+    "bytes": 315
+  },
+  {
+    "path": "feature-icons/svg/signal-monitor.svg",
+    "bytes": 431
+  },
+  {
+    "path": "feature-icons/svg/sim-guard.svg",
+    "bytes": 323
+  },
+  {
+    "path": "feature-icons/svg/threat-scan.svg",
+    "bytes": 423
+  },
+  {
+    "path": "feature-icons/svg/update.svg",
+    "bytes": 322
+  },
+  {
+    "path": "feature-icons/svg/vpn-secure.svg",
+    "bytes": 317
+  },
+  {
+    "path": "feature-icons/svg/wifi-scan.svg",
+    "bytes": 323
+  },
+  {
+    "path": "reference/sentinel-icon-pack-visual-reference.jpg",
+    "bytes": 280647
+  },
+  {
+    "path": "ui-icons/png/back.png",
+    "bytes": 679,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/check.png",
+    "bytes": 820,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/close.png",
+    "bytes": 894,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/download.png",
+    "bytes": 885,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/folder.png",
+    "bytes": 766,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/forward.png",
+    "bytes": 691,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/home.png",
+    "bytes": 1556,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/info.png",
+    "bytes": 3112,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/lock.png",
+    "bytes": 1649,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/menu.png",
+    "bytes": 382,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/minus.png",
+    "bytes": 249,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/notifications.png",
+    "bytes": 1922,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/plus.png",
+    "bytes": 515,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/refresh.png",
+    "bytes": 2538,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/scan.png",
+    "bytes": 974,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/search.png",
+    "bytes": 2240,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/settings.png",
+    "bytes": 4072,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/shield.png",
+    "bytes": 2563,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/trash.png",
+    "bytes": 1451,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/upload.png",
+    "bytes": 934,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/png/warning.png",
+    "bytes": 2275,
+    "dimensions": [
+      96,
+      96
+    ],
+    "mode": "RGBA"
+  },
+  {
+    "path": "ui-icons/svg/back.svg",
+    "bytes": 240
+  },
+  {
+    "path": "ui-icons/svg/check.svg",
+    "bytes": 226
+  },
+  {
+    "path": "ui-icons/svg/close.svg",
+    "bytes": 234
+  },
+  {
+    "path": "ui-icons/svg/download.svg",
+    "bytes": 254
+  },
+  {
+    "path": "ui-icons/svg/folder.svg",
+    "bytes": 232
+  },
+  {
+    "path": "ui-icons/svg/forward.svg",
+    "bytes": 239
+  },
+  {
+    "path": "ui-icons/svg/home.svg",
+    "bytes": 247
+  },
+  {
+    "path": "ui-icons/svg/info.svg",
+    "bytes": 260
+  },
+  {
+    "path": "ui-icons/svg/lock.svg",
+    "bytes": 291
+  },
+  {
+    "path": "ui-icons/svg/menu.svg",
+    "bytes": 238
+  },
+  {
+    "path": "ui-icons/svg/minus.svg",
+    "bytes": 217
+  },
+  {
+    "path": "ui-icons/svg/notifications.svg",
+    "bytes": 293
+  },
+  {
+    "path": "ui-icons/svg/plus.svg",
+    "bytes": 228
+  },
+  {
+    "path": "ui-icons/svg/refresh.svg",
+    "bytes": 304
+  },
+  {
+    "path": "ui-icons/svg/scan.svg",
+    "bytes": 271
+  },
+  {
+    "path": "ui-icons/svg/search.svg",
+    "bytes": 254
+  },
+  {
+    "path": "ui-icons/svg/settings.svg",
+    "bytes": 370
+  },
+  {
+    "path": "ui-icons/svg/shield.svg",
+    "bytes": 270
+  },
+  {
+    "path": "ui-icons/svg/trash.svg",
+    "bytes": 277
+  },
+  {
+    "path": "ui-icons/svg/upload.svg",
+    "bytes": 254
+  },
+  {
+    "path": "ui-icons/svg/warning.svg",
+    "bytes": 264
+  }
+]
