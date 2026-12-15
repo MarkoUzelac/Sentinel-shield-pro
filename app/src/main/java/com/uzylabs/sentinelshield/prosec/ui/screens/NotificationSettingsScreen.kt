@@ -39,8 +39,8 @@ fun NotificationSettingsScreen(
     onUpdatePrefs: (NotificationPreferences) -> Unit,
     onSendTestAlert: () -> Unit,
     onClearHistory: () -> Unit,
+    modifier: Modifier = Modifier,
     onBackToAlerts: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
