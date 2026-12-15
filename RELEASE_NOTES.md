@@ -13,7 +13,7 @@ The requested v1.0.4 scope is:
 - Forensic CSV and JSON export with SHA-256 integrity information.
 - Evidence & Reports export-format selection.
 - Animated real-time signal chart using `PathMeasure` and Phosphor styling.
-- Android Quick Settings tile for starting/stopping the IMSI scanner.
+- Android Quick Settings **Cell Watch** tile for starting/stopping cellular telemetry. It does not read IMSI or independently confirm IMSI-catcher activity.
 
 The feature list is a target specification, not proof that each feature exists
 or has passed runtime testing. The production workflow checks the concrete
