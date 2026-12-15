@@ -50,7 +50,7 @@ workflows:
           # Android 17 / API 37 is currently distributed on the preview channel.
           # Include channel 3 so sdkmanager can resolve the API 37 platform and build-tools packages.
           "$SDKMANAGER" --list --channel=3 | tee "$CM_BUILD_DIR/android-sdk-packages.txt"
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-37.2" "build-tools;37.0.0" --channel=3
+          "$SDKMANAGER" --install "platform-tools" "emulator" "platforms;android-37.2" "build-tools;37.0.0" "system-images;android-37.2;google_apis_ps16k;arm64-v8a" --channel=3
           "$SDKMANAGER" --list_installed
       - name: Configure Android SDK location
         script: |
@@ -65,6 +65,80 @@ workflows:
         script: |
           set -euo pipefail
           ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace -PVERSION_NAME=1.0.1 -PVERSION_CODE=10100
+      - name: Install and launch APK in Android 17 API 37.2 emulator
+        script: |
+          set -euo pipefail
+          AVDMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/avdmanager"
+          EMULATOR="$ANDROID_SDK_ROOT/emulator/emulator"
+          ADB="$ANDROID_SDK_ROOT/platform-tools/adb"
+          SYSTEM_IMAGE="system-images;android-37.2;google_apis_ps16k;arm64-v8a"
+          PACKAGE="com.uzylabs.sentinelshield.prosec"
+          APK="Release/SentinelShieldPRO-1.0.1-debug.apk"
+
+          test -x "$AVDMANAGER"
+          test -x "$EMULATOR"
+          test -x "$ADB"
+          test -s "$APK"
+          "$EMULATOR" -version | tee Release/EMULATOR-VERSION.txt
+
+          printf 'no\n' | "$AVDMANAGER" create avd --force --name sentinel-demo-api37 --package "$SYSTEM_IMAGE"
+          "$EMULATOR" -avd sentinel-demo-api37 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect -memory 2048 > "$CM_BUILD_DIR/emulator-api37.log" 2>&1 &
+          EMULATOR_PID=$!
+          cleanup_emulator() {
+            "$ADB" emu kill >/dev/null 2>&1 || kill "$EMULATOR_PID" >/dev/null 2>&1 || true
+          }
+          trap cleanup_emulator EXIT
+
+          "$ADB" start-server
+          "$ADB" wait-for-device
+          BOOTED=""
+          for attempt in $(seq 1 240); do
+            BOOTED="$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+            [ "$BOOTED" = "1" ] && break
+            sleep 2
+          done
+          if [ "$BOOTED" != "1" ]; then
+            echo "::error::Android 17 emulator did not finish booting"
+            tail -n 120 "$CM_BUILD_DIR/emulator-api37.log" || true
+            exit 1
+          fi
+
+          API="$("$ADB" shell getprop ro.build.version.sdk | tr -d '\r')"
+          [ "$API" = "37" ] || { echo "::error::Expected Android API 37, got $API"; exit 1; }
+          "$ADB" shell settings put global window_animation_scale 0
+          "$ADB" shell settings put global transition_animation_scale 0
+          "$ADB" shell settings put global animator_duration_scale 0
+          "$ADB" install -r "$APK"
+          "$ADB" shell monkey -p "$PACKAGE" 1
+          sleep 20
+
+          PID="$("$ADB" shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
+          if [ -z "$PID" ]; then
+            "$ADB" logcat -d -t 3000 > Release/EMULATOR-LOGCAT.txt
+            echo "::error::Sentinel Shield PRO process did not remain alive after launch"
+            grep -E -A8 'FATAL EXCEPTION|AndroidRuntime' Release/EMULATOR-LOGCAT.txt | tail -n 100 || true
+            exit 1
+          fi
+
+          "$ADB" exec-out screencap -p > Release/EMULATOR-API37-SCREENSHOT.png
+          test -s Release/EMULATOR-API37-SCREENSHOT.png
+          "$ADB" shell dumpsys package "$PACKAGE" > Release/EMULATOR-PACKAGE.txt
+          "$ADB" logcat -d -t 3000 > Release/EMULATOR-LOGCAT.txt
+          if grep -F -A6 'FATAL EXCEPTION' Release/EMULATOR-LOGCAT.txt | grep -Fq "$PACKAGE"; then
+            echo "::error::Fatal exception associated with Sentinel Shield PRO was recorded"
+            exit 1
+          fi
+          {
+            echo "Emulator: Android 17 / API 37.2 / Google APIs / ARM64"
+            echo "Installed package: $PACKAGE"
+            echo "APK: $APK"
+            echo "App process after launch: $PID"
+            echo "First-launch smoke test: PASS"
+            echo "Screenshot: EMULATOR-API37-SCREENSHOT.png"
+            echo "Logs: EMULATOR-LOGCAT.txt"
+            echo "This is an emulator launch check, not a physical-device certification."
+          } > Release/EMULATOR-TEST-RESULT.txt
+          cat Release/EMULATOR-TEST-RESULT.txt
       - name: Verify APK identity, alignment and DEBUG signature
         script: |
           set -euo pipefail
