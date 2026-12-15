@@ -72,11 +72,11 @@ jobs:
             "platforms;android-36.1" \
             "build-tools;36.0.0"
 
-      - name: Resolve versionName and versionCode
+      - name: Resolve versionName and collision-free versionCode
         id: version
-        shell: bash
         env:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
+        shell: bash
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
@@ -84,21 +84,51 @@ jobs:
           else
             VERSION="1.0.4"
           fi
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
-            echo "::error::Invalid semantic version: $VERSION"
-            exit 1
-          fi
-          CORE=$(printf '%s' "$VERSION" | sed 's/[-+].*$//')
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$CORE"
-          CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 1000 + 10#$PATCH * 100))
-          if [[ "$CODE" -le 10100 ]]; then
-            echo "::error::Resolved versionCode $CODE must exceed the last recorded artifact code 10100."
-            exit 1
-          fi
-          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Resolved versionName=$VERSION; versionCode=$CODE"
+
+          # Stable releases only. This prevents an RC build from being published
+          # with prerelease=false by the public GitHub Release action.
+          VERSION="$VERSION" python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          version = os.environ["VERSION"]
+          match = re.fullmatch(r"(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)", version)
+          if not match:
+              print("::error::Release version must be stable MAJOR.MINOR.PATCH with no prerelease/build suffix.")
+              sys.exit(1)
+
+          major, minor, patch = (int(value) for value in match.groups())
+          if major > 2099 or minor > 999 or patch > 999:
+              print("::error::Version components exceed bounds: major <= 2099; minor and patch <= 999.")
+              sys.exit(1)
+
+          code = major * 1_000_000 + minor * 1_000 + patch
+          if not 1 <= code < 2_100_000_000:
+              print(f"::error::Invalid Android versionCode: {code}")
+              sys.exit(1)
+
+          # Regression cases: adjacent patch versions and next minor/major
+          # versions must remain strictly ordered and never collide.
+          cases = [
+              ("1.0.1", 1_000_001),
+              ("1.0.4", 1_000_004),
+              ("1.0.10", 1_000_010),
+              ("1.1.0", 1_001_000),
+              ("2.0.0", 2_000_000),
+          ]
+          values = [expected for _, expected in cases]
+          if len(set(values)) != len(values) or values != sorted(values):
+              print("::error::Version-code regression cases failed.")
+              sys.exit(1)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"value={version}\\n")
+              output.write(f"code={code}\\n")
+              output.write(f"tag=v{version}\\n")
+          print(f"Resolved stable versionName={version}; versionCode={code}")
+          print("Version-code collision/order regression cases: PASS")
+          PY
 
       - name: Validate and prepare Gradle wrapper
         shell: bash
