@@ -1,0 +1,22 @@
+name: Hosted Runner Startup Probe
+
+on:
+  push:
+    branches:
+      - 'recovery/**'
+
+permissions:
+  contents: read
+
+jobs:
+  runner_probe:
+    name: Minimal hosted runner probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm runner allocation
+        run: |
+          echo "GitHub-hosted runner allocated successfully."
+          echo "Runner OS: $RUNNER_OS"
+          echo "Runner architecture: $RUNNER_ARCH"
+          uname -a
