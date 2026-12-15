@@ -41,7 +41,7 @@ object BleBeaconParser {
         val mfgMap = mutableMapOf<Int, ByteArray>()
         val rawMfg = record?.manufacturerSpecificData
         if (rawMfg != null) {
-            for (i in 0 until rawMfg.size) {
+            for (i in 0 until rawMfg.size()) {
                 mfgMap[rawMfg.keyAt(i)] = rawMfg.valueAt(i)
             }
         }
