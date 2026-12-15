@@ -41,6 +41,7 @@ fun VpnCenterScreen(
     getConsentIntent: () -> Intent?,
     onSelectProtocol: (VpnProtocol) -> Unit,
     onSaveWireGuardConfig: (String) -> Result<*>,
+    modifier: Modifier = Modifier,
     onProvisionFreeWireGuard: () -> Unit = {},
     onClearConfig: () -> Unit,
     onConnect: () -> Unit,
@@ -50,7 +51,6 @@ fun VpnCenterScreen(
     onFetchFreeOpenVpnServers: () -> Unit = {},
     onSelectOpenVpnServer: (String) -> Unit = {},
     onExportSelectedOvpn: ((Result<android.net.Uri>) -> Unit) -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showPasteEditor by remember { mutableStateOf(false) }
