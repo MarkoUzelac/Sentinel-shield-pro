@@ -67,13 +67,15 @@ jobs:
         with:
           packages: platform-tools
 
-
       - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
-          # Accept licenses without `yes |` so pipefail does not turn sdkmanager's early exit into a failure.
-          sdkmanager --licenses </dev/null || true
+          # Let sdkmanager determine success; ignore only the producer's expected
+          # SIGPIPE after sdkmanager has consumed all license responses.
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
           sdkmanager --install "platform-tools"
           sdkmanager --install "platforms;android-36"
           sdkmanager --install "platforms;android-36.1"
