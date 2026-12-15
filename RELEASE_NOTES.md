@@ -3,7 +3,7 @@
 **Publisher:** UZY LABS  
 **Package:** `com.uzylabs.sentinelshield.prosec`  
 **Candidate versionName:** `1.0.4`  
-**Derived versionCode:** `10004`  
+**Selected versionCode:** `10400` (continues the previously recorded `1.0.1 / 10100` numbering and is higher)  
 **Status:** Release candidate — NOT production-ready.
 
 ## Candidate feature scope
