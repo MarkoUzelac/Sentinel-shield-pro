@@ -1,0 +1,77 @@
+workflows:
+  sentinel-android-validation:
+    name: Sentinel Shield PRO - Android validation
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      java: 21
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+        - $HOME/.gradle/wrapper
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: 'recovery/*'
+          include: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Verify Java and Android SDK
+        script: |
+          set -euo pipefail
+          java -version
+          test -n "${ANDROID_SDK_ROOT:-}"
+          test -d "$ANDROID_SDK_ROOT"
+          echo "Android SDK: $ANDROID_SDK_ROOT"
+      - name: Install project Android SDK packages
+        script: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Modern Android command-line tools sdkmanager was not found under $ANDROID_SDK_ROOT/cmdline-tools"
+            find "$ANDROID_SDK_ROOT" -maxdepth 5 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+          case "$SDKMANAGER" in
+            */cmdline-tools/*/bin/sdkmanager) ;;
+            *) echo "::error::Refusing legacy SDK manager: $SDKMANAGER"; exit 1 ;;
+          esac
+          echo "Using command-line tools SDK manager: $SDKMANAGER"
+          "$SDKMANAGER" --version
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0"
+      - name: Configure Android SDK location
+        script: |
+          set -euo pipefail
+          printf 'sdk.dir=%s\\n' "$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+      - name: Verify Gradle wrapper
+        script: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --version
+      - name: Build candidate debug APK, run unit tests and lint
+        script: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace -PVERSION_NAME=1.0.1 -PVERSION_CODE=10100
+      - name: Verify candidate package identity
+        script: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          AAPT="$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          grep -F "package: name='com.uzylabs.sentinelshield.prosec' versionCode='10100' versionName='1.0.1'" <<< "$BADGING"
+          if grep -q "application-debuggable" <<< "$BADGING"; then
+            echo "TEST artifact is expected to be debuggable; it must not be published as production."
+          fi
+    artifacts:
+      - app/build/outputs/apk/debug/**/*.apk
+      - app/build/reports/**/*
+      - app/build/test-results/**/*
