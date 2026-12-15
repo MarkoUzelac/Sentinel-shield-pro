@@ -3,94 +3,109 @@
 </p>
 
 <h1 align="center">SENTINEL SHIELD PRO</h1>
-
-<p align="center">
-  <strong>Advanced Mobile Security Operations, Cellular Intelligence, RF Radar &amp; Encrypted VPN Suite</strong>
-</p>
+<p align="center"><strong>UZY LABS · Android Security Operations, Cellular Intelligence, RF Radar &amp; Encrypted VPN Suite</strong></p>
 
 <p align="center">
   <img alt="Publisher" src="https://img.shields.io/badge/Publisher-UZY%20LABS-FF6D00?style=for-the-badge&logo=shield&logoColor=white" />
-  <img alt="Release" src="https://img.shields.io/badge/Release-v1.0.0%20PROD-00E676?style=for-the-badge&logo=android&logoColor=black" />
-  <img alt="Platform" src="https://img.shields.io/badge/Android-7.0%20--%2016%20(API%2024--36)-3DDC84?logo=android&logoColor=white" />
-  <img alt="License" src="https://img.shields.io/badge/License-MIT-7F52FF?logo=opensourceinitiative&logoColor=white" />
+  <img alt="Release candidate" src="https://img.shields.io/badge/Release%20candidate-v1.0.4-FFC66D?style=for-the-badge&logo=android&logoColor=black" />
+  <img alt="Platform" src="https://img.shields.io/badge/Android-API%2024%2B-3DDC84?logo=android&logoColor=white" />
+  <img alt="Source" src="https://img.shields.io/badge/Source-private-6E7781?logo=github&logoColor=white" />
 </p>
 
----
+> **Release integrity:** the Android source repository remains private. Public downloads and product documentation are maintained separately in the [Sentinel Shield PRO download portal](https://github.com/MarkoUzelac/sentinel-shield-pro-download). Never publish signing keystores, passwords, API keys, Firebase service-account files, or private environment files.
 
-## 📲 Download & Installation
+## Official downloads
 
-Get the official production-signed release of **Sentinel Shield PRO v1.0.0** by **UZY LABS**.
+- **Public download portal:** https://sentinel-shield-pro-download.pages.dev/
+- **Version catalogue:** https://sentinel-shield-pro-download.pages.dev/download.html
+- **Public catalogue repository:** https://github.com/MarkoUzelac/sentinel-shield-pro-download/releases
+- **Android CI runs:** https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/workflows/release.yml
 
-<p align="center">
-  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/blob/main/release/SentinelShieldPRO-1.0.0-release.apk">
-    <img src="https://img.shields.io/badge/DOWNLOAD-PRODUCTION%20APK-00E676?style=for-the-badge&logo=android&logoColor=black" alt="Download Production APK" height="50" />
-  </a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/blob/main/release/SentinelShieldPRO-1.0.0-release.aab">
-    <img src="https://img.shields.io/badge/DOWNLOAD-PRODUCTION%20AAB-2979FF?style=for-the-badge&logo=googleplay&logoColor=white" alt="Download Production AAB" height="50" />
-  </a>
-</p>
+The public portal distinguishes verified public artifacts from private-source records and test builds. A version is not labelled as a public production download until the exact binary has been built, signed with the approved key, verified, and published.
 
-### Quick Links
-- **Direct APK:** [SentinelShieldPRO-1.0.0-release.apk](https://github.com/MarkoUzelac/Sentinel-shield-pro/blob/main/release/SentinelShieldPRO-1.0.0-release.apk)
-- **Direct AAB:** [SentinelShieldPRO-1.0.0-release.aab](https://github.com/MarkoUzelac/Sentinel-shield-pro/blob/main/release/SentinelShieldPRO-1.0.0-release.aab)
-- **Release Folder:** [Browse release/](https://github.com/MarkoUzelac/Sentinel-shield-pro/tree/main/release)
-- **GitHub Releases:** [Releases Page](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases)
-- **Package ID:** `com.uzylabs.sentinelshield.prosec`
-- **Signer SHA-256:** `AEC65B73CD4065461A934C17C43F588776F129300FE0AE4309D530C6C4C9B4D5`
-- **SHA-256 Checksums:** [SHA256SUMS.txt](https://github.com/MarkoUzelac/Sentinel-shield-pro/blob/main/release/SHA256SUMS.txt)
+## v1.0.4 release candidate
 
----
+**Package:** `com.uzylabs.sentinelshield.prosec`  
+**Planned versionName:** `1.0.4`  
+**Derived versionCode:** `10004`  
+**Minimum Android:** API 24 (Android 7.0)  
+**Compile SDK:** Android 36.1 (project configuration)
 
-## 🖼️ Interface Showcase
+The v1.0.4 feature scope supplied for this candidate includes:
 
-<p align="center">
-  <img src="docs/screenshots/screenshot_4_dashboard.png" alt="Dashboard" width="30%" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/screenshot_5_radar.png" alt="RF Radar" width="30%" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/screenshot_6_map_dark.png" alt="Tactical Map" width="30%" />
-</p>
+- Forensic CSV and JSON export, with SHA-256 integrity information.
+- Evidence & Reports export format selection.
+- Animated real-time signal chart using `PathMeasure` and the Phosphor visual theme.
+- Quick Settings tile for the IMSI scanner.
 
-<p align="center">
-  <img src="docs/screenshots/screenshot_8_cell_intel.png" alt="Cellular Intelligence" width="30%" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/screenshot_1_settings.png" alt="Settings" width="30%" />
-</p>
+**Release gate:** the production workflow checks these features in the actual source revision, including the `ForensicDataExporter`, `ImsiScannerTileService`, and Android manifest declarations. It also checks unit tests, lint, package/version identity, APK alignment, APK/AAB signatures and the configured signer fingerprint. The feature inventory is currently a gate, not a claim that the release has passed.
 
----
+## Android CI/CD
 
-## ✨ Key Features
+Workflow: [Android CI & Signed Release](https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/workflows/release.yml)
 
-1. **Cellular Intelligence & Monitoring:**
-   - Real-time serving cell tracking (`5G NR`, `LTE`, `WCDMA`, `GSM`), TAC/LAC, Cell IDs, and signal strength metrics (`RSRP`, `RSRQ`, `RSSI`).
-   - RF Radar visualization and MapLibre OpenGL vector maps with OpenCellID tower cache enrichment.
-2. **Local DNS Blocker & VPN Service:**
-   - On-device local TUN VPN resolver blocking spyware C2 domains, malware, and ad-trackers without external traffic exfiltration.
-   - Selective categorical toggling and local query logging.
-3. **Ad/Tracker SDK Scanner:**
-   - Automated app inspection identifying embedded tracking and advertising SDK signatures (Exodus Privacy standards).
-4. **Paranoia Mode & Forensic Export:**
-   - Advanced hardening features supporting export formats compatible with Amnesty International's Mobile Verification Toolkit (MVT).
-5. **Threat Feeds & OSINT Center:**
-   - Automated feed updates fromabuse.ch URLhaus and ThreatFox indicators.
+The workflow is designed to:
 
----
+1. Run on pull requests to `main`, version tags, or manual dispatch.
+2. Use JDK 17 and the repository Gradle Wrapper (`./gradlew`).
+3. Run `:app:testDebugUnitTest` and `:app:lintDebug`.
+4. Build a Debug APK and publish it as a 30-day Actions artifact for phone installation/testing.
+5. On a release tag or explicit manual request, enforce the v1.0.4 feature inventory and produce a production Release APK/AAB only when signing secrets and signer pinning are valid.
+6. Verify package ID, version, ZIP alignment, APK/AAB signatures and SHA-256.
+7. Optionally publish only verified signed binaries to the public download repository.
 
-## 🛡️ Privacy & Security Guarantee
-- **100% Local Processing:** Core telemetry, DNS blocking, and security evaluations run entirely on your device.
-- **Minimal Permissions:** Stripped of unnecessary telephonic (`READ_PHONE_NUMBERS`) and SMS permissions to respect user privacy and Google Play policy.
-- **Cryptographic Integrity:** Signed with a permanent UZY LABS RSA-4096 production key.
+### Required GitHub Actions configuration
 
----
+Configure these **repository secrets** in the private source repository:
 
-## ⚙️ Compatibility & Requirements
-- **Publisher:** UZY LABS
-- **Minimum Android Version:** Android 7.0 Nougat (API 24)
-- **Target Android Version:** Android 15 / 16 (API 36)
-- **Architectures:** `arm64-v8a`, `armeabi-v7a`, `x86_64`
+| Secret | Purpose |
+|---|---|
+| `KEYSTORE_BASE64` | Base64-encoded existing production keystore |
+| `STORE_PASSWORD` | Keystore password |
+| `KEY_PASSWORD` | Private-key password |
+| `KEY_ALIAS` | Existing production key alias |
+| `PUBLIC_DOWNLOAD_REPO_TOKEN` | Fine-grained token limited to `MarkoUzelac/sentinel-shield-pro-download`, with Contents read/write, for optional public release publication |
 
----
+Configure this **repository variable** only after comparing the actual existing keystore certificate with the original production APK / signing lineage:
 
-## 📄 License
-Sentinel Shield PRO is released under the **MIT License**. See [LICENSE](LICENSE) for details.
+| Variable | Purpose |
+|---|---|
+| `PRODUCTION_CERT_SHA256` | Approved production certificate SHA-256 fingerprint, 64 hexadecimal characters |
+
+Do not copy the keystore or secrets into the repository. Do not invent a fingerprint. Existing release records contain conflicting certificate fingerprints; resolve the mismatch before setting `PRODUCTION_CERT_SHA256`.
+
+### Run from an Android phone
+
+1. Open the [Actions workflow](https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/workflows/release.yml).
+2. Select **Run workflow** and enter version `1.0.4`.
+3. Leave production signing/publication disabled for a Debug test build.
+4. Open the completed run and download the Debug APK from **Artifacts**.
+5. For a production release, configure the secrets/variable and separately authorize the signed-release and publication inputs.
+
+A Debug APK is a test build, not a production update. Android may refuse an in-place installation over an app signed with a different certificate.
+
+## Application features
+
+- Cellular serving-cell information and signal telemetry (device, carrier, Android and permission dependent).
+- RF radar and signal visualisation.
+- Local VPN/DNS filtering utilities.
+- App tracker inspection and privacy-oriented workflows.
+- Evidence and forensic export functionality where present in the validated build.
+- Threat intelligence and OSINT utilities.
+
+Actual capabilities depend on hardware, Android version, permissions, carrier behavior and the feature set in the corresponding verified release.
+
+## Version and signing policy
+
+- Package identity: `com.uzylabs.sentinelshield.prosec`.
+- Never change the package ID or replace the production signing key without an approved migration plan.
+- Never describe a Debug build as a production release.
+- Never publish an APK URL, checksum, signing identity, or test result before verifying the exact artifact.
+- Test installation and upgrade behavior on a physical Android device before declaring production readiness.
+- Keep alternate package variants clearly separated from the primary PRO application.
+
+See the [public version catalogue](https://github.com/MarkoUzelac/sentinel-shield-pro-download/blob/main/docs/VERSIONS.md), [validation register](https://github.com/MarkoUzelac/sentinel-shield-pro-download/blob/main/docs/VALIDATION.md), and [signing register](https://github.com/MarkoUzelac/sentinel-shield-pro-download/blob/main/download/SIGNING-CERTS.txt).
+
+## License
+
+See [LICENSE](LICENSE).
