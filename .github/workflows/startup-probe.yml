@@ -1,0 +1,25 @@
+name: Actions startup probe
+
+on:
+  push:
+    branches:
+      - 'recovery/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner_probe:
+    name: GitHub-hosted runner admission probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm job admission and shell execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "RUNNER_ADMISSION=PASS"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          uname -a
