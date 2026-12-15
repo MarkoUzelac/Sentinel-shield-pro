@@ -14,8 +14,8 @@ fun PermissionWizardScreen(
     vpnConsentIntent: Intent?,
     onPermissionsUpdated: () -> Unit,
     onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
     isWizardModal: Boolean = true,
-    modifier: Modifier = Modifier
 ) {
     PermissionSetupWizard(
         permissionState = permissionState,
