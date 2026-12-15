@@ -263,8 +263,8 @@ fun rememberPermissionManager(
  */
 @Composable
 fun PermissionManagerPanel(
+    modifier: Modifier = Modifier,
     controller: PermissionManagerController = rememberPermissionManager(),
-    modifier: Modifier = Modifier
 ) {
     val state = controller.state
 
