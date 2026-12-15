@@ -17,7 +17,7 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: sentinel-test-build-${{ github.ref }}
@@ -125,23 +125,6 @@ jobs:
           )
           cp dist/SHA256SUMS.txt Release/SHA256SUMS.txt
 
-      - name: Publish DEBUG prerelease asset (manual opt-in only)
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_debug_release == true
-        env:
-          GH_TOKEN: \${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          TAG="v1.0.1-debug"
-          gh release view "$TAG" >/dev/null 2>&1 && EXISTING=true || EXISTING=false
-          if [ "$EXISTING" = true ]; then
-            gh release upload "$TAG" Release/*.apk Release/SHA256SUMS.txt Release/BUILD-METADATA.txt Release/APK-SIGNATURE.txt --clobber
-          else
-            gh release create "$TAG" Release/*.apk Release/SHA256SUMS.txt Release/BUILD-METADATA.txt Release/APK-SIGNATURE.txt \
-              --prerelease \
-              --title "Sentinel Shield PRO v1.0.1 — DEBUG / TEST ONLY" \
-              --notes "DEBUG/TEST APK only. Not signed with the original EF production certificate. Do not install over the EF-signed production app. This prerelease is not a production release."
-
       - name: Upload TEST APK and verification reports
         uses: actions/upload-artifact@v4
         with:
@@ -157,3 +140,34 @@ jobs:
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: error
           retention-days: 30
+
+  publish_debug_release:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_debug_release == true
+    needs: test_build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified test-build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: sentinel-shield-test-${{ github.run_number }}
+          path: downloaded
+
+      - name: Publish DEBUG prerelease asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v1.0.1-debug"
+          gh release view "$TAG" >/dev/null 2>&1 && EXISTING=true || EXISTING=false
+          if [ "$EXISTING" = true ]; then
+            gh release upload "$TAG" downloaded/Release/*.apk downloaded/Release/SHA256SUMS.txt downloaded/Release/BUILD-METADATA.txt downloaded/Release/APK-SIGNATURE.txt --clobber
+          else
+            gh release create "$TAG" downloaded/Release/*.apk downloaded/Release/SHA256SUMS.txt downloaded/Release/BUILD-METADATA.txt downloaded/Release/APK-SIGNATURE.txt \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "Sentinel Shield PRO v1.0.1 — DEBUG / TEST ONLY" \
+              --notes "DEBUG/TEST APK only. Not signed with the original EF production certificate. Do not install over the EF-signed production app. This prerelease is not a production release."
+          fi
