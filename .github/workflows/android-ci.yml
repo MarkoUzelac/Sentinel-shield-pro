@@ -93,14 +93,24 @@ jobs:
             :app:testDebugUnitTest \
             :app:lintDebug \
             --no-daemon \
-            --stacktrace
+            --stacktrace \
+            -PVERSION_NAME=1.0.1 \
+            -PVERSION_CODE=10100
 
       - name: Verify debug APK exists
         shell: bash
         run: |
           set -euo pipefail
           test -s app/build/outputs/apk/debug/app-debug.apk
-          sha256sum app/build/outputs/apk/debug/app-debug.apk
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          sha256sum "$APK"
+          AAPT="$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT}}/build-tools" -type f -name aapt 2>/dev/null | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          grep -F "package: name='com.uzylabs.sentinelshield.prosec' versionCode='10100' versionName='1.0.1'" <<< "$BADGING"
+          APKSIGNER="$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT}}/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --print-certs "$APK"
 
       - name: Upload debug APK and reports
         if: always()
