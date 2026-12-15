@@ -1,7 +1,8 @@
 name: Linkex AI Code Review
 
 on:
-  pull_request:
+  # Use the trusted base-branch workflow definition; never execute PR-supplied workflow code with the API secret.
+  pull_request_target:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
 
@@ -16,15 +17,12 @@ concurrency:
 jobs:
   ai-review:
     name: Linkex AI security and code review
-    # Secrets are not available to workflows triggered by fork PRs. Skip those safely.
-    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout pull request revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -37,7 +35,8 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags origin "$BASE_REF"
-          git diff --no-ext-diff --unified=3 "origin/$BASE_REF...HEAD" -- \
+          git fetch --no-tags origin "refs/pull/$PR_NUMBER/head:refs/remotes/origin/pr/$PR_NUMBER"
+          git diff --no-ext-diff --unified=3 "origin/$BASE_REF...origin/pr/$PR_NUMBER" -- \
             . ':!*.lock' ':!**/gradle-wrapper.jar' ':!**/build/**' \
             ':!**/dist/**' ':!**/.env*' ':!**/*keystore*' ':!**/*.jks' \
             ':!**/*.p12' ':!**/*.pem' ':!**/*.key' > "$RUNNER_TEMP/pr.diff"
