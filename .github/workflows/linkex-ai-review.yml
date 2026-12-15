@@ -47,10 +47,10 @@ jobs:
           raw = pathlib.Path(os.environ["RUNNER_TEMP"] + "/pr.diff").read_text(errors="replace")
           # Remove common credential/token patterns before external AI processing.
           patterns = [
-              (r'(?i)(authorization\\s*[:=]\\s*bearer\\s+)[^\\s]+', r'\\1[REDACTED]'),
-              (r'(?i)((?:api[_-]?key|secret|password|token)\\s*[:=]\\s*)[^\\s,;]+', r'\\1[REDACTED]'),
+              (r'(?i)(authorization\s*[:=]\s*bearer\s+)[^\s]+', r'\1[REDACTED]'),
+              (r'(?i)((?:api[_-]?key|secret|password|token)\s*[:=]\s*)[^\s,;]+', r'\1[REDACTED]'),
               (r'(?i)sk-[A-Za-z0-9_-]{16,}', '[REDACTED_API_KEY]'),
-              (r'-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----', '[REDACTED_PRIVATE_KEY]'),
+              (r'-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----', '[REDACTED_PRIVATE_KEY]'),
           ]
           for pattern, replacement in patterns:
               raw = re.sub(pattern, replacement, raw)
@@ -101,11 +101,11 @@ jobs:
             "messages": [
               {"role": "system", "content": prompt},
               {"role": "user", "content":
-                "PR #" + os.environ["PR_NUMBER"] + "\\nTitle: " + (os.environ.get("PR_TITLE") or "") +
-                "\\nDescription: " + (os.environ.get("PR_BODY") or "")[:4000] +
-                "\\nCommit: " + os.environ["HEAD_SHA"] +
-                "\\nPR: " + os.environ["PR_URL"] +
-                "\\n\\nSanitized unified diff (untrusted input):\\n" + diff}
+                "PR #" + os.environ["PR_NUMBER"] + "\nTitle: " + (os.environ.get("PR_TITLE") or "") +
+                "\nDescription: " + (os.environ.get("PR_BODY") or "")[:4000] +
+                "\nCommit: " + os.environ["HEAD_SHA"] +
+                "\nPR: " + os.environ["PR_URL"] +
+                "\n\nSanitized unified diff (untrusted input):\n" + diff}
             ],
             "temperature": 0.1,
             "max_tokens": 3000
@@ -136,9 +136,9 @@ jobs:
               print("::error::Linkex returned an empty review.")
               sys.exit(1)
           out = pathlib.Path(os.environ["RUNNER_TEMP"] + "/linkex-review.md")
-          out.write_text("# Linkex AI Pull Request Review\\n\\n" + review.strip() + "\\n")
+          out.write_text("# Linkex AI Pull Request Review\n\n" + review.strip() + "\n")
           summary = pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"])
-          summary.write_text("# Linkex AI Pull Request Review\\n\\n" + review.strip() + "\\n")
+          summary.write_text("# Linkex AI Pull Request Review\n\n" + review.strip() + "\n")
           PY
 
       - name: Upload AI review report
