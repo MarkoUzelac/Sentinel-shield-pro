@@ -263,8 +263,8 @@ private fun SignalMetricRow(
     label: String,
     value: String,
     hint: String,
+    modifier: Modifier = Modifier,
     progress: Float? = null,
-    modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         Row(
