@@ -47,7 +47,11 @@ workflows:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-37" "build-tools;37.0.0"
+          # Android 17 / API 37 is currently distributed on the preview channel.
+          # Include channel 3 so sdkmanager can resolve the API 37 platform and build-tools packages.
+          "$SDKMANAGER" --list --channel=3 | tee "$CM_BUILD_DIR/android-sdk-packages.txt"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-37" "build-tools;37.0.0" --channel=3
+          "$SDKMANAGER" --list_installed
       - name: Configure Android SDK location
         script: |
           set -euo pipefail
