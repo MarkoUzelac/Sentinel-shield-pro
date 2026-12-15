@@ -4,7 +4,6 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-  workflow_dispatch:
     inputs:
       version_name:
         description: "Version name to build, for example 1.0.4"
