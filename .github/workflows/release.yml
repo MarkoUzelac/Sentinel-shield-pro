@@ -262,10 +262,16 @@ jobs:
             exit 1
           }
           TILE_MANIFEST="$(sed -n '/android:name=".telemetry.ImsiScannerTileService"/,/<\/service>/p' "$MANIFEST")"
-          if [[ -z "$TILE_MANIFEST" ]] ||              ! grep -Fq 'android:exported="true"' <<< "$TILE_MANIFEST" ||              ! grep -Fq 'android.permission.BIND_QUICK_SETTINGS_TILE' <<< "$TILE_MANIFEST" ||              ! grep -Fq 'android.service.quicksettings.action.QS_TILE' <<< "$TILE_MANIFEST"; then
-            echo "::error::Quick Settings tile must be registered as exported, system-bound and associated with the QS_TILE action."
+          if [[ -z "$TILE_MANIFEST" ]]; then
+            echo "::error::ImsiScannerTileService is missing from AndroidManifest.xml."
             exit 1
           fi
+          for REQUIRED in 'android:exported="true"' 'android.permission.BIND_QUICK_SETTINGS_TILE' 'android.service.quicksettings.action.QS_TILE'; do
+            if ! grep -Fq "$REQUIRED" <<< "$TILE_MANIFEST"; then
+              echo "::error::Quick Settings tile manifest is missing: $REQUIRED"
+              exit 1
+            fi
+          done
           echo "v1.0.4 release feature inventory: PASS"
 
       - name: Restore and validate the existing production keystore
