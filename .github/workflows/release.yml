@@ -201,7 +201,7 @@ jobs:
   signed_release:
     name: Gate, sign and verify production APK/AAB
     needs: build_test
-    if: github.event_name == 'workflow_dispatch' && inputs.build_release && inputs.release_approval == 'RELEASE'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.build_release && inputs.release_approval == 'RELEASE'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
