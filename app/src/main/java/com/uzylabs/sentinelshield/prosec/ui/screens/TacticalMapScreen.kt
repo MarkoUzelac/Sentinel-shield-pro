@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -43,20 +44,33 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
 import kotlin.math.roundToInt
 
 private const val SRC_GNSS = "sentinel_src_gnss"
 private const val SRC_CELLULAR = "sentinel_src_cellular"
-private const val SRC_TOWERS = "sentinel_src_towers"
+private const val SRC_TOWERS_5G = "sentinel_src_towers_5g"
+private const val SRC_TOWERS_4G = "sentinel_src_towers_4g"
+private const val SRC_TOWERS_LEGACY = "sentinel_src_towers_legacy"
+private const val SRC_TOWERS_SELECTED = "sentinel_src_towers_selected"
+private const val SRC_TOWER_RANGE = "sentinel_src_tower_range"
+
+private const val LYR_TOWER_RANGE_FILL = "sentinel_lyr_tower_range_fill"
+private const val LYR_TOWER_RANGE_LINE = "sentinel_lyr_tower_range_line"
 private const val LYR_GNSS_ACCURACY = "sentinel_lyr_gnss_acc"
 private const val LYR_GNSS_DOT = "sentinel_lyr_gnss_dot"
-private const val LYR_TOWERS = "sentinel_lyr_towers"
+private const val LYR_TOWERS_5G = "sentinel_lyr_towers_5g"
+private const val LYR_TOWERS_4G = "sentinel_lyr_towers_4g"
+private const val LYR_TOWERS_LEGACY = "sentinel_lyr_towers_legacy"
+private const val LYR_TOWERS_SELECTED = "sentinel_lyr_towers_selected"
 private const val LYR_CELLULAR = "sentinel_lyr_cellular"
 
 @Composable
@@ -88,6 +102,7 @@ fun TacticalMapScreen(
     var mapLibreRef by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyleRef by remember { mutableStateOf<Style?>(null) }
     var showLayerSheet by remember { mutableStateOf(false) }
+    var selectedTower by remember { mutableStateOf<CachedCellTowerEntity?>(null) }
 
     val mapView = remember(context) {
         MapView(context).apply {
@@ -128,7 +143,8 @@ fun TacticalMapScreen(
                         state = state,
                         verifiedTowers = verifiedTowers,
                         layers = mapLayers,
-                        selectedCellId = selectedCellEntity?.id
+                        selectedCellId = selectedCellEntity?.id,
+                        selectedTower = selectedTower
                     )
                 }
             }
@@ -136,8 +152,8 @@ fun TacticalMapScreen(
         }
     }
 
-    // Update GeoJSON sources & visibility whenever live telemetry or layer toggles change
-    LaunchedEffect(loadedStyleRef, state.gps, state.cellEntities, verifiedTowers, mapLayers, selectedCellEntity) {
+    // Update GeoJSON sources & visibility whenever live telemetry, layer toggles, or selection changes
+    LaunchedEffect(loadedStyleRef, state.gps, state.cellEntities, verifiedTowers, mapLayers, selectedCellEntity, selectedTower) {
         val style = loadedStyleRef ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
         try {
@@ -146,7 +162,8 @@ fun TacticalMapScreen(
                 state = state,
                 verifiedTowers = verifiedTowers,
                 layers = mapLayers,
-                selectedCellId = selectedCellEntity?.id
+                selectedCellId = selectedCellEntity?.id,
+                selectedTower = selectedTower
             )
         } catch (_: Exception) {
         }
@@ -157,6 +174,7 @@ fun TacticalMapScreen(
         val map = mapLibreRef ?: return@LaunchedEffect
         val coords = selectedCellEntity?.coordinates ?: return@LaunchedEffect
         if (!GeospatialEngine.isValidCoordinate(coords.latitude, coords.longitude)) return@LaunchedEffect
+        selectedTower = null
         map.animateCamera(
             CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder()
@@ -178,10 +196,7 @@ fun TacticalMapScreen(
             didInitialCenter = true
             map.moveCamera(
                 CameraUpdateFactory.newCameraPosition(
-                    CameraPosition.Builder()
-                        .target(LatLng(lat, lon))
-                        .zoom(14.0)
-                        .build()
+                    CameraPosition.Builder().target(LatLng(lat, lon)).zoom(14.5).build()
                 )
             )
         }
@@ -201,6 +216,10 @@ fun TacticalMapScreen(
             c == null || !GeospatialEngine.isValidCoordinate(c.latitude, c.longitude)
         }
     }
+
+    val count5g = remember(verifiedTowers) { verifiedTowers.count { it.technology.uppercase() in listOf("NR", "5G") } }
+    val count4g = remember(verifiedTowers) { verifiedTowers.count { it.technology.uppercase() in listOf("LTE", "4G") } }
+    val countLegacy = remember(verifiedTowers) { verifiedTowers.count { it.technology.uppercase() !in listOf("NR", "5G", "LTE", "4G") } }
 
     Column(
         modifier = modifier
@@ -277,7 +296,7 @@ fun TacticalMapScreen(
             }
         }
 
-        // Style Switcher + 5 Independent Domain Layer Chips
+        // Style Switcher + Domain Layer Chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -309,6 +328,10 @@ fun TacticalMapScreen(
                 selected = mapLayers.showVerifiedTowersLayer,
                 onClick = { onToggleLayer { it.copy(showVerifiedTowersLayer = !it.showVerifiedTowersLayer) } },
                 label = { Text("TOWERS (${verifiedTowers.size})", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = PhosphorSecondaryGreen.copy(alpha = 0.22f),
+                    selectedLabelColor = PhosphorSecondaryGreen
+                ),
                 modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
             )
             FilterChip(
@@ -332,7 +355,7 @@ fun TacticalMapScreen(
         }
 
         if (showLayerSheet) {
-            TacticalCard(title = "Cellular Tech & Overlay Filters", icon = Icons.Default.Tune) {
+            TacticalCard(title = "Radio Tech & Base Station Overlays", icon = Icons.Default.Tune) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -342,19 +365,31 @@ fun TacticalMapScreen(
                     FilterChip(
                         selected = mapLayers.showNr5g,
                         onClick = { onToggleLayer { it.copy(showNr5g = !it.showNr5g) } },
-                        label = { Text("5G NR", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                        label = { Text("5G NR ($count5g)", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PhosphorCyan.copy(alpha = 0.22f),
+                            selectedLabelColor = PhosphorCyan
+                        ),
                         modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
                     )
                     FilterChip(
                         selected = mapLayers.showLte4g,
                         onClick = { onToggleLayer { it.copy(showLte4g = !it.showLte4g) } },
-                        label = { Text("LTE", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                        label = { Text("4G LTE ($count4g)", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PhosphorPrimary.copy(alpha = 0.22f),
+                            selectedLabelColor = PhosphorPrimary
+                        ),
                         modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
                     )
                     FilterChip(
                         selected = mapLayers.showLegacy2g3g,
                         onClick = { onToggleLayer { it.copy(showLegacy2g3g = !it.showLegacy2g3g) } },
-                        label = { Text("2G/3G", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                        label = { Text("2G/3G ($countLegacy)", fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PhosphorAmber.copy(alpha = 0.22f),
+                            selectedLabelColor = PhosphorAmber
+                        ),
                         modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp)
                     )
                     FilterChip(
@@ -385,20 +420,57 @@ fun TacticalMapScreen(
                             map.uiSettings.isZoomGesturesEnabled = true
                             map.uiSettings.isTiltGesturesEnabled = false
                             map.addOnMapClickListener { point ->
-                                val clicked = locatedCells.minByOrNull { cell ->
-                                    val c = cell.coordinates ?: return@minByOrNull Double.MAX_VALUE
+                                // 1. Check if user tapped close to a cached OpenCellID tower
+                                val clickedTower = if (mapLayers.showVerifiedTowersLayer) {
+                                    verifiedTowers.filter { tower ->
+                                        when (tower.technology.uppercase()) {
+                                            "NR", "5G" -> mapLayers.showNr5g
+                                            "LTE", "4G" -> mapLayers.showLte4g
+                                            else -> mapLayers.showLegacy2g3g
+                                        }
+                                    }.minByOrNull { tower ->
+                                        val tLat = tower.latitude ?: return@minByOrNull Double.MAX_VALUE
+                                        val tLon = tower.longitude ?: return@minByOrNull Double.MAX_VALUE
+                                        GeospatialEngine.haversineDistanceMeters(point.latitude, point.longitude, tLat, tLon)
+                                    }
+                                } else null
+
+                                // 2. Check if user tapped close to a live located CellEntity
+                                val clickedCell = if (mapLayers.showCellularLayer) {
+                                    locatedCells.minByOrNull { cell ->
+                                        val c = cell.coordinates ?: return@minByOrNull Double.MAX_VALUE
+                                        GeospatialEngine.haversineDistanceMeters(point.latitude, point.longitude, c.latitude, c.longitude)
+                                    }
+                                } else null
+
+                                val towerDist = clickedTower?.let { t ->
+                                    if (t.latitude != null && t.longitude != null) {
+                                        GeospatialEngine.haversineDistanceMeters(point.latitude, point.longitude, t.latitude, t.longitude)
+                                    } else Double.MAX_VALUE
+                                } ?: Double.MAX_VALUE
+
+                                val cellDist = clickedCell?.coordinates?.let { c ->
                                     GeospatialEngine.haversineDistanceMeters(point.latitude, point.longitude, c.latitude, c.longitude)
-                                }
-                                if (clicked != null && clicked.coordinates != null) {
-                                    val dist = GeospatialEngine.haversineDistanceMeters(
-                                        point.latitude, point.longitude,
-                                        clicked.coordinates.latitude, clicked.coordinates.longitude
-                                    )
-                                    if (dist <= 650.0) {
-                                        onSelectCellEntity(clicked.id)
+                                } ?: Double.MAX_VALUE
+
+                                if (towerDist <= 650.0 || cellDist <= 650.0) {
+                                    if (towerDist <= cellDist && clickedTower != null) {
+                                        selectedTower = clickedTower
+                                        onSelectCellEntity(null)
+                                        clickedTower.latitude?.let { lat ->
+                                            clickedTower.longitude?.let { lon ->
+                                                map.animateCamera(CameraUpdateFactory.newLatLng(LatLng(lat, lon)), 400)
+                                            }
+                                        }
+                                        return@addOnMapClickListener true
+                                    } else if (clickedCell != null) {
+                                        selectedTower = null
+                                        onSelectCellEntity(clickedCell.id)
                                         return@addOnMapClickListener true
                                     }
                                 }
+                                selectedTower = null
+                                onSelectCellEntity(null)
                                 false
                             }
                         }
@@ -440,21 +512,22 @@ fun TacticalMapScreen(
                 }
             }
 
-            // Live Layer Status HUD (explicitly states BLE/Wi-Fi are non-geolocated unless coordinates exist)
+            // Live Layer Status HUD
             Column(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(PhosphorBgPrimary.copy(alpha = 0.85f))
+                    .background(PhosphorBgPrimary.copy(alpha = 0.88f))
                     .border(0.6.dp, PhosphorBorder, RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = buildString {
+                        if (mapLayers.showVerifiedTowersLayer) append("TOWERS:${verifiedTowers.size} (5G:$count5g 4G:$count4g 2G:$countLegacy)  ")
                         if (mapLayers.showCellularLayer) append("CELL:${locatedCells.size} loc/${unlocatedCells.size} RF  ")
-                        if (mapLayers.showBleLayer) append("BLE:${state.ble.devices.count { it.rssi != null }} RF  ")
-                        if (mapLayers.showWifiLayer) append("WIFI:${state.wifi.nearbyScans.size} AP")
+                        if (mapLayers.showBleLayer) append("BLE:${state.ble.devices.count { it.rssi != null }}  ")
+                        if (mapLayers.showWifiLayer) append("WIFI:${state.wifi.nearbyScans.size}")
                     }.ifBlank { "ALL LAYERS HIDDEN" },
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 9.sp,
@@ -475,7 +548,7 @@ fun TacticalMapScreen(
                     .align(Alignment.BottomStart)
                     .padding(6.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(PhosphorBgPrimary.copy(alpha = 0.82f))
+                    .background(PhosphorBgPrimary.copy(alpha = 0.85f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
@@ -486,8 +559,108 @@ fun TacticalMapScreen(
             }
         }
 
-        // Selected Cell Detail Card (Radar <-> Map Sync)
-        if (selectedCellEntity != null) {
+        // Selected OpenCellID Base Station Tower Detail Card
+        if (selectedTower != null) {
+            val tower = selectedTower!!
+            val geo = GeospatialEngine.distanceAndBearingToCoordinates(state.gps, tower.latitude, tower.longitude)
+            val techColor = when (tower.technology.uppercase()) {
+                "NR", "5G" -> PhosphorCyan
+                "LTE", "4G" -> PhosphorPrimary
+                else -> PhosphorAmber
+            }
+            TacticalCard(
+                title = "${tower.technology.uppercase()} BASE STATION · CI ${tower.cellId}",
+                icon = Icons.Default.CellTower,
+                status = EvidenceStatus.ACTIVE,
+                modifier = Modifier.testTag("map_tower_detail_card"),
+                action = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = {
+                                tower.latitude?.let { lat ->
+                                    tower.longitude?.let { lon ->
+                                        mapLibreRef?.animateCamera(
+                                            CameraUpdateFactory.newCameraPosition(
+                                                CameraPosition.Builder().target(LatLng(lat, lon)).zoom(15.5).build()
+                                            ),
+                                            500
+                                        )
+                                    }
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("map_tower_center_button")
+                        ) {
+                            Text("CENTER", color = techColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(
+                            onClick = { selectedTower = null },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("map_tower_close_button")
+                        ) {
+                            Text("CLOSE", color = PhosphorAmber, fontSize = 10.sp)
+                        }
+                    }
+                }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = techColor.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(4.dp),
+                        modifier = Modifier.border(0.5.dp, techColor, RoundedCornerShape(4.dp))
+                    ) {
+                        Text(
+                            text = "${tower.technology.uppercase()} CELL TOWER",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = techColor,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Text(
+                        text = "Confidence: ${tower.confidence}",
+                        fontSize = 9.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        color = PhosphorSecondaryGreen
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                TelemetryRow(
+                    "Coordinates",
+                    if (tower.latitude != null && tower.longitude != null) {
+                        "%.5f, %.5f".format(tower.latitude, tower.longitude)
+                    } else "UNVERIFIED",
+                    accentColor = PhosphorPrimary
+                )
+                TelemetryRow(
+                    "Coverage Range",
+                    tower.rangeMeters?.let { "±%.0fm estimated radius (highlighted circle)".format(it) } ?: "UNKNOWN DOMAIN",
+                    accentColor = techColor
+                )
+                TelemetryRow(
+                    "Identity Codes",
+                    "MCC ${tower.mcc} · MNC ${tower.mnc} · TAC/LAC ${tower.areaCode}${if (tower.technology.uppercase() == "LTE") " · eNodeB ${tower.cellId shr 8}" else ""}"
+                )
+                TelemetryRow(
+                    "Distance & Bearing",
+                    geo?.let { "${GeospatialEngine.formatDistanceMeters(it.first)} @ ${it.second.roundToInt()}°" } ?: "AWAITING GPS FIX"
+                )
+                TelemetryRow(
+                    "Measurements",
+                    "${tower.samplesCount ?: "--"} verified samples · ${tower.attribution}"
+                )
+            }
+        } else if (selectedCellEntity != null) {
             val geo = GeospatialEngine.distanceAndBearingToCell(state.gps, selectedCellEntity)
             TacticalCard(
                 title = "${selectedCellEntity.technology} · Cell ${selectedCellEntity.cellId ?: selectedCellEntity.pci ?: "N/A"}",
@@ -569,13 +742,44 @@ private fun ensureOverlaySourcesAndLayers(style: Style) {
     if (style.getSource(SRC_GNSS) == null) {
         style.addSource(GeoJsonSource(SRC_GNSS))
     }
-    if (style.getSource(SRC_TOWERS) == null) {
-        style.addSource(GeoJsonSource(SRC_TOWERS))
+    if (style.getSource(SRC_TOWERS_5G) == null) {
+        style.addSource(GeoJsonSource(SRC_TOWERS_5G))
+    }
+    if (style.getSource(SRC_TOWERS_4G) == null) {
+        style.addSource(GeoJsonSource(SRC_TOWERS_4G))
+    }
+    if (style.getSource(SRC_TOWERS_LEGACY) == null) {
+        style.addSource(GeoJsonSource(SRC_TOWERS_LEGACY))
+    }
+    if (style.getSource(SRC_TOWERS_SELECTED) == null) {
+        style.addSource(GeoJsonSource(SRC_TOWERS_SELECTED))
+    }
+    if (style.getSource(SRC_TOWER_RANGE) == null) {
+        style.addSource(GeoJsonSource(SRC_TOWER_RANGE))
     }
     if (style.getSource(SRC_CELLULAR) == null) {
         style.addSource(GeoJsonSource(SRC_CELLULAR))
     }
 
+    // 1. Coverage Range Circle (Polygon Fill + Border Line beneath markers)
+    if (style.getLayer(LYR_TOWER_RANGE_FILL) == null) {
+        style.addLayer(
+            FillLayer(LYR_TOWER_RANGE_FILL, SRC_TOWER_RANGE).withProperties(
+                PropertyFactory.fillColor(AndroidColor.argb(35, 0, 229, 255)),
+                PropertyFactory.fillOpacity(0.35f)
+            )
+        )
+    }
+    if (style.getLayer(LYR_TOWER_RANGE_LINE) == null) {
+        style.addLayer(
+            LineLayer(LYR_TOWER_RANGE_LINE, SRC_TOWER_RANGE).withProperties(
+                PropertyFactory.lineColor(AndroidColor.rgb(0, 229, 255)),
+                PropertyFactory.lineWidth(1.8f)
+            )
+        )
+    }
+
+    // 2. GNSS Layers
     if (style.getLayer(LYR_GNSS_ACCURACY) == null) {
         style.addLayer(
             CircleLayer(LYR_GNSS_ACCURACY, SRC_GNSS).withProperties(
@@ -583,26 +787,6 @@ private fun ensureOverlaySourcesAndLayers(style: Style) {
                 PropertyFactory.circleColor(AndroidColor.argb(45, 0, 217, 255)),
                 PropertyFactory.circleStrokeColor(AndroidColor.rgb(0, 217, 255)),
                 PropertyFactory.circleStrokeWidth(1.2f)
-            )
-        )
-    }
-    if (style.getLayer(LYR_TOWERS) == null) {
-        style.addLayer(
-            CircleLayer(LYR_TOWERS, SRC_TOWERS).withProperties(
-                PropertyFactory.circleRadius(6f),
-                PropertyFactory.circleColor(AndroidColor.rgb(100, 229, 114)),
-                PropertyFactory.circleStrokeColor(AndroidColor.rgb(5, 8, 6)),
-                PropertyFactory.circleStrokeWidth(1.5f)
-            )
-        )
-    }
-    if (style.getLayer(LYR_CELLULAR) == null) {
-        style.addLayer(
-            CircleLayer(LYR_CELLULAR, SRC_CELLULAR).withProperties(
-                PropertyFactory.circleRadius(8.5f),
-                PropertyFactory.circleColor(AndroidColor.rgb(183, 255, 0)),
-                PropertyFactory.circleStrokeColor(AndroidColor.rgb(5, 8, 6)),
-                PropertyFactory.circleStrokeWidth(2f)
             )
         )
     }
@@ -616,6 +800,60 @@ private fun ensureOverlaySourcesAndLayers(style: Style) {
             )
         )
     }
+
+    // 3. Base Station Tower Marker Layers (5G NR, 4G LTE, Legacy 2G/3G)
+    if (style.getLayer(LYR_TOWERS_5G) == null) {
+        style.addLayer(
+            CircleLayer(LYR_TOWERS_5G, SRC_TOWERS_5G).withProperties(
+                PropertyFactory.circleRadius(7.5f),
+                PropertyFactory.circleColor(AndroidColor.rgb(0, 229, 255)), // Cyan 5G
+                PropertyFactory.circleStrokeColor(AndroidColor.rgb(5, 8, 6)),
+                PropertyFactory.circleStrokeWidth(2.0f)
+            )
+        )
+    }
+    if (style.getLayer(LYR_TOWERS_4G) == null) {
+        style.addLayer(
+            CircleLayer(LYR_TOWERS_4G, SRC_TOWERS_4G).withProperties(
+                PropertyFactory.circleRadius(7.0f),
+                PropertyFactory.circleColor(AndroidColor.rgb(0, 255, 102)), // Phosphor Green 4G
+                PropertyFactory.circleStrokeColor(AndroidColor.rgb(5, 8, 6)),
+                PropertyFactory.circleStrokeWidth(1.8f)
+            )
+        )
+    }
+    if (style.getLayer(LYR_TOWERS_LEGACY) == null) {
+        style.addLayer(
+            CircleLayer(LYR_TOWERS_LEGACY, SRC_TOWERS_LEGACY).withProperties(
+                PropertyFactory.circleRadius(6.5f),
+                PropertyFactory.circleColor(AndroidColor.rgb(255, 179, 0)), // Amber 2G/3G
+                PropertyFactory.circleStrokeColor(AndroidColor.rgb(5, 8, 6)),
+                PropertyFactory.circleStrokeWidth(1.6f)
+            )
+        )
+    }
+    if (style.getLayer(LYR_TOWERS_SELECTED) == null) {
+        style.addLayer(
+            CircleLayer(LYR_TOWERS_SELECTED, SRC_TOWERS_SELECTED).withProperties(
+                PropertyFactory.circleRadius(13.0f),
+                PropertyFactory.circleColor(AndroidColor.argb(55, 0, 229, 255)),
+                PropertyFactory.circleStrokeColor(AndroidColor.rgb(0, 229, 255)),
+                PropertyFactory.circleStrokeWidth(2.5f)
+            )
+        )
+    }
+
+    // 4. Live Located Cellular Observations Layer
+    if (style.getLayer(LYR_CELLULAR) == null) {
+        style.addLayer(
+            CircleLayer(LYR_CELLULAR, SRC_CELLULAR).withProperties(
+                PropertyFactory.circleRadius(8.5f),
+                PropertyFactory.circleColor(AndroidColor.rgb(183, 255, 0)),
+                PropertyFactory.circleStrokeColor(AndroidColor.rgb(5, 8, 6)),
+                PropertyFactory.circleStrokeWidth(2f)
+            )
+        )
+    }
 }
 
 private fun syncOverlayGeoJson(
@@ -623,7 +861,8 @@ private fun syncOverlayGeoJson(
     state: SentinelSystemState,
     verifiedTowers: List<CachedCellTowerEntity>,
     layers: MapLayerSettings,
-    selectedCellId: String?
+    selectedCellId: String?,
+    selectedTower: CachedCellTowerEntity?
 ) {
     // 1. GNSS Layer
     val gpsLat = state.gps.latitude
@@ -644,18 +883,72 @@ private fun syncOverlayGeoJson(
         PropertyFactory.visibility(if (layers.showGnssLayer) Property.VISIBLE else Property.NONE)
     )
 
-    // 2. Cached Verified Cell Towers Layer
-    val towerFeatures = if (layers.showVerifiedTowersLayer) {
-        verifiedTowers.mapNotNull { t ->
-            val lat = t.latitude ?: return@mapNotNull null
-            val lon = t.longitude ?: return@mapNotNull null
-            if (!GeospatialEngine.isValidCoordinate(lat, lon)) return@mapNotNull null
-            Feature.fromGeometry(Point.fromLngLat(lon, lat))
-        }
-    } else emptyList()
-    style.getSourceAs<GeoJsonSource>(SRC_TOWERS)?.setGeoJson(FeatureCollection.fromFeatures(towerFeatures))
+    // 2. Selected Coverage Range Circle (Geodesic Polygon)
+    val centerLat = selectedTower?.latitude ?: state.cellEntities.find { it.id == selectedCellId }?.coordinates?.latitude
+    val centerLon = selectedTower?.longitude ?: state.cellEntities.find { it.id == selectedCellId }?.coordinates?.longitude
+    val radiusMeters = (selectedTower?.rangeMeters ?: state.cellEntities.find { it.id == selectedCellId }?.coordinates?.accuracyMeters ?: 400f).toDouble()
 
-    // 3. Live Located Cellular Observations Layer
+    val rangeFeatures = if (centerLat != null && centerLon != null && radiusMeters > 0.0 && GeospatialEngine.isValidCoordinate(centerLat, centerLon)) {
+        val ringCoords = GeospatialEngine.generateGeodesicCirclePolygon(centerLat, centerLon, radiusMeters)
+        if (ringCoords.isNotEmpty()) {
+            val pts = ringCoords.map { (lon, lat) -> Point.fromLngLat(lon, lat) }
+            val polygon = Polygon.fromLngLats(listOf(pts))
+            listOf(Feature.fromGeometry(polygon))
+        } else emptyList()
+    } else emptyList()
+    style.getSourceAs<GeoJsonSource>(SRC_TOWER_RANGE)?.setGeoJson(FeatureCollection.fromFeatures(rangeFeatures))
+    val showRange = rangeFeatures.isNotEmpty()
+    style.getLayer(LYR_TOWER_RANGE_FILL)?.setProperties(
+        PropertyFactory.visibility(if (showRange) Property.VISIBLE else Property.NONE)
+    )
+    style.getLayer(LYR_TOWER_RANGE_LINE)?.setProperties(
+        PropertyFactory.visibility(if (showRange) Property.VISIBLE else Property.NONE)
+    )
+
+    // 3. Cached Verified Cell Towers by Technology Layer
+    if (layers.showVerifiedTowersLayer) {
+        val validTowers = verifiedTowers.filter {
+            val lat = it.latitude
+            val lon = it.longitude
+            lat != null && lon != null && GeospatialEngine.isValidCoordinate(lat, lon)
+        }
+
+        // 5G NR Towers
+        val features5g = if (layers.showNr5g) {
+            validTowers.filter { it.technology.uppercase() in listOf("NR", "5G") }
+                .map { Feature.fromGeometry(Point.fromLngLat(it.longitude!!, it.latitude!!)) }
+        } else emptyList()
+        style.getSourceAs<GeoJsonSource>(SRC_TOWERS_5G)?.setGeoJson(FeatureCollection.fromFeatures(features5g))
+
+        // 4G LTE Towers
+        val features4g = if (layers.showLte4g) {
+            validTowers.filter { it.technology.uppercase() in listOf("LTE", "4G") }
+                .map { Feature.fromGeometry(Point.fromLngLat(it.longitude!!, it.latitude!!)) }
+        } else emptyList()
+        style.getSourceAs<GeoJsonSource>(SRC_TOWERS_4G)?.setGeoJson(FeatureCollection.fromFeatures(features4g))
+
+        // 2G / 3G Legacy Towers
+        val featuresLegacy = if (layers.showLegacy2g3g) {
+            validTowers.filter { it.technology.uppercase() !in listOf("NR", "5G", "LTE", "4G") }
+                .map { Feature.fromGeometry(Point.fromLngLat(it.longitude!!, it.latitude!!)) }
+        } else emptyList()
+        style.getSourceAs<GeoJsonSource>(SRC_TOWERS_LEGACY)?.setGeoJson(FeatureCollection.fromFeatures(featuresLegacy))
+    } else {
+        style.getSourceAs<GeoJsonSource>(SRC_TOWERS_5G)?.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+        style.getSourceAs<GeoJsonSource>(SRC_TOWERS_4G)?.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+        style.getSourceAs<GeoJsonSource>(SRC_TOWERS_LEGACY)?.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+    }
+
+    // Selected Tower Halo Ring
+    val selectedTowerFeature = if (selectedTower?.latitude != null && selectedTower.longitude != null) {
+        listOf(Feature.fromGeometry(Point.fromLngLat(selectedTower.longitude!!, selectedTower.latitude!!)))
+    } else emptyList()
+    style.getSourceAs<GeoJsonSource>(SRC_TOWERS_SELECTED)?.setGeoJson(FeatureCollection.fromFeatures(selectedTowerFeature))
+    style.getLayer(LYR_TOWERS_SELECTED)?.setProperties(
+        PropertyFactory.visibility(if (selectedTowerFeature.isNotEmpty()) Property.VISIBLE else Property.NONE)
+    )
+
+    // 4. Live Located Cellular Observations Layer
     val cellFeatures = if (layers.showCellularLayer) {
         state.cellEntities.filter { isCellVisibleByLayer(it, layers) }.mapNotNull { cell ->
             val c = cell.coordinates ?: return@mapNotNull null

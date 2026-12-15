@@ -208,6 +208,63 @@ object GeospatialEngine {
         }
     }
 
+    /**
+     * Computes real distance (meters) and bearing (degrees) from device GPS to target coordinates.
+     */
+    fun distanceAndBearingToCoordinates(
+        gps: GpsEvidence,
+        targetLat: Double?,
+        targetLon: Double?
+    ): Pair<Double, Float>? {
+        if (targetLat == null || targetLon == null || !isValidCoordinate(targetLat, targetLon)) return null
+        if (gps.status == EvidenceStatus.UNAVAILABLE ||
+            gps.status == EvidenceStatus.STALE ||
+            gps.status == EvidenceStatus.ERROR
+        ) {
+            return null
+        }
+        val devLat = gps.latitude ?: return null
+        val devLon = gps.longitude ?: return null
+        if (!isValidCoordinate(devLat, devLon)) return null
+
+        val distance = haversineDistanceMeters(devLat, devLon, targetLat, targetLon)
+        val bearing = bearingDegrees(devLat, devLon, targetLat, targetLon)
+        if (!distance.isFinite() || !bearing.isFinite()) return null
+        return distance to bearing
+    }
+
+    /**
+     * Generates a closed geodesic polygon of (longitude, latitude) pairs representing
+     * the coverage range radius circle around a cell tower coordinate.
+     */
+    fun generateGeodesicCirclePolygon(
+        centerLat: Double,
+        centerLon: Double,
+        radiusMeters: Double,
+        pointsCount: Int = 48
+    ): List<Pair<Double, Double>> {
+        if (!isValidCoordinate(centerLat, centerLon) || radiusMeters <= 0.0) return emptyList()
+        val safeRadius = radiusMeters.coerceIn(10.0, 500_000.0)
+        val rLat = Math.toRadians(centerLat)
+        val rLon = Math.toRadians(centerLon)
+        val dOverR = safeRadius / EARTH_RADIUS_METERS
+
+        val ring = mutableListOf<Pair<Double, Double>>()
+        val count = pointsCount.coerceIn(16, 128)
+        for (i in 0..count) {
+            val theta = (2.0 * Math.PI * i) / count
+            val ptLat = asin(sin(rLat) * cos(dOverR) + cos(rLat) * sin(dOverR) * cos(theta))
+            val ptLon = rLon + atan2(sin(theta) * sin(dOverR) * cos(rLat), cos(dOverR) - sin(rLat) * sin(ptLat))
+            val degLat = Math.toDegrees(ptLat)
+            val degLon = ((Math.toDegrees(ptLon) + 540.0) % 360.0) - 180.0
+            if (isValidCoordinate(degLat, degLon)) {
+                // GeoJSON format: Pair(Longitude, Latitude)
+                ring.add(degLon to degLat)
+            }
+        }
+        return ring
+    }
+
     fun formatDistanceMeters(meters: Double): String = when {
         !meters.isFinite() || meters < 0.0 -> "UNAVAILABLE"
         meters < 1000.0 -> "${meters.roundToInt()} m"
