@@ -9,23 +9,22 @@
 
 ## Branch hygiene
 - Use short-lived `work/*` branches for changes and pull requests into `main`.
-- Keep only `main`, the current release work branch, and explicitly documented active feature branches.
-- Do not delete historical branches until their commits have been compared with `main` and any unique production fixes have been integrated or archived.
-- Backup branches are immutable recovery evidence until release acceptance and a retention review.
-- Never force-push or rewrite `main`; never delete tags or release assets as part of branch cleanup.
+- Retain `main`, the current release branch, explicitly active feature branches, and dated immutable backup refs.
+- Historical branches are eligible for deletion only after all their commits have been compared to the canonical branch and unique code/tests/docs have been integrated or preserved as archival commits.
+- Never force-push/rewrite `main`; never delete tags or release assets as part of branch cleanup.
 
 ## CI design
-- `release.yml` is the only Android compile/test/lint/Debug APK validation pipeline.
-- `android-ci.yml` and `test-build.yml` are retained as inert manual stubs for compatibility and historical traceability; they must not trigger on push or pull request.
+- `release.yml` is the only Android compile/test/lint/Debug APK validation pipeline and gated signed-release workflow.
+- `android-ci.yml` and `test-build.yml` are inert manual-only stubs with no automatic push/pull-request triggers.
 - CodeQL remains an independent security-analysis workflow.
-- Runner-admission failures with zero jobs are not Gradle failures. Record the Actions run ID and GitHub's top-level admission message; verify repository Actions policy, billing/quota, workflow registration, YAML/expressions, action allow-list, and reusable workflow access before changing Android source.
+- Runner-admission `startup_failure` with zero jobs is not a Gradle failure. Capture the run's workflow path/name, check-suite output message/summary and timing. Verify repository/account Actions enablement, billing/payment/budget restrictions, action allow-list, workflow registration, YAML/expressions and reusable-workflow permissions before editing Android source.
 
 ## Release gates
-1. Exact candidate source revision passes unit tests, Android lint, debug assembly, APK integrity/alignment/signature verification, package identity and checksum verification.
-2. Production signing uses the existing owner-controlled keystore and the verified installed-app signing lineage. Never generate or substitute a new production key.
+1. Exact candidate source revision passes unit tests, Android lint, debug assembly, APK integrity/alignment/signature verification, package/version identity and checksum verification.
+2. Production signing uses the existing owner-controlled keystore and verified installed-app signing lineage. Never generate or substitute a new production key.
 3. APK/AAB signer fingerprints match the approved certificate and package/version identity.
 4. Physical Android device install and upgrade checks pass, including Radar navigation, runtime permission denial/regrant, service lifecycle and telemetry unavailable/error states.
 5. Only production-signed, verified assets may be published. Debug artifacts are test-only.
 
 ## Status
-No branch cleanup, production merge, keystore change, release tag, APK/AAB publication or deployment is implied by this policy file.
+This policy is not a release approval. No production merge, keystore change, release tag, APK/AAB publication or deployment is authorized by this file alone.
