@@ -248,11 +248,11 @@ case "${1:-help}" in
     cat <<'HELP'
 Sentinel Shield PRO standalone release runner
 
-  ./scripts/runner/sentinel-ci.sh setup
-  ./scripts/runner/sentinel-ci.sh test
-  ./scripts/runner/sentinel-ci.sh release 1.0.4
-  ./scripts/runner/sentinel-ci.sh deploy 1.0.4
-  ./scripts/runner/sentinel-ci.sh all 1.0.4
+  bash scripts/runner/sentinel-ci.sh setup
+  bash scripts/runner/sentinel-ci.sh test
+  bash scripts/runner/sentinel-ci.sh release 1.0.4
+  bash scripts/runner/sentinel-ci.sh deploy 1.0.4
+  bash scripts/runner/sentinel-ci.sh all 1.0.4
 
 Required release environment:
   KEYSTORE_PATH STORE_PASSWORD KEY_PASSWORD KEY_ALIAS EXPECTED_CERT_SHA256
