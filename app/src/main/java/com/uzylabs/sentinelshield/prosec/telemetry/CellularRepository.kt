@@ -1,6 +1,7 @@
 package com.uzylabs.sentinelshield.prosec.telemetry
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -284,6 +285,7 @@ class CellularRepository(private val context: Context) {
         )
     }
 
+    @SuppressLint("InlinedApi") // FEATURE_TELEPHONY_RADIO_ACCESS is only read on API 33+ below.
     fun hasTelephonyHardware(
         packageManager: PackageManager = context.packageManager,
         sdkInt: Int = Build.VERSION.SDK_INT

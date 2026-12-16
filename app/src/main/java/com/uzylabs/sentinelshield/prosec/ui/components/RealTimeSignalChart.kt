@@ -160,6 +160,20 @@ fun RealTimeSignalChartCard(
         maxOf(rawMax, -45).coerceAtMost(-20)
     }
 
+    val revealProgress = remember { Animatable(1f) }
+    LaunchedEffect(samples.size, activeFilter) {
+        if (samples.isEmpty()) {
+            revealProgress.snapTo(1f)
+        } else {
+            revealProgress.snapTo(0f)
+            revealProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+    val pathProgress = revealProgress.value.coerceIn(0f, 1f)
+
     val infiniteTransition = rememberInfiniteTransition(label = "SignalLivePulse")
     val livePulseAlpha by infiniteTransition.animateFloat(
         initialValue = 0.35f,
@@ -461,7 +475,7 @@ fun RealTimeSignalChartCard(
                             }
                         }
 
-                        if (activeSegment && fillGradient && validPoints.size >= 2) {
+                        if (activeSegment && fillGradient && validPoints.size >= 2 && pathProgress >= 1f) {
                             areaPath.lineTo(prevX, size.height)
                             areaPath.lineTo(segmentStartX, size.height)
                             areaPath.close()
@@ -476,8 +490,19 @@ fun RealTimeSignalChartCard(
                         }
 
                         if (validPoints.size >= 2) {
+                            // Reveal each real telemetry contour progressively. PathMeasure handles
+                            // discontinuities without drawing synthetic lines across missing samples.
+                            val animatedAndroidPath = android.graphics.Path()
+                            val pathMeasure = PathMeasure(strokePath.asAndroidPath(), false)
+                            do {
+                                val segmentEnd = pathMeasure.length * pathProgress
+                                if (segmentEnd > 0f) {
+                                    pathMeasure.getSegment(0f, segmentEnd, animatedAndroidPath, true)
+                                }
+                            } while (pathMeasure.nextContour())
+
                             drawPath(
-                                path = strokePath,
+                                path = animatedAndroidPath.asComposePath(),
                                 color = color,
                                 style = Stroke(
                                     width = 2.2.dp.toPx(),
@@ -487,19 +512,21 @@ fun RealTimeSignalChartCard(
                             )
                         }
 
-                        validPoints.forEachIndexed { i, pt ->
-                            val isLatest = i == validPoints.lastIndex
-                            drawCircle(
-                                color = if (isLatest) Color.White else color,
-                                radius = if (isLatest) 3.6.dp.toPx() else 2.2.dp.toPx(),
-                                center = pt
-                            )
-                            if (isLatest) {
+                        if (pathProgress >= 1f) {
+                            validPoints.forEachIndexed { i, pt ->
+                                val isLatest = i == validPoints.lastIndex
                                 drawCircle(
-                                    color = color.copy(alpha = 0.35f),
-                                    radius = 6.dp.toPx(),
+                                    color = if (isLatest) Color.White else color,
+                                    radius = if (isLatest) 3.6.dp.toPx() else 2.2.dp.toPx(),
                                     center = pt
                                 )
+                                if (isLatest) {
+                                    drawCircle(
+                                        color = color.copy(alpha = 0.35f),
+                                        radius = 6.dp.toPx(),
+                                        center = pt
+                                    )
+                                }
                             }
                         }
                     }

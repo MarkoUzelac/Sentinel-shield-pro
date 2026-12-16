@@ -149,8 +149,9 @@ fun RfBandScannerCard(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val fineGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            CellularRepository(context.applicationContext).hasLocationPermissionForCellInfo()
+        // Fail closed: re-check Android's live permission state after the permission sheet closes.
+        val fineGranted = CellularRepository(context.applicationContext)
+            .hasLocationPermissionForCellInfo()
         val postGrantReadiness = evaluateRfScanReadiness(context)
 
         when {

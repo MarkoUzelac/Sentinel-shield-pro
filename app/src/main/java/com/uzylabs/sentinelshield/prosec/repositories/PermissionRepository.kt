@@ -1,6 +1,7 @@
 package com.uzylabs.sentinelshield.prosec.repositories
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
@@ -76,6 +77,7 @@ class PermissionRepository(
             true
         }
 
+    @SuppressLint("InlinedApi") // FEATURE_TELEPHONY_RADIO_ACCESS is only read on API 33+ below.
     fun isTelephonyHardwareSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
         val pm = context.packageManager
         return if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {

@@ -2,11 +2,9 @@ name: CodeQL — Java and Kotlin security analysis
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -23,8 +21,6 @@ jobs:
     name: Analyze Java and Kotlin (retain SARIF)
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    permissions:
-      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,43 +30,39 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
 
       - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --licenses </dev/null || true
-          sdkmanager --install "platform-tools"
-          sdkmanager --install "platforms;android-36"
-          sdkmanager --install "platforms;android-36.1"
-          sdkmanager --install "build-tools;36.0.0"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0"
 
       - name: Generate ephemeral debug keystore when missing
         shell: bash
-        run: scripts/ensure-debug-keystore.sh
+        run: |
+          set -euo pipefail
+          chmod +x scripts/ensure-debug-keystore.sh
+          scripts/ensure-debug-keystore.sh
 
-      - name: Set up Gradle
+      - name: Configure Gradle wrapper caching
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.3.1"
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
           languages: java-kotlin
-          # Debug assembly only. Release assembly is fail-closed and needs
-          # production signing secrets, which this workflow must not use.
           build-mode: manual
 
       - name: Build debug variant for CodeQL extraction
         shell: bash
         run: |
           set -euo pipefail
+          chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
 
       - name: Perform CodeQL analysis without GitHub Code Scanning upload

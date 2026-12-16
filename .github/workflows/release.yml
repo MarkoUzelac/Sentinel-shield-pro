@@ -3,8 +3,6 @@ name: Sentinel Shield PRO — Android CI & Signed Release
 on:
   pull_request:
     branches: [main]
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       version_name:
@@ -22,6 +20,11 @@ on:
         required: true
         default: false
         type: boolean
+      release_approval:
+        description: "Type RELEASE to confirm an explicitly approved production release"
+        required: true
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -69,39 +72,65 @@ jobs:
             "platforms;android-36.1" \
             "build-tools;36.0.0"
 
-      - name: Resolve versionName and versionCode
+      - name: Resolve versionName and collision-free versionCode
         id: version
-        shell: bash
         env:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
+        shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION="$GITHUB_REF_NAME"
-            VERSION="${VERSION#v}"
-          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
             VERSION="$INPUT_VERSION_NAME"
           else
             VERSION="1.0.4"
           fi
 
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
-            echo "::error::Invalid semantic version: $VERSION"
-            exit 1
-          fi
+          # Stable releases only. This prevents an RC build from being published
+          # with prerelease=false by the public GitHub Release action.
+          VERSION="$VERSION" python3 - <<'PY'
+          import os
+          import re
+          import sys
 
-          CORE=$(printf '%s' "$VERSION" | sed 's/[-+].*$//')
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$CORE"
-          CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
-          if [[ "$CODE" -lt 1 ]]; then
-            echo "::error::Could not derive a positive Android versionCode."
-            exit 1
-          fi
+          def version_code(value: str) -> int:
+              match = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", value)
+              if not match:
+                  raise ValueError("Release version must be stable MAJOR.MINOR.PATCH with no prerelease/build suffix.")
+              major, minor, patch = (int(component) for component in match.groups())
+              if major > 2099 or minor > 999 or patch > 999:
+                  raise ValueError("Version components exceed bounds: major <= 2099; minor and patch <= 999.")
+              code = major * 1_000_000 + minor * 1_000 + patch
+              if not 1 <= code < 2_100_000_000:
+                  raise ValueError(f"Invalid Android versionCode: {code}")
+              return code
 
-          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Resolved versionName=$VERSION; versionCode=$CODE"
+          try:
+              version = os.environ["VERSION"]
+              code = version_code(version)
+
+              # Regression cases include the previously colliding 1.0.10 / 1.1.0 pair.
+              cases = [
+                  ("1.0.1", 1_000_001),
+                  ("1.0.4", 1_000_004),
+                  ("1.0.10", 1_000_010),
+                  ("1.1.0", 1_001_000),
+                  ("2.0.0", 2_000_000),
+              ]
+              actual = [version_code(candidate) for candidate, _ in cases]
+              expected = [expected_code for _, expected_code in cases]
+              if actual != expected or actual != sorted(actual) or len(set(actual)) != len(actual):
+                  raise ValueError("Version-code collision/order regression cases failed.")
+
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write(f"value={version}\n")
+                  output.write(f"code={code}\n")
+                  output.write(f"tag=v{version}\n")
+          except (KeyError, ValueError) as error:
+              print(f"::error::{error}")
+              sys.exit(1)
+
+          print(f"Resolved stable versionName={version}; versionCode={code}")
+          print("Version-code collision/order regression cases: PASS")
 
       - name: Validate and prepare Gradle wrapper
         shell: bash
@@ -151,29 +180,20 @@ jobs:
           VERSION_CODE="${{ steps.version.outputs.code }}"
           SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$SOURCE_APK"
-
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           AAPT="$BUILD_TOOLS/aapt"
           APKSIGNER="$BUILD_TOOLS/apksigner"
           test -x "$AAPT"
           test -x "$APKSIGNER"
-
           BADGING=$("$AAPT" dump badging "$SOURCE_APK")
           grep -F "package: name='com.uzylabs.sentinelshield.prosec' versionCode='$VERSION_CODE' versionName='$VERSION'" <<< "$BADGING"
-
           mkdir -p dist/debug
           APK_NAME="SentinelShieldPRO-$VERSION-debug.apk"
           cp "$SOURCE_APK" "dist/debug/$APK_NAME"
           "$APKSIGNER" verify --verbose --print-certs "dist/debug/$APK_NAME" > dist/debug/APK-SIGNATURE.txt
-          (
-            cd dist/debug
-            sha256sum "$APK_NAME" > SHA256SUMS.txt
-            sha256sum -c SHA256SUMS.txt
-          )
-
+          ( cd dist/debug && sha256sum "$APK_NAME" > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt )
           cat > dist/debug/BUILD-REPORT.md <<EOF
           # Sentinel Shield PRO Debug Build
-
           - Version: $VERSION
           - Version code: $VERSION_CODE
           - Package: com.uzylabs.sentinelshield.prosec
@@ -197,7 +217,7 @@ jobs:
   signed_release:
     name: Gate, sign and verify production APK/AAB
     needs: build_test
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_release)
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.build_release && inputs.release_approval == 'RELEASE'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -237,35 +257,22 @@ jobs:
           set -euo pipefail
           SOURCE="app/src/main/java"
           MANIFEST="app/src/main/AndroidManifest.xml"
-
-          if ! grep -R -F -l --include='*.kt' 'ForensicDataExporter' "$SOURCE"; then
-            echo "::error title=Forensic export missing::ForensicDataExporter is not present in the checked source revision."
-            exit 1
-          fi
-          if ! grep -R -F -l --include='*.kt' 'ImsiScannerTileService' "$SOURCE"; then
-            echo "::error title=Quick Settings tile missing::ImsiScannerTileService is not present in the checked source revision."
-            exit 1
-          fi
-          grep -R -F -q --include='*.kt' 'PathMeasure' "$SOURCE" || {
-            echo "::error::PathMeasure chart animation implementation is missing."
-            exit 1
-          }
-          grep -R -F -q --include='*.kt' 'PhosphorPrimary' "$SOURCE" || {
-            echo "::error::PhosphorPrimary chart styling is missing."
-            exit 1
-          }
-          grep -Fq 'ImsiScannerTileService' "$MANIFEST" || {
-            echo "::error::ImsiScannerTileService is not registered in AndroidManifest.xml."
-            exit 1
-          }
-          grep -Fq 'android.permission.BIND_QUICK_SETTINGS_TILE' "$MANIFEST" || {
-            echo "::error::Quick Settings tile binding permission is missing."
-            exit 1
-          }
-          grep -Fq 'android.service.quicksettings.action.QS_TILE' "$MANIFEST" || {
-            echo "::error::Quick Settings tile intent action is missing."
-            exit 1
-          }
+          EXPORT_MANAGER="app/src/main/java/com/uzylabs/sentinelshield/prosec/data/local/EvidenceExportManager.kt"
+          VIEW_MODEL="app/src/main/java/com/uzylabs/sentinelshield/prosec/viewmodel/SentinelViewModel.kt"
+          grep -Fq 'suspend fun exportForensicsToJson' "$EXPORT_MANAGER"
+          grep -Fq 'suspend fun exportForensicsToCsv' "$EXPORT_MANAGER"
+          grep -Fq 'exportManager.exportForensicsToJson' "$VIEW_MODEL"
+          grep -Fq 'exportManager.exportForensicsToCsv' "$VIEW_MODEL"
+          grep -R -F -q --include='*.kt' 'ImsiScannerTileService' "$SOURCE"
+          CHART="app/src/main/java/com/uzylabs/sentinelshield/prosec/ui/components/RealTimeSignalChart.kt"
+          grep -Fq 'PathMeasure(' "$CHART"
+          grep -Fq 'getSegment(' "$CHART"
+          grep -Fq 'PhosphorPrimary' "$CHART"
+          TILE_MANIFEST="$(sed -n '/android:name=".telemetry.ImsiScannerTileService"/,/<\/service>/p' "$MANIFEST")"
+          test -n "$TILE_MANIFEST"
+          for REQUIRED in 'android:exported="true"' 'android.permission.BIND_QUICK_SETTINGS_TILE' 'android.service.quicksettings.action.QS_TILE'; do
+            grep -Fq "$REQUIRED" <<< "$TILE_MANIFEST"
+          done
           echo "v1.0.4 release feature inventory: PASS"
 
       - name: Restore and validate the existing production keystore
@@ -279,7 +286,6 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-
           if [[ -z "$KEYSTORE_BASE64" || -z "$STORE_PASSWORD" || -z "$KEY_PASSWORD" || -z "$KEY_ALIAS" ]]; then
             echo "::error title=Production signing unavailable::Configure KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD and KEY_ALIAS."
             exit 1
@@ -288,13 +294,11 @@ jobs:
             echo "::error title=Signer identity is not pinned::Set PRODUCTION_CERT_SHA256 only after reconciling the installed production APK and the existing keystore certificate."
             exit 1
           fi
-
           EXPECTED_NORMALIZED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
           if [[ ! "$EXPECTED_NORMALIZED" =~ ^[A-F0-9]{64}$ ]]; then
             echo "::error::PRODUCTION_CERT_SHA256 must contain exactly 64 hexadecimal characters."
             exit 1
           fi
-
           KEYSTORE_FILE="$RUNNER_TEMP/sentinelshield-production.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
           chmod 600 "$KEYSTORE_FILE"
@@ -331,13 +335,11 @@ jobs:
           APKSIGNER="$BUILD_TOOLS/apksigner"
           ZIPALIGN="$BUILD_TOOLS/zipalign"
           AAPT="$BUILD_TOOLS/aapt"
-
           test -s "$APK"
           test -s "$AAB"
           test -x "$APKSIGNER"
           test -x "$ZIPALIGN"
           test -x "$AAPT"
-
           "$ZIPALIGN" -c -v 4 "$APK" >/dev/null
           BADGING=$("$AAPT" dump badging "$APK")
           grep -F "package: name='com.uzylabs.sentinelshield.prosec' versionCode='$VERSION_CODE' versionName='$VERSION'" <<< "$BADGING"
@@ -345,40 +347,23 @@ jobs:
             echo "::error::Release APK is marked debuggable."
             exit 1
           fi
-
           mkdir -p dist/release
           APK_NAME="SentinelShieldPRO-$VERSION-release.apk"
           AAB_NAME="SentinelShieldPRO-$VERSION-release.aab"
           cp "$APK" "dist/release/$APK_NAME"
           cp "$AAB" "dist/release/$AAB_NAME"
-
           "$APKSIGNER" verify --verbose --print-certs "dist/release/$APK_NAME" > dist/release/APK-SIGNATURE.txt
           jarsigner -verify -certs -verbose "dist/release/$AAB_NAME" > dist/release/AAB-SIGNATURE.txt
           grep -qi 'jar verified' dist/release/AAB-SIGNATURE.txt
           keytool -printcert -jarfile "dist/release/$AAB_NAME" > dist/release/AAB-CERTIFICATE.txt
-
           APK_CERT=$(grep -m1 'Signer #1 certificate SHA-256 digest:' dist/release/APK-SIGNATURE.txt | awk -F': ' '{print $2}' | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
           AAB_CERT=$(grep -m1 'SHA256:' dist/release/AAB-CERTIFICATE.txt | awk -F': ' '{print $2}' | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
           EXPECTED_CERT=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
-
-          if [[ -z "$APK_CERT" || "$APK_CERT" != "$EXPECTED_CERT" ]]; then
-            echo "::error title=APK signer mismatch::The APK certificate does not match PRODUCTION_CERT_SHA256."
-            exit 1
-          fi
-          if [[ -z "$AAB_CERT" || "$AAB_CERT" != "$EXPECTED_CERT" ]]; then
-            echo "::error title=AAB signer mismatch::The AAB certificate does not match PRODUCTION_CERT_SHA256."
-            exit 1
-          fi
-
-          (
-            cd dist/release
-            sha256sum "$APK_NAME" "$AAB_NAME" > SHA256SUMS.txt
-            sha256sum -c SHA256SUMS.txt
-          )
-
+          [[ -n "$APK_CERT" && "$APK_CERT" == "$EXPECTED_CERT" ]]
+          [[ -n "$AAB_CERT" && "$AAB_CERT" == "$EXPECTED_CERT" ]]
+          ( cd dist/release && sha256sum "$APK_NAME" "$AAB_NAME" > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt )
           cat > dist/release/BUILD-REPORT.md <<EOF
           # Sentinel Shield PRO Production Release
-
           - Version: $VERSION
           - Version code: $VERSION_CODE
           - Package: com.uzylabs.sentinelshield.prosec
@@ -388,8 +373,8 @@ jobs:
           - Android lint: passed in build_test job
           - v1.0.4 feature inventory: passed
           - APK alignment: passed
-          - APK signature: passed; matched PRODUCTION_CERT_SHA256
-          - AAB signature: passed; matched PRODUCTION_CERT_SHA256
+          - APK signature: matched PRODUCTION_CERT_SHA256
+          - AAB signature: matched PRODUCTION_CERT_SHA256
           - SHA-256: recorded in SHA256SUMS.txt
           EOF
 
@@ -411,15 +396,11 @@ jobs:
     needs: [build_test, signed_release]
     if: >-
       needs.signed_release.result == 'success' &&
-      (
-        startsWith(github.ref, 'refs/tags/v') ||
-        (
-          github.event_name == 'workflow_dispatch' &&
-          inputs.build_release &&
-          inputs.publish_release &&
-          github.ref == 'refs/heads/main'
-        )
-      )
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.build_release &&
+      inputs.publish_release &&
+      inputs.release_approval == 'RELEASE'
     runs-on: ubuntu-latest
     steps:
       - name: Require scoped public-repository token
@@ -439,7 +420,7 @@ jobs:
           name: sentinel-shield-${{ needs.build_test.outputs.tag }}-signed
           path: dist
 
-      - name: Create public GitHub Release with verified artifacts
+      - name: Create public GitHub Release with verified APK/AAB assets
         uses: softprops/action-gh-release@v2
         with:
           repository: MarkoUzelac/sentinel-shield-pro-download
