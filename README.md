@@ -27,7 +27,7 @@
 
 - **Download APK (v1.0.4 debug):** [SentinelShieldPRO-1.0.4-unfinished-debug.apk](release/SentinelShieldPRO-1.0.4-unfinished-debug.apk)
 - **SHA-256 checksums:** [SHA256SUMS-1.0.4-unfinished.txt](release/SHA256SUMS-1.0.4-unfinished.txt)
-- **Artifact SHA-256:** `a81f4b945ff74902edc47262582da5993cbe2d19a6a508f549e91a54a0dc8364`
+- **Artifact SHA-256:** `848d3c318a523fdf96aede0c6422a7129cdda063be7bab0a301f8319c2284a9d`
 - **Debug signer (`CN=Android Debug`):** `ac9c951f05cc87c1959f2f8d4d790ff58517e0eb8bfb20ac7400099b83e058ea`
 
 The public portal distinguishes verified public artifacts from private-source records and preview builds. A version is not labelled as a public production download until the exact binary has been built, signed with the approved release key, verified on hardware, and published.
@@ -43,11 +43,13 @@ The public portal distinguishes verified public artifacts from private-source re
 
 Implemented v1.0.4 capabilities:
 
-- **Refined Phosphor Matrix UI:** polished Material 3 dark theme with elevated hairline cards, consistent spacing, and updated screen hierarchy across Dashboard, Threat Center, Cell Anomalies, Evidence & Reports, GNSS Monitor, and Radar.
-- **Phosphor Radar IQ:** full-precision signal/device radar with **orange (`HIGH_ANOMALY`) / red (`CRITICAL_ANOMALY`) IMSI-catcher anomaly visualization & alerts**, `"THREATS"` filter, and **tap-to-inspect geolocation** (verified tower coordinates and live GPS capture coordinates).
+- **Refined Phosphor Matrix UI:** polished Material 3 dark theme with elevated hairline cards, consistent spacing, and updated screen hierarchy across Dashboard, Threat Center, Cell Anomalies, Cell Towers, Evidence & Reports, GNSS Monitor, and Radar.
+- **Phosphor Radar IQ:** full-precision signal/device radar with radial atmospheric scope, expanding sonar wave & pulsing anomaly rings, **orange (`HIGH_ANOMALY`) / red (`CRITICAL_ANOMALY`) IMSI-catcher visualization & alerts**, `"THREATS"` filter, and **tap-to-inspect geolocation** (verified tower coordinates and live GPS capture coordinates).
+- **Cell Tower Intelligence:** serving cell hero telemetry with pulsing beacon indicator, elevated KPI tiles, and expandable animated neighboring cell tower detail panels.
 - **Forensic CSV and JSON export:** `ForensicDataExporter` format chooser with deterministic SHA-256 integrity digests.
 - **Animated real-time signal chart:** progressive curve animation using `PathMeasure` and `PhosphorPrimary` styling.
 - **Quick Settings `Cell Watch` tile:** `ImsiScannerTileService` bound to `CellTelemetryService` with permission-safe fallback.
+- **App Check & Firebase AI Logic:** Play Integrity (`PlayIntegrityAppCheckProviderFactory`) on release builds and Debug (`DebugAppCheckProviderFactory`) on debug builds protecting Firestore sync and `Firebase.ai`.
 
 **Release gate:** the production workflow checks the v1.0.4 feature inventory in source and `AndroidManifest.xml`, runs unit tests and lint, and requires valid signing secrets + `PRODUCTION_CERT_SHA256` before producing or publishing a signed release APK/AAB.
 
