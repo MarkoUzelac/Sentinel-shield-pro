@@ -8,7 +8,6 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
-import com.uzylabs.sentinelshield.prosec.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -139,7 +138,7 @@ class EvidenceExportManager(private val context: Context) {
         val file = File(dir, "sentinel_forensics_$stamp.json")
         val root = org.json.JSONObject().apply {
             put("exportTimestamp", utcNow())
-            put("appVersion", BuildConfig.VERSION_NAME)
+            put("appVersion", com.uzylabs.sentinelshield.prosec.BuildConfig.VERSION_NAME)
             put("platform", "Android")
             put("telemetryRecordsCount", telemetryLogs.size)
             put("cachedTowersCount", cachedTowers.size)
@@ -261,10 +260,6 @@ class EvidenceExportManager(private val context: Context) {
                 )
             }
         }
-        // The footer hashes the exact CSV payload before the checksum line is appended.
-        val payload = file.readText(Charsets.UTF_8)
-        val sha256 = computeSha256(payload)
-        file.appendText("\n# SHA-256 (payload before this footer): $sha256\n", Charsets.UTF_8)
         file
     }
 

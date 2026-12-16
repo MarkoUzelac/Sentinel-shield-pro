@@ -10,9 +10,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
@@ -62,18 +62,19 @@ fun GnssMonitorScreen(
         onRefresh()
     }
 
+    val scrollState = rememberScrollState()
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .widthIn(max = 760.dp)
                 .fillMaxSize()
+                .verticalScroll(scrollState)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -121,10 +122,8 @@ fun GnssMonitorScreen(
                         }
                     }
                 }
-            }
 
             if (!hasFineLocation) {
-                item {
                     TacticalCard(
                         title = "Location Permission Required",
                         icon = Icons.Default.LocationOn,
@@ -157,20 +156,16 @@ fun GnssMonitorScreen(
                             Text("GRANT LOCATION PERMISSION", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                }
             }
 
             if (isRefreshing && gnss.satellites.isEmpty()) {
-                item {
                     TacticalLoadingBanner(
                         message = "Acquiring GNSS satellite ephemeris & position fix...",
                         modifier = Modifier.testTag("gnss_loading_state")
                     )
-                }
             }
 
             // Real GPS Position Summary Card
-            item {
                 TacticalCard(
                     title = "Active GNSS / Fused Fix",
                     icon = Icons.Default.MyLocation,
@@ -196,10 +191,8 @@ fun GnssMonitorScreen(
                         freshnessMs = gps.freshnessMs
                     )
                 }
-            }
 
             // Polar Sky-Plot Canvas
-            item {
                 TacticalCard(
                     title = "Constellation Sky-Plot (Azimuth / Elevation)",
                     icon = Icons.Default.SatelliteAlt,
@@ -209,9 +202,9 @@ fun GnssMonitorScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(230.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(PhosphorBgSecondary)
-                            .border(0.8.dp, PhosphorBorder, RoundedCornerShape(8.dp))
+                            .border(0.8.dp, PhosphorBorder, RoundedCornerShape(12.dp))
                             .semantics {
                                 contentDescription = "GNSS constellation sky-plot tracking ${gnss.satellitesInView} satellites with ${gnss.satellitesUsedInFix} used in fix"
                             },
@@ -292,10 +285,8 @@ fun GnssMonitorScreen(
                         }
                     }
                 }
-            }
 
             if (gnss.satellites.isEmpty()) {
-                item {
                     TacticalEmptyState(
                         title = if (gnss.isGnssEnabled) "Awaiting Satellite Measurements" else "GNSS Hardware Unavailable",
                         description = if (gnss.isGnssEnabled) {
@@ -310,19 +301,18 @@ fun GnssMonitorScreen(
                         onAction = onRefresh,
                         modifier = Modifier.testTag("gnss_empty_state")
                     )
-                }
             } else {
                 // Individual Satellites List with CN0 SNR bars
-                items(gnss.satellites.take(30), key = { "${it.constellation}_${it.svid}" }) { sat ->
+                gnss.satellites.take(30).forEach { sat ->
                     val color = constellationColor(sat.constellation)
                     val cn0 = sat.cn0DbHz ?: 0f
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(PhosphorSurface)
-                            .border(0.6.dp, PhosphorBorder, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .border(0.8.dp, PhosphorBorder, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {

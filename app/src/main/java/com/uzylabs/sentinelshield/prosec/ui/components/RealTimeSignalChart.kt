@@ -186,7 +186,8 @@ fun RealTimeSignalChartCard(
     )
 
     TacticalCard(
-        title = "Real-Time Signal Telemetry",
+        title = "Signal Strength History",
+        subtitle = "Cellular, Wi-Fi & BLE levels over time",
         icon = Icons.AutoMirrored.Filled.ShowChart,
         status = if (hasAnyRealData) EvidenceStatus.ACTIVE else EvidenceStatus.UNAVAILABLE,
         modifier = modifier.testTag("realtime_signal_chart_card"),
@@ -195,9 +196,10 @@ fun RealTimeSignalChartCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(999.dp))
                     .background(PhosphorSurfaceElevated)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .border(0.6.dp, PhosphorBorder.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -265,11 +267,11 @@ fun RealTimeSignalChartCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(140.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .height(144.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(PhosphorBgPrimary.copy(alpha = 0.72f))
-                    .border(0.6.dp, PhosphorBorder, RoundedCornerShape(8.dp))
-                    .padding(14.dp)
+                    .border(0.8.dp, PhosphorBorder.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                    .padding(16.dp)
                     .testTag("signal_chart_empty_state"),
                 contentAlignment = Alignment.Center
             ) {
@@ -309,10 +311,10 @@ fun RealTimeSignalChartCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(PhosphorBgSecondary)
-                    .border(0.5.dp, PhosphorBorder, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .border(0.8.dp, PhosphorBorder.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 StatChip("LATEST", latestVal?.let { "$it dBm" } ?: "N/A", PhosphorPrimary)
@@ -363,10 +365,10 @@ fun RealTimeSignalChartCard(
                     modifier = Modifier
                         .weight(1f)
                         .height(172.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(PhosphorBgPrimary.copy(alpha = 0.85f))
-                        .border(0.6.dp, PhosphorBorder, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                        .border(0.8.dp, PhosphorBorder.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
                         .testTag("signal_chart_canvas")
                         .semantics {
                             contentDescription = "Real-time signal strength chart showing ${samples.size} telemetry samples"
@@ -593,10 +595,10 @@ fun RealTimeSignalChartCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(PhosphorSurfaceElevated)
-                        .border(0.5.dp, PhosphorCyan.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .border(0.8.dp, PhosphorCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                         .testTag("signal_chart_inspector_row"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically

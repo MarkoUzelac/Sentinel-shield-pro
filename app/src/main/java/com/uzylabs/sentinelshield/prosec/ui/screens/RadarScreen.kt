@@ -44,29 +44,42 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.uzylabs.sentinelshield.prosec.model.*
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyFinding
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyType
 import com.uzylabs.sentinelshield.prosec.telemetry.GeospatialEngine
 import com.uzylabs.sentinelshield.prosec.telemetry.getBandDescription
 import com.uzylabs.sentinelshield.prosec.ui.components.*
 import com.uzylabs.sentinelshield.prosec.ui.theme.*
 import com.uzylabs.sentinelshield.prosec.viewmodel.RadarObservation
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+private val TEST_IMSI_MCCS = setOf("001", "000", "999", "901")
+private val UNENCRYPTED_CIPHERS = setOf("A5/0", "NULL", "NONE", "UNENCRYPTED")
+
 /**
- * Maps live Cellular, Wi-Fi, and BLE observations for Radar IQ.
- * Only cells with verified geographic coordinates and a valid live GPS fix receive
- * polar coordinates (angleDegrees + distanceNormalized). Unlocated cells, Wi-Fi APs,
- * and BLE devices remain strictly in the non-directional signal feed without synthetic geometry.
+ * Maps live Cellular, Wi-Fi, and BLE observations for Radar IQ, correlating IMSI-catcher / cell
+ * anomaly heuristics and real capture geolocation without ever synthesizing target bearings.
  */
 fun buildRadarObservations(
     cellEntities: List<CellEntity>,
     wifi: WifiEvidence,
     ble: BleEvidence,
-    gps: GpsEvidence
+    gps: GpsEvidence,
+    anomalies: List<CellAnomalyFinding> = emptyList()
 ): List<RadarObservation> {
     val list = mutableListOf<RadarObservation>()
+    val validCaptureGps = gps.status != EvidenceStatus.UNAVAILABLE &&
+        gps.latitude != null &&
+        gps.longitude != null &&
+        GeospatialEngine.isValidCoordinate(gps.latitude, gps.longitude)
+    val captureLat = if (validCaptureGps) gps.latitude else null
+    val captureLon = if (validCaptureGps) gps.longitude else null
+    val captureAccuracy = if (validCaptureGps) gps.accuracyMeters else null
 
     cellEntities.forEach { cell ->
         val geo = GeospatialEngine.distanceAndBearingToCell(gps, cell)
@@ -82,6 +95,36 @@ fun buildRadarObservations(
         }
         val validDistMeters = if (isVerified && normalizedDist != null) geo.first else null
 
+        val correlated = correlateAnomaliesForCell(cell, anomalies)
+        val cipherUpper = cell.cipheringAlgorithm?.trim()?.uppercase(Locale.US)
+        val isUnencrypted = !cell.isCipheringEncrypted || (cipherUpper != null && UNENCRYPTED_CIPHERS.contains(cipherUpper))
+        val isTestMcc = cell.registered && cell.mcc?.trim() in TEST_IMSI_MCCS
+        val isLegacy2g = cell.registered && (cell.technology == "GSM" || cell.technology == "CDMA")
+
+        val intrinsicRisk = when {
+            isUnencrypted || isTestMcc -> CellAnomalyRiskLevel.CRITICAL_ANOMALY
+            isLegacy2g -> CellAnomalyRiskLevel.HIGH_ANOMALY
+            else -> CellAnomalyRiskLevel.NORMAL
+        }
+        val heuristicRisk = correlated.maxByOrNull { it.riskLevel.severityOrder }?.riskLevel ?: CellAnomalyRiskLevel.NORMAL
+        val finalRisk = if (intrinsicRisk.severityOrder >= heuristicRisk.severityOrder) intrinsicRisk else heuristicRisk
+
+        val findingNotes = buildList {
+            if (isUnencrypted) {
+                add("Unencrypted Air-Interface (${cell.cipheringAlgorithm ?: "A5/0 Null Cipher"})")
+            }
+            if (isTestMcc) {
+                add("Reserved / Test MCC Broadcast (${cell.mcc})")
+            }
+            if (isLegacy2g && !isUnencrypted) {
+                add("Legacy 2G ${cell.technology} Radio Fallback")
+            }
+            correlated.forEach { add("${it.title} [${it.riskLevel.displayName}]") }
+        }.distinct()
+
+        val cipherLabel = cell.cipheringAlgorithm?.takeIf { it.isNotBlank() }
+            ?: if (cell.isCipheringEncrypted) "ENCRYPTED (NAS/AS)" else "A5/0 UNENCRYPTED"
+
         list += RadarObservation(
             id = "cell_${cell.id}",
             cellEntityId = cell.id,
@@ -95,11 +138,26 @@ fun buildRadarObservations(
             distanceMeters = validDistMeters,
             details = "MCC ${cell.mcc ?: "--"} / MNC ${cell.mnc ?: "--"} · PCI ${cell.pci ?: "N/A"} · TAC ${cell.areaCode ?: "N/A"}",
             timestamp = cell.lastObservationTimestamp,
-            rawPayload = cell
+            rawPayload = cell,
+            anomalyRisk = finalRisk,
+            anomalyFindings = findingNotes,
+            towerLatitude = cell.coordinates?.latitude,
+            towerLongitude = cell.coordinates?.longitude,
+            captureLatitude = captureLat,
+            captureLongitude = captureLon,
+            captureAccuracyMeters = captureAccuracy,
+            cipheringStatus = cipherLabel
         )
     }
 
     wifi.nearbyScans.forEach { ap ->
+        val securitySummary = when {
+            ap.capabilities.contains("WPA3", ignoreCase = true) || ap.capabilities.contains("SAE", ignoreCase = true) -> "WPA3"
+            ap.capabilities.contains("WPA2", ignoreCase = true) || ap.capabilities.contains("RSN", ignoreCase = true) -> "WPA2"
+            ap.capabilities.contains("WPA", ignoreCase = true) -> "WPA"
+            ap.capabilities.contains("WEP", ignoreCase = true) -> "WEP (WEAK)"
+            else -> "OPEN"
+        }
         list += RadarObservation(
             id = "wifi_${ap.bssid}",
             cellEntityId = null,
@@ -111,9 +169,14 @@ fun buildRadarObservations(
             distanceNormalized = null,
             isLocationVerified = false,
             distanceMeters = null,
-            details = "BSSID ${ap.bssid} · ${ap.frequencyMhz} MHz",
+            details = "BSSID ${ap.bssid} · ${ap.frequencyMhz} MHz · $securitySummary",
             timestamp = wifi.capturedAt,
-            rawPayload = ap
+            rawPayload = ap,
+            anomalyRisk = CellAnomalyRiskLevel.NORMAL,
+            captureLatitude = captureLat,
+            captureLongitude = captureLon,
+            captureAccuracyMeters = captureAccuracy,
+            cipheringStatus = securitySummary
         )
     }
 
@@ -130,13 +193,48 @@ fun buildRadarObservations(
             distanceNormalized = null,
             isLocationVerified = false,
             distanceMeters = null,
-            details = "MAC ${device.address} · ${device.type}${if (device.isRandomizedAddress) " · RANDOMIZED" else ""}",
+            details = buildString {
+                append("MAC ${device.address} · ${device.deviceCategory}")
+                device.beaconProtocol?.let { append(" · $it") }
+                if (device.isRandomizedAddress) append(" · RANDOMIZED")
+            },
             timestamp = ble.capturedAt,
-            rawPayload = device
+            rawPayload = device,
+            anomalyRisk = CellAnomalyRiskLevel.NORMAL,
+            captureLatitude = captureLat,
+            captureLongitude = captureLon,
+            captureAccuracyMeters = captureAccuracy,
+            cipheringStatus = if (device.bondState == "BONDED") "BONDED" else "ADVERTISING"
         )
     }
 
     return list
+}
+
+private fun correlateAnomaliesForCell(
+    cell: CellEntity,
+    anomalies: List<CellAnomalyFinding>
+): List<CellAnomalyFinding> {
+    if (anomalies.isEmpty()) return emptyList()
+    val cellIdStr = cell.cellId?.toString()
+    return anomalies.filter { finding ->
+        val evidence = finding.technicalEvidence
+        val matchesCellId = cellIdStr != null && (
+            evidence.contains("Cell ID: $cellIdStr") ||
+                evidence.contains("Cell ID: $cellIdStr,") ||
+                evidence.contains(cellIdStr)
+            )
+        val matchesServingContext = cell.registered && when (finding.type) {
+            CellAnomalyType.RESERVED_TEST_MCC_MNC -> cell.mcc != null && evidence.contains("MCC: ${cell.mcc}")
+            CellAnomalyType.UNENCRYPTED_OR_NULL_CIPHER -> !cell.isCipheringEncrypted || cell.technology == "GSM"
+            CellAnomalyType.FORCED_2G_DOWNGRADE -> cell.technology == "GSM" || cell.technology == "CDMA"
+            CellAnomalyType.ANOMALOUS_TAC_SHIFT,
+            CellAnomalyType.UNEXPECTED_COUNTRY_SHIFT,
+            CellAnomalyType.RAPID_HANDOVER_THRASHING -> true
+            else -> matchesCellId
+        }
+        matchesCellId || matchesServingContext
+    }
 }
 
 fun selectPlottedRadarTargets(observations: List<RadarObservation>): List<RadarObservation> =
@@ -159,6 +257,9 @@ fun RadarScreen(
     onSetFilter: (String) -> Unit,
     onNavigateToMap: () -> Unit,
     onRefresh: () -> Unit,
+    cellAnomalies: List<CellAnomalyFinding> = emptyList(),
+    cellAnomalyRisk: CellAnomalyRiskLevel = CellAnomalyRiskLevel.NORMAL,
+    onNavigateToAnomalies: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var radarZoom by remember { mutableFloatStateOf(1.0f) }
@@ -179,13 +280,26 @@ fun RadarScreen(
         manualRotationDeg.takeIf { it.isFinite() } ?: 0f
     }
 
-    val observations = remember(state.cellEntities, state.wifi, state.ble, state.gps) {
+    val observations = remember(state.cellEntities, state.wifi, state.ble, state.gps, cellAnomalies) {
         buildRadarObservations(
             cellEntities = state.cellEntities,
             wifi = state.wifi,
             ble = state.ble,
-            gps = state.gps
+            gps = state.gps,
+            anomalies = cellAnomalies
         )
+    }
+
+    val anomalousObservations = remember(observations) {
+        observations.filter {
+            (it.anomalyRisk?.severityOrder ?: 0) >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder
+        }
+    }
+
+    val highestRadarRisk = remember(cellAnomalyRisk, anomalousObservations) {
+        val obsMax = anomalousObservations.maxByOrNull { it.anomalyRisk?.severityOrder ?: 0 }?.anomalyRisk
+            ?: CellAnomalyRiskLevel.NORMAL
+        if (obsMax.severityOrder >= cellAnomalyRisk.severityOrder) obsMax else cellAnomalyRisk
     }
 
     val filteredObservations = remember(observations, activeFilter) {
@@ -193,6 +307,9 @@ fun RadarScreen(
             "CELLULAR" -> observations.filter { it.category == "CELLULAR" }
             "WIFI" -> observations.filter { it.category == "WIFI" }
             "BLE" -> observations.filter { it.category == "BLE" }
+            "THREATS" -> observations.filter {
+                (it.anomalyRisk?.severityOrder ?: 0) >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder
+            }
             else -> observations
         }
     }
@@ -213,18 +330,38 @@ fun RadarScreen(
     )
     val pulseAlpha by infiniteTransition.animateFloat(
         initialValue = 0.25f,
-        targetValue = 0.85f,
+        targetValue = 0.90f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "SelectedPulse"
+    )
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.24f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "PulseScale"
+    )
+    val sonarWave by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "SonarWave"
     )
 
     val handleTargetTapped: (RadarObservation) -> Unit = { hit ->
         onSelectObservation(hit)
         if (hit.cellEntityId != null) {
             onSelectCellEntity(hit.cellEntityId)
+        } else {
+            onSelectCellEntity(null)
         }
         showDetailSheet = true
     }
@@ -241,7 +378,7 @@ fun RadarScreen(
             .testTag("radar_screen_root"),
         contentAlignment = Alignment.TopCenter
     ) {
-        val radarScopeHeight = if (maxHeight < 620.dp) 150.dp else 270.dp
+        val radarScopeHeight = if (maxHeight < 620.dp) 150.dp else 260.dp
         Column(
             modifier = Modifier
                 .widthIn(max = 760.dp)
@@ -261,7 +398,7 @@ fun RadarScreen(
                         .padding(end = 8.dp)
                 ) {
                     Text(
-                        text = "PHOSPHOR SCANNER",
+                        text = "PHOSPHOR RADAR IQ",
                         style = MaterialTheme.typography.titleLarge,
                         color = PhosphorTextPrimary,
                         fontWeight = FontWeight.Bold,
@@ -287,13 +424,14 @@ fun RadarScreen(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     IconButton(
                         onClick = { isImmersiveMode = true },
                         modifier = Modifier
                             .size(48.dp)
                             .minimumInteractiveComponentSize()
                             .background(PhosphorSurfaceElevated, CircleShape)
+                            .border(0.8.dp, PhosphorBorder, CircleShape)
                             .testTag("radar_immersive_toggle_button")
                     ) {
                         Icon(
@@ -308,7 +446,8 @@ fun RadarScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .minimumInteractiveComponentSize()
-                            .background(if (effectiveHeadingUp) PhosphorPrimary.copy(alpha = 0.2f) else PhosphorSurfaceElevated, CircleShape)
+                            .background(if (effectiveHeadingUp) PhosphorPrimary.copy(alpha = 0.18f) else PhosphorSurfaceElevated, CircleShape)
+                            .border(0.8.dp, if (effectiveHeadingUp) PhosphorPrimary.copy(alpha = 0.65f) else PhosphorBorder, CircleShape)
                             .testTag("radar_heading_mode_button")
                     ) {
                         Icon(
@@ -327,6 +466,7 @@ fun RadarScreen(
                             .size(48.dp)
                             .minimumInteractiveComponentSize()
                             .background(PhosphorSurfaceElevated, CircleShape)
+                            .border(0.8.dp, PhosphorBorder, CircleShape)
                             .testTag("radar_recenter_button")
                     ) {
                         Icon(Icons.Default.MyLocation, contentDescription = "Return to Center", tint = PhosphorCyan, modifier = Modifier.size(20.dp))
@@ -337,6 +477,7 @@ fun RadarScreen(
                             .size(48.dp)
                             .minimumInteractiveComponentSize()
                             .background(PhosphorSurfaceElevated, CircleShape)
+                            .border(0.8.dp, PhosphorBorder, CircleShape)
                             .testTag("radar_refresh_button")
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh RF Observations", tint = PhosphorPrimary, modifier = Modifier.size(20.dp))
@@ -344,22 +485,69 @@ fun RadarScreen(
                 }
             }
 
-            // Filter Chips
+            // Live IMSI-Catcher / Cell Anomaly Alert HUD Banner on Radar
+            if (highestRadarRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) {
+                val primaryAnomalyTarget = anomalousObservations.maxByOrNull { it.anomalyRisk?.severityOrder ?: 0 }
+                RadarAnomalyAlertBanner(
+                    riskLevel = highestRadarRisk,
+                    finding = cellAnomalies.maxByOrNull { it.riskLevel.severityOrder },
+                    anomalousCount = anomalousObservations.size,
+                    hasUnlocatedAnomaly = anomalousObservations.any { !it.isLocationVerified },
+                    pulseAlpha = pulseAlpha,
+                    onInspectTarget = {
+                        if (primaryAnomalyTarget != null) {
+                            handleTargetTapped(primaryAnomalyTarget)
+                        } else {
+                            onNavigateToAnomalies()
+                        }
+                    },
+                    onOpenAnomalyLog = onNavigateToAnomalies
+                )
+            }
+
+            // Domain Filter Chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("ALL", "CELLULAR", "WIFI", "BLE").forEach { filterKey ->
+                listOf("ALL", "CELLULAR", "WIFI", "BLE", "THREATS").forEach { filterKey ->
+                    val count = when (filterKey) {
+                        "CELLULAR" -> observations.count { it.category == "CELLULAR" }
+                        "WIFI" -> observations.count { it.category == "WIFI" }
+                        "BLE" -> observations.count { it.category == "BLE" }
+                        "THREATS" -> anomalousObservations.size
+                        else -> observations.size
+                    }
+                    val chipAccent = when {
+                        filterKey == "THREATS" && highestRadarRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
+                        filterKey == "THREATS" && highestRadarRisk == CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
+                        else -> PhosphorPrimary
+                    }
                     FilterChip(
                         selected = activeFilter == filterKey,
                         onClick = { onSetFilter(filterKey) },
-                        label = { Text(filterKey, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        label = {
+                            Text(
+                                text = "$filterKey ($count)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = PhosphorPrimary.copy(alpha = 0.2f),
-                            selectedLabelColor = PhosphorPrimary
+                            containerColor = PhosphorSurface,
+                            labelColor = PhosphorTextSecondary,
+                            selectedContainerColor = chipAccent.copy(alpha = 0.18f),
+                            selectedLabelColor = chipAccent
                         ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = activeFilter == filterKey,
+                            borderColor = PhosphorBorder,
+                            selectedBorderColor = chipAccent.copy(alpha = 0.65f)
+                        ),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
@@ -373,10 +561,13 @@ fun RadarScreen(
                 plottedTargets = plottedTargets,
                 filteredCount = filteredObservations.size,
                 activeFilter = activeFilter,
+                highestRisk = highestRadarRisk,
                 selectedObservation = selectedObservation,
                 selectedCellEntity = selectedCellEntity,
                 sweepAngle = sweepAngle,
                 pulseAlpha = pulseAlpha,
+                pulseScale = pulseScale,
+                sonarWave = sonarWave,
                 radarZoom = radarZoom,
                 activeRotationOffset = activeRotationOffset,
                 effectiveHeadingUp = effectiveHeadingUp,
@@ -391,9 +582,11 @@ fun RadarScreen(
             // Compact Selected Target Lock Card (with Map & Sheet Inspector triggers)
             if (selectedCellEntity != null) {
                 val geo = GeospatialEngine.distanceAndBearingToCell(state.gps, selectedCellEntity)
+                val matchedObs = selectedObservation ?: observations.firstOrNull { it.cellEntityId == selectedCellEntity.id }
+                val targetRisk = matchedObs?.anomalyRisk ?: CellAnomalyRiskLevel.NORMAL
                 TacticalCard(
                     title = "${selectedCellEntity.technology} · Cell ${selectedCellEntity.cellId ?: selectedCellEntity.pci ?: "N/A"}",
-                    icon = Icons.Default.CellTower,
+                    icon = if (targetRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) Icons.Default.Warning else Icons.Default.CellTower,
                     status = if (selectedCellEntity.locationVerificationStatus == LocationVerificationStatus.VERIFIED_EXTERNAL) {
                         EvidenceStatus.ACTIVE
                     } else {
@@ -409,7 +602,7 @@ fun RadarScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("radar_open_sheet_button")
                             ) {
-                                Text("SHEET", color = PhosphorPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("GEO INFO", color = PhosphorPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                             TextButton(
                                 onClick = onNavigateToMap,
@@ -444,6 +637,13 @@ fun RadarScreen(
                             ?: "UNLOCATED OBSERVATION",
                         accentColor = if (geo != null) PhosphorPrimary else PhosphorAmber
                     )
+                    if (selectedCellEntity.coordinates != null) {
+                        TelemetryRow(
+                            "Tower Geo",
+                            "%.5f, %.5f".format(selectedCellEntity.coordinates.latitude, selectedCellEntity.coordinates.longitude),
+                            accentColor = PhosphorCyan
+                        )
+                    }
                 }
             } else if (selectedObservation != null) {
                 TacticalCard(
@@ -458,7 +658,7 @@ fun RadarScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("radar_open_sheet_button")
                             ) {
-                                Text("SHEET", color = PhosphorPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("GEO INFO", color = PhosphorPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                             TextButton(
                                 onClick = {
@@ -475,6 +675,13 @@ fun RadarScreen(
                     }
                 ) {
                     TelemetryRow("Signal", "${selectedObservation.signalDbm} dBm · ${selectedObservation.details}")
+                    if (selectedObservation.captureLatitude != null && selectedObservation.captureLongitude != null) {
+                        TelemetryRow(
+                            "Capture GPS",
+                            "%.5f, %.5f".format(selectedObservation.captureLatitude, selectedObservation.captureLongitude),
+                            accentColor = PhosphorCyan
+                        )
+                    }
                 }
             }
 
@@ -489,10 +696,14 @@ fun RadarScreen(
                 Box(modifier = Modifier.weight(1f)) {
                     TacticalEmptyState(
                         title = if (activeFilter == "ALL") "No RF Targets Observed" else "No $activeFilter Targets Observed",
-                        description = "Ensure Location and Nearby Device permissions are enabled, or trigger a live hardware scan to populate radar blips.",
-                        icon = Icons.Default.Radar,
-                        accentColor = PhosphorCyan,
-                        actionLabel = if (!state.isRefreshing) "SCAN RF" else null,
+                        description = if (activeFilter == "THREATS") {
+                            "No active IMSI-catcher or cellular anomaly signatures flagged in current RF captures."
+                        } else {
+                            "Ensure Location and Nearby Device permissions are enabled, or trigger a live hardware scan to populate radar blips."
+                        },
+                        icon = if (activeFilter == "THREATS") Icons.Default.Shield else Icons.Default.Radar,
+                        accentColor = if (activeFilter == "THREATS") PhosphorSecondaryGreen else PhosphorCyan,
+                        actionLabel = if (!state.isRefreshing && activeFilter != "THREATS") "SCAN RF" else null,
                         actionTestTag = "radar_empty_scan_button",
                         onAction = onRefresh,
                         modifier = Modifier.testTag("radar_empty_state")
@@ -501,62 +712,16 @@ fun RadarScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filteredObservations, key = { it.id }) { obs ->
                         val isSelected = selectedObservation?.id == obs.id ||
                             (obs.cellEntityId != null && obs.cellEntityId == selectedCellEntity?.id)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(PhosphorSurface)
-                                .border(
-                                    width = if (isSelected) 1.5.dp else 0.5.dp,
-                                    color = if (isSelected) PhosphorPrimary else PhosphorBorder,
-                                    shape = RoundedCornerShape(6.dp)
-                                )
-                                .clickable { handleTargetTapped(obs) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
-                            ) {
-                                Text(
-                                    text = obs.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = PhosphorTextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = buildString {
-                                        append(obs.details)
-                                        if (obs.distanceMeters != null && obs.angleDegrees != null) {
-                                            append(" · ${GeospatialEngine.formatDistanceMeters(obs.distanceMeters)} @ ${obs.angleDegrees.roundToInt()}°")
-                                        } else {
-                                            append(" · UNLOCATED (NO COORDS)")
-                                        }
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = PhosphorTextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                text = "${obs.signalDbm} dBm",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (obs.category == "CELLULAR") PhosphorPrimary else PhosphorCyan,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        RadarObservationFeedRow(
+                            obs = obs,
+                            isSelected = isSelected,
+                            onClick = { handleTargetTapped(obs) }
+                        )
                     }
                 }
             }
@@ -590,9 +755,9 @@ fun RadarScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(PhosphorSurface)
-                            .border(1.dp, PhosphorBorder, RoundedCornerShape(10.dp))
+                            .border(1.dp, PhosphorBorder, RoundedCornerShape(14.dp))
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .testTag("radar_immersive_hud"),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -667,15 +832,41 @@ fun RadarScreen(
                         }
                     }
 
+                    if (highestRadarRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) {
+                        val primaryAnomalyTarget = anomalousObservations.maxByOrNull { it.anomalyRisk?.severityOrder ?: 0 }
+                        RadarAnomalyAlertBanner(
+                            riskLevel = highestRadarRisk,
+                            finding = cellAnomalies.maxByOrNull { it.riskLevel.severityOrder },
+                            anomalousCount = anomalousObservations.size,
+                            hasUnlocatedAnomaly = anomalousObservations.any { !it.isLocationVerified },
+                            pulseAlpha = pulseAlpha,
+                            onInspectTarget = {
+                                if (primaryAnomalyTarget != null) {
+                                    handleTargetTapped(primaryAnomalyTarget)
+                                } else {
+                                    isImmersiveMode = false
+                                    onNavigateToAnomalies()
+                                }
+                            },
+                            onOpenAnomalyLog = {
+                                isImmersiveMode = false
+                                onNavigateToAnomalies()
+                            }
+                        )
+                    }
+
                     // Full-Viewport Radar Scope
                     RadarScopeCanvas(
                         plottedTargets = plottedTargets,
                         filteredCount = filteredObservations.size,
                         activeFilter = activeFilter,
+                        highestRisk = highestRadarRisk,
                         selectedObservation = selectedObservation,
                         selectedCellEntity = selectedCellEntity,
                         sweepAngle = sweepAngle,
                         pulseAlpha = pulseAlpha,
+                        pulseScale = pulseScale,
+                        sonarWave = sonarWave,
                         radarZoom = radarZoom,
                         activeRotationOffset = activeRotationOffset,
                         effectiveHeadingUp = effectiveHeadingUp,
@@ -694,9 +885,9 @@ fun RadarScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(PhosphorSurface)
-                            .border(1.dp, if (lockedEntity != null || lockedObs != null) PhosphorCyan else PhosphorBorder, RoundedCornerShape(10.dp))
+                            .border(1.dp, if (lockedEntity != null || lockedObs != null) PhosphorCyan else PhosphorBorder, RoundedCornerShape(14.dp))
                             .clickable(enabled = lockedEntity != null || lockedObs != null) { showDetailSheet = true }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -707,7 +898,7 @@ fun RadarScreen(
                                 text = when {
                                     lockedEntity != null -> "LOCKED: ${lockedEntity.technology} · CI ${lockedEntity.cellId ?: lockedEntity.pci ?: "N/A"}"
                                     lockedObs != null -> "LOCKED: ${lockedObs.label}"
-                                    else -> "TAP ANY SCAN DOT TO INSPECT BASE STATION"
+                                    else -> "TAP ANY SCAN DOT TO INSPECT GEOLOCATION & SIGNAL"
                                 },
                                 fontSize = 11.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
@@ -735,7 +926,7 @@ fun RadarScreen(
                                 onClick = { showDetailSheet = true },
                                 modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
-                                Text("DETAILS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PhosphorPrimary)
+                                Text("GEO INFO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PhosphorPrimary)
                             }
                         }
                     }
@@ -744,7 +935,7 @@ fun RadarScreen(
         }
     }
 
-    // Live Base Station Detail Sheet (Bottom Sheet)
+    // Live Base Station / Signal Target Detail Sheet (Bottom Sheet)
     if (showDetailSheet && (selectedCellEntity != null || selectedObservation != null)) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -759,10 +950,16 @@ fun RadarScreen(
                 observation = selectedObservation,
                 gps = state.gps,
                 compassHeading = validCompassHeading,
+                pulseAlpha = pulseAlpha,
                 onViewOnMap = {
                     showDetailSheet = false
                     isImmersiveMode = false
                     onNavigateToMap()
+                },
+                onViewAnomalies = {
+                    showDetailSheet = false
+                    isImmersiveMode = false
+                    onNavigateToAnomalies()
                 },
                 onClose = { showDetailSheet = false }
             )
@@ -771,14 +968,216 @@ fun RadarScreen(
 }
 
 @Composable
+private fun RadarAnomalyAlertBanner(
+    riskLevel: CellAnomalyRiskLevel,
+    finding: CellAnomalyFinding?,
+    anomalousCount: Int,
+    hasUnlocatedAnomaly: Boolean,
+    pulseAlpha: Float,
+    onInspectTarget: () -> Unit,
+    onOpenAnomalyLog: () -> Unit
+) {
+    val isCritical = riskLevel == CellAnomalyRiskLevel.CRITICAL_ANOMALY
+    val accentColor = if (isCritical) PhosphorRed else PhosphorOrange
+    val badgeTitle = if (isCritical) {
+        "IMSI CATCHER / CRITICAL CELL ANOMALY"
+    } else {
+        "HIGH CELLULAR ANOMALY RISK"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = accentColor.copy(alpha = 0.14f + (pulseAlpha * 0.06f)),
+        shadowElevation = 4.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.2.dp, accentColor.copy(alpha = 0.72f), RoundedCornerShape(14.dp))
+            .testTag("radar_imsi_alert_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isCritical) Icons.Default.CrisisAlert else Icons.Default.Warning,
+                        contentDescription = badgeTitle,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = badgeTitle,
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Black,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = buildString {
+                            append(finding?.title ?: "$anomalousCount suspicious radio observation(s)")
+                            if (hasUnlocatedAnomaly) append(" · UNLOCATED TARGET")
+                        },
+                        fontSize = 10.sp,
+                        color = PhosphorTextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    onClick = onInspectTarget,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("radar_anomaly_inspect_button")
+                ) {
+                    Text("INSPECT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                }
+                TextButton(
+                    onClick = onOpenAnomalyLog,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("radar_anomaly_log_button")
+                ) {
+                    Text("LOG", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PhosphorCyan)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadarObservationFeedRow(
+    obs: RadarObservation,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val risk = obs.anomalyRisk ?: CellAnomalyRiskLevel.NORMAL
+    val riskColor = when (risk) {
+        CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
+        CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
+        CellAnomalyRiskLevel.ELEVATED_RISK -> PhosphorAmber
+        else -> null
+    }
+    val borderColor = when {
+        isSelected -> PhosphorPrimary
+        riskColor != null -> riskColor.copy(alpha = 0.72f)
+        else -> PhosphorBorder.copy(alpha = 0.75f)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (riskColor != null) riskColor.copy(alpha = 0.08f) else PhosphorSurface)
+            .border(
+                width = if (isSelected || riskColor != null) 1.2.dp else 0.8.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("radar_feed_item_${obs.id}"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (riskColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(riskColor.copy(alpha = 0.2f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) "IMSI RISK" else "HIGH RISK",
+                            fontSize = 8.sp,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Black,
+                            color = riskColor
+                        )
+                    }
+                }
+                Text(
+                    text = obs.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = riskColor ?: PhosphorTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = buildString {
+                    append(obs.details)
+                    if (obs.distanceMeters != null && obs.angleDegrees != null) {
+                        append(" · ${GeospatialEngine.formatDistanceMeters(obs.distanceMeters)} @ ${obs.angleDegrees.roundToInt()}°")
+                    } else if (obs.captureLatitude != null && obs.captureLongitude != null) {
+                        append(" · GPS ${"%.4f".format(obs.captureLatitude)}, ${"%.4f".format(obs.captureLongitude)}")
+                    } else {
+                        append(" · UNLOCATED (NO COORDS)")
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = PhosphorTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = "${obs.signalDbm} dBm",
+            style = MaterialTheme.typography.bodySmall,
+            color = riskColor ?: if (obs.category == "CELLULAR") PhosphorPrimary else PhosphorCyan,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
 private fun RadarScopeCanvas(
     plottedTargets: List<RadarObservation>,
     filteredCount: Int,
     activeFilter: String,
+    highestRisk: CellAnomalyRiskLevel,
     selectedObservation: RadarObservation?,
     selectedCellEntity: CellEntity?,
     sweepAngle: Float,
     pulseAlpha: Float,
+    pulseScale: Float,
+    sonarWave: Float,
     radarZoom: Float,
     activeRotationOffset: Float,
     effectiveHeadingUp: Boolean,
@@ -792,11 +1191,25 @@ private fun RadarScopeCanvas(
     val marginPx = with(density) { 20.dp.toPx() }
     val hitRadiusPx = maxOf(56f, with(density) { 28.dp.toPx() })
 
+    val scopeBorderColor = when (highestRisk) {
+        CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed.copy(alpha = 0.55f + (pulseAlpha * 0.25f))
+        CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange.copy(alpha = 0.55f + (pulseAlpha * 0.22f))
+        else -> PhosphorBorder.copy(alpha = 0.85f)
+    }
+
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(PhosphorBgSecondary)
-            .border(1.dp, PhosphorBorder, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        PhosphorSurfaceElevated.copy(alpha = 0.58f),
+                        PhosphorBgSecondary,
+                        PhosphorBgPrimary
+                    )
+                )
+            )
+            .border(1.1.dp, scopeBorderColor, RoundedCornerShape(18.dp))
             .semantics {
                 contentDescription = "RF Radar Scope displaying $filteredCount observations for filter $activeFilter"
             }
@@ -859,10 +1272,20 @@ private fun RadarScopeCanvas(
                 return@Canvas
             }
 
+            // Expanding ambient sonar pulse wave from center
+            if (sonarWave > 0.02f) {
+                drawCircle(
+                    color = PhosphorCyan.copy(alpha = (1f - sonarWave) * 0.22f),
+                    radius = (maxRadius * sonarWave).coerceAtLeast(1f),
+                    center = center,
+                    style = Stroke(width = 1.4.dp.toPx())
+                )
+            }
+
             // Concentric range rings
             listOf(0.25f, 0.5f, 0.75f, 1.0f).forEach { fraction ->
                 drawCircle(
-                    color = PhosphorPrimary.copy(alpha = if (fraction == 1f) 0.34f else 0.14f),
+                    color = PhosphorPrimary.copy(alpha = if (fraction == 1f) 0.36f else 0.14f),
                     radius = maxRadius * fraction,
                     center = center,
                     style = Stroke(width = if (fraction == 1f) 1.5.dp.toPx() else 1.dp.toPx())
@@ -875,7 +1298,7 @@ private fun RadarScopeCanvas(
                 val isMajor = deg % 30 == 0
                 val innerR = maxRadius - if (isMajor) 8.dp.toPx() else 4.dp.toPx()
                 drawLine(
-                    color = PhosphorPrimary.copy(alpha = if (isMajor) 0.45f else 0.2f),
+                    color = PhosphorPrimary.copy(alpha = if (isMajor) 0.48f else 0.22f),
                     start = Offset(center.x + innerR * cos(rad), center.y + innerR * sin(rad)),
                     end = Offset(center.x + maxRadius * cos(rad), center.y + maxRadius * sin(rad)),
                     strokeWidth = if (isMajor) 1.5.dp.toPx() else 1.dp.toPx()
@@ -904,8 +1327,9 @@ private fun RadarScopeCanvas(
             drawArc(
                 brush = Brush.sweepGradient(
                     0.0f to Color.Transparent,
-                    0.82f to Color.Transparent,
-                    1.0f to PhosphorPrimary.copy(alpha = 0.26f),
+                    0.78f to Color.Transparent,
+                    0.92f to PhosphorCyan.copy(alpha = 0.08f),
+                    1.0f to PhosphorPrimary.copy(alpha = 0.28f),
                     center = center
                 ),
                 startAngle = sweepAngle - 150f,
@@ -917,7 +1341,7 @@ private fun RadarScopeCanvas(
 
             drawLine(
                 brush = Brush.linearGradient(
-                    colors = listOf(PhosphorPrimary.copy(alpha = 0.95f), PhosphorPrimary.copy(alpha = 0.2f)),
+                    colors = listOf(PhosphorPrimary.copy(alpha = 0.95f), PhosphorCyan.copy(alpha = 0.3f)),
                     start = center,
                     end = Offset(sweepEndX, sweepEndY)
                 ),
@@ -926,7 +1350,7 @@ private fun RadarScopeCanvas(
                 strokeWidth = 2.dp.toPx()
             )
 
-            // Plot ONLY verified geolocated signal targets (zero fabricated angles/distances)
+            // Plot verified geolocated signal targets (Critical = Red, High = Orange, NR = Lime, LTE = Green)
             plottedTargets.forEach { obs ->
                 val obsAngle = obs.angleDegrees ?: return@forEach
                 val obsDistNorm = obs.distanceNormalized ?: return@forEach
@@ -938,10 +1362,29 @@ private fun RadarScopeCanvas(
                 val by = center.y + (distPx * sin(angleRad))
                 if (!bx.isFinite() || !by.isFinite()) return@forEach
 
+                val risk = obs.anomalyRisk ?: CellAnomalyRiskLevel.NORMAL
                 val blipColor = when {
+                    risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
+                    risk == CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
                     obs.technology == "NR" -> PhosphorPrimary
                     obs.technology == "LTE" -> PhosphorSecondaryGreen
                     else -> PhosphorAmber
+                }
+
+                // Always-on pulsing anomaly halo for Orange (High) / Red (Critical) IMSI-catcher risks
+                if (risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY || risk == CellAnomalyRiskLevel.HIGH_ANOMALY) {
+                    val baseHaloRadius = if (risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) 16.dp.toPx() else 13.dp.toPx()
+                    drawCircle(
+                        color = blipColor.copy(alpha = pulseAlpha * 0.38f),
+                        radius = baseHaloRadius * pulseScale,
+                        center = Offset(bx, by)
+                    )
+                    drawCircle(
+                        color = blipColor.copy(alpha = 0.85f),
+                        radius = 10.dp.toPx(),
+                        center = Offset(bx, by),
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
                 }
 
                 // Sweep-triggered phosphor echo ping when sweep passes this target's azimuth
@@ -960,9 +1403,8 @@ private fun RadarScopeCanvas(
                     (obs.cellEntityId != null && obs.cellEntityId == selectedCellEntity?.id)
 
                 if (isSelected) {
-                    // Azimuth Bearing Vector Lock Beam from device center to selected base station
                     drawLine(
-                        color = PhosphorCyan.copy(alpha = 0.75f),
+                        color = PhosphorCyan.copy(alpha = 0.78f),
                         start = center,
                         end = Offset(bx, by),
                         strokeWidth = 1.5.dp.toPx(),
@@ -970,18 +1412,18 @@ private fun RadarScopeCanvas(
                     )
                     drawCircle(
                         color = blipColor.copy(alpha = pulseAlpha * 0.45f),
-                        radius = 16.dp.toPx(),
+                        radius = 15.dp.toPx() * pulseScale,
                         center = Offset(bx, by)
                     )
                     drawCircle(
                         color = PhosphorCyan,
                         radius = 12.dp.toPx(),
                         center = Offset(bx, by),
-                        style = Stroke(width = 1.5.dp.toPx())
+                        style = Stroke(width = 1.6.dp.toPx())
                     )
                 }
 
-                if (obs.technology == "NR") {
+                if (obs.technology == "NR" || risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) {
                     val r = if (isSelected) 7.5.dp.toPx() else 5.5.dp.toPx()
                     val diamond = Path().apply {
                         moveTo(bx, by - r)
@@ -1000,7 +1442,8 @@ private fun RadarScopeCanvas(
                 }
             }
 
-            // Device Center Marker
+            // Device Center Marker with smooth pulsing halo
+            drawCircle(color = PhosphorCyan.copy(alpha = pulseAlpha * 0.28f), radius = 10.dp.toPx() * pulseScale, center = center)
             drawCircle(color = PhosphorCyan, radius = 4.5.dp.toPx(), center = center)
             drawCircle(color = PhosphorTextPrimary, radius = 2.dp.toPx(), center = center)
         }
@@ -1022,13 +1465,46 @@ private fun RadarScopeCanvas(
                 .padding(8.dp)
         )
         Text(
-            text = "VERIFIED GEO ONLY (${plottedTargets.size})",
+            text = "VERIFIED GEO (${plottedTargets.size})",
             fontSize = 8.sp,
             fontFamily = JetBrainsMonoFontFamily,
             color = TextMuted,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(8.dp)
+        )
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadarLegendDot("5G", PhosphorPrimary)
+            RadarLegendDot("LTE", PhosphorSecondaryGreen)
+            RadarLegendDot("RISK", PhosphorOrange)
+            RadarLegendDot("IMSI", PhosphorRed)
+        }
+    }
+}
+
+@Composable
+private fun RadarLegendDot(label: String, color: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            fontSize = 8.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            color = PhosphorTextSecondary
         )
     }
 }
@@ -1039,9 +1515,24 @@ private fun RadarTargetDetailSheetContent(
     observation: RadarObservation?,
     gps: GpsEvidence,
     compassHeading: Float?,
+    pulseAlpha: Float,
     onViewOnMap: () -> Unit,
+    onViewAnomalies: () -> Unit,
     onClose: () -> Unit
 ) {
+    val obsRisk = observation?.anomalyRisk ?: CellAnomalyRiskLevel.NORMAL
+    val anomalyAccent = when (obsRisk) {
+        CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
+        CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
+        else -> PhosphorAmber
+    }
+    val statusDotColor = when {
+        obsRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
+        obsRisk == CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
+        cellEntity?.registered == true -> PhosphorPrimary
+        else -> PhosphorCyan
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1050,6 +1541,49 @@ private fun RadarTargetDetailSheetContent(
             .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (obsRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(anomalyAccent.copy(alpha = 0.12f + (pulseAlpha * 0.05f)))
+                    .border(1.1.dp, anomalyAccent.copy(alpha = 0.65f + (pulseAlpha * 0.25f)), RoundedCornerShape(14.dp))
+                    .padding(14.dp)
+                    .testTag("radar_sheet_anomaly_warning"),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(anomalyAccent.copy(alpha = 0.45f + (pulseAlpha * 0.55f)))
+                    )
+                    Text(
+                        text = if (obsRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) {
+                            "CRITICAL IMSI-CATCHER / CELL ANOMALY"
+                        } else {
+                            "HIGH RISK CELLULAR ANOMALY"
+                        },
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Black,
+                        color = anomalyAccent
+                    )
+                }
+                val findingsText = observation?.anomalyFindings?.takeIf { it.isNotEmpty() }?.joinToString("\n• ", prefix = "• ")
+                    ?: "Unencrypted air interface or anomalous tracking area signature."
+                Text(
+                    text = findingsText,
+                    fontSize = 11.sp,
+                    color = PhosphorTextPrimary
+                )
+            }
+        }
+
         if (cellEntity != null) {
             val geo = GeospatialEngine.distanceAndBearingToCell(gps, cellEntity)
             val bearingDeg = geo?.second ?: observation?.angleDegrees
@@ -1061,12 +1595,23 @@ private fun RadarTargetDetailSheetContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${cellEntity.technology} BASE STATION",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PhosphorCyan,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(statusDotColor.copy(alpha = 0.45f + (pulseAlpha * 0.55f)))
+                        )
+                        Text(
+                            text = "${cellEntity.technology} BASE STATION",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PhosphorCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Text(
                         text = "Cell ID ${cellEntity.cellId ?: cellEntity.pci ?: "N/A"}",
                         style = MaterialTheme.typography.titleLarge,
@@ -1087,10 +1632,17 @@ private fun RadarTargetDetailSheetContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(PhosphorBgSecondary)
-                    .border(1.dp, PhosphorBorder, RoundedCornerShape(8.dp))
-                    .padding(12.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                PhosphorSurfaceElevated,
+                                PhosphorBgSecondary
+                            )
+                        )
+                    )
+                    .border(1.dp, PhosphorPrimary.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
+                    .padding(14.dp)
                     .testTag("radar_sheet_azimuth"),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -1131,30 +1683,49 @@ private fun RadarTargetDetailSheetContent(
                 }
             }
 
-            TelemetryRow("MCC / MNC", "${cellEntity.mcc ?: "--"} / ${cellEntity.mnc ?: "--"}")
-            TelemetryRow("TAC / LAC · PCI", "${cellEntity.areaCode ?: "N/A"} · ${cellEntity.pci ?: "N/A"}")
-            TelemetryRow("Band / Channel", getBandDescription(cellEntity.technology, cellEntity.channelNumber))
-            TelemetryRow(
-                "RSRP / RSSI",
-                "${cellEntity.rsrp ?: "--"} dBm · ${(cellEntity.rssi ?: cellEntity.signalDbm) ?: "--"} dBm",
-                accentColor = PhosphorPrimary
+            // Precision Geolocation Panel
+            GeolocationDetailCard(
+                targetCoords = cellEntity.coordinates,
+                captureLat = observation?.captureLatitude ?: gps.latitude,
+                captureLon = observation?.captureLongitude ?: gps.longitude,
+                captureAccuracyMeters = observation?.captureAccuracyMeters ?: gps.accuracyMeters
             )
-            TelemetryRow(
-                "RSRQ / SINR",
-                "${cellEntity.rsrq ?: "--"} dB · ${cellEntity.sinr ?: "--"} dB"
-            )
-            TelemetryRow(
-                "Coordinates",
-                cellEntity.coordinates?.let { "%.5f, %.5f".format(it.latitude, it.longitude) }
-                    ?: "UNLOCATED OBSERVATION (NO COORDS)"
-            )
-            TelemetryRow("Observed / Provenance", "${cellEntity.lastObservationTimestamp} · ${cellEntity.confidenceLabel}")
+
+            // Grouped Radio Metrics Surface
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(PhosphorSurfaceElevated.copy(alpha = 0.72f))
+                    .border(1.dp, PhosphorBorder, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                TelemetryRow("MCC / MNC", "${cellEntity.mcc ?: "--"} / ${cellEntity.mnc ?: "--"}")
+                TelemetryRow("TAC / LAC · PCI", "${cellEntity.areaCode ?: "N/A"} · ${cellEntity.pci ?: "N/A"}")
+                TelemetryRow("eNodeB / NCI", "${cellEntity.eNodeBId ?: cellEntity.cellId ?: "N/A"}")
+                TelemetryRow("Band / Channel", getBandDescription(cellEntity.technology, cellEntity.channelNumber))
+                TelemetryRow(
+                    "RSRP / RSSI",
+                    "${cellEntity.rsrp ?: "--"} dBm · ${(cellEntity.rssi ?: cellEntity.signalDbm) ?: "--"} dBm",
+                    accentColor = PhosphorPrimary
+                )
+                TelemetryRow(
+                    "RSRQ / SINR",
+                    "${cellEntity.rsrq ?: "--"} dB · ${cellEntity.sinr ?: "--"} dB"
+                )
+                TelemetryRow(
+                    "Air Ciphering",
+                    observation?.cipheringStatus ?: if (cellEntity.isCipheringEncrypted) "ENCRYPTED (NAS/AS)" else "A5/0 UNENCRYPTED",
+                    accentColor = if (!cellEntity.isCipheringEncrypted || cellEntity.technology == "GSM") PhosphorRed else PhosphorSecondaryGreen
+                )
+                TelemetryRow("Observed / Provenance", "${cellEntity.lastObservationTimestamp} · ${cellEntity.confidenceLabel}")
+            }
 
             SignalHistorySparkline(samples = cellEntity.signalHistory)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
                     onClick = onViewOnMap,
@@ -1169,10 +1740,35 @@ private fun RadarTargetDetailSheetContent(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("VIEW ON MAP", fontWeight = FontWeight.Bold)
                 }
+                if (obsRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) {
+                    OutlinedButton(
+                        onClick = onViewAnomalies,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("radar_sheet_anomalies_button")
+                    ) {
+                        Text("ANOMALIES", fontWeight = FontWeight.Bold, color = anomalyAccent)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("radar_sheet_close_button")
+                    ) {
+                        Text("CLOSE", fontWeight = FontWeight.Bold, color = PhosphorCyan)
+                    }
+                }
+            }
+            if (obsRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) {
                 OutlinedButton(
                     onClick = onClose,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .heightIn(min = 48.dp)
                         .testTag("radar_sheet_close_button")
@@ -1193,7 +1789,16 @@ private fun RadarTargetDetailSheetContent(
                 color = PhosphorTextPrimary,
                 fontWeight = FontWeight.Bold
             )
+
+            GeolocationDetailCard(
+                targetCoords = null,
+                captureLat = observation.captureLatitude ?: gps.latitude,
+                captureLon = observation.captureLongitude ?: gps.longitude,
+                captureAccuracyMeters = observation.captureAccuracyMeters ?: gps.accuracyMeters
+            )
+
             TelemetryRow("Signal Strength", "${observation.signalDbm} dBm", accentColor = PhosphorPrimary)
+            TelemetryRow("Security / Link", observation.cipheringStatus ?: "OBSERVED")
             TelemetryRow("Details", observation.details)
             TelemetryRow("Observed", observation.timestamp)
 
@@ -1208,6 +1813,63 @@ private fun RadarTargetDetailSheetContent(
                 Text("CLOSE", fontWeight = FontWeight.Bold, color = PhosphorCyan)
             }
         }
+    }
+}
+
+@Composable
+private fun GeolocationDetailCard(
+    targetCoords: CellCoordinates?,
+    captureLat: Double?,
+    captureLon: Double?,
+    captureAccuracyMeters: Float?
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(PhosphorSurfaceElevated)
+            .border(1.dp, PhosphorCyan.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(14.dp)
+            .testTag("radar_sheet_geolocation"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.MyLocation,
+                contentDescription = null,
+                tint = PhosphorCyan,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = "GEOLOCATION TELEMETRY",
+                fontSize = 10.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                color = PhosphorCyan
+            )
+        }
+        TelemetryRow(
+            label = "Target Coordinates",
+            value = targetCoords?.let {
+                "%.5f, %.5f (${it.source})".format(it.latitude, it.longitude)
+            } ?: "UNLOCATED (NO VERIFIED COORDS)",
+            accentColor = if (targetCoords != null) PhosphorPrimary else PhosphorAmber
+        )
+        TelemetryRow(
+            label = "Device Capture GPS",
+            value = if (captureLat != null && captureLon != null && GeospatialEngine.isValidCoordinate(captureLat, captureLon)) {
+                buildString {
+                    append("%.5f, %.5f".format(captureLat, captureLon))
+                    captureAccuracyMeters?.let { append(" (±${it.roundToInt()} m)") }
+                }
+            } else {
+                "GPS FIX UNAVAILABLE"
+            },
+            accentColor = if (captureLat != null && captureLon != null) PhosphorSecondaryGreen else TextMuted
+        )
     }
 }
 

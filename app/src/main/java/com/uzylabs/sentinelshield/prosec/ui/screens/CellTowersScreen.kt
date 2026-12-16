@@ -4,23 +4,39 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +62,26 @@ fun CellTowersScreen(
     val context = LocalContext.current
     val servingCell = state.cellular.servingCell
     val neighborCells = state.cellular.neighborCells
+
+    val infiniteTransition = rememberInfiniteTransition(label = "CellTowerPulse")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.28f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "TowerPulseAlpha"
+    )
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.32f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "TowerPulseScale"
+    )
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -73,28 +109,48 @@ fun CellTowersScreen(
                         Text(
                             text = "CELL TOWER INTELLIGENCE",
                             style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary,
+                            color = PhosphorTextPrimary,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = "TOWERS: ${state.rfBandScan.detectedTowerCount} · CELLS: ${state.cellular.cells.size} (${if (servingCell != null) 1 else 0} SERVING, ${neighborCells.size} NEIGHBORS)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NeonCyan,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (servingCell != null) {
+                                PulsingBeaconDot(
+                                    color = PhosphorPrimary,
+                                    pulseAlpha = pulseAlpha,
+                                    pulseScale = pulseScale
+                                )
+                            }
+                            Text(
+                                text = "TOWERS: ${state.rfBandScan.detectedTowerCount} · CELLS: ${state.cellular.cells.size} (${if (servingCell != null) 1 else 0} SERVING, ${neighborCells.size} NEIGHBORS)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = PhosphorCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
                     IconButton(
                         onClick = onRefresh,
                         modifier = Modifier
+                            .size(48.dp)
                             .minimumInteractiveComponentSize()
-                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .background(PhosphorSurfaceElevated, CircleShape)
+                            .border(0.8.dp, PhosphorBorder, CircleShape)
                             .testTag("towers_refresh_button")
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh Cell Towers", tint = NeonGreen)
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Refresh Cell Towers",
+                            tint = PhosphorPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -115,37 +171,43 @@ fun CellTowersScreen(
                         title = "Active Subscriptions (${state.cellular.subscriptions.size})",
                         icon = Icons.Default.SimCard
                     ) {
-                        state.cellular.subscriptions.forEach { sub ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            state.cellular.subscriptions.forEach { sub ->
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 8.dp)
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(PhosphorSurfaceElevated.copy(alpha = 0.72f))
+                                        .border(0.8.dp, PhosphorBorderSubtle, RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = sub.carrierName ?: "Carrier Unspecified",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "Slot ${sub.simSlotIndex} · SubID ${sub.subscriptionId} · ISO ${sub.countryIso ?: "--"}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (sub.isNetworkRoaming) {
-                                    StatusBadge(status = EvidenceStatus.STALE)
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = sub.carrierName ?: "Carrier Unspecified",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PhosphorTextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Slot ${sub.simSlotIndex} · SubID ${sub.subscriptionId} · ISO ${sub.countryIso ?: "--"}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            color = PhosphorTextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (sub.isNetworkRoaming) {
+                                        StatusBadge(status = EvidenceStatus.STALE)
+                                    }
                                 }
                             }
                         }
@@ -157,7 +219,8 @@ fun CellTowersScreen(
             item {
                 if (servingCell != null) {
                     TacticalCard(
-                        title = "Primary Serving Cell (Registered)",
+                        title = "Primary Serving Cell",
+                        subtitle = "Registered Base Station Telemetry",
                         icon = Icons.Default.CellTower,
                         status = EvidenceStatus.ACTIVE,
                         action = {
@@ -171,33 +234,67 @@ fun CellTowersScreen(
                                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("towers_copy_serving_button")
                             ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy Serving Cell Telemetry", tint = NeonCyan, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Default.ContentCopy,
+                                    contentDescription = "Copy Serving Cell Telemetry",
+                                    tint = PhosphorCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     ) {
+                        // Highlighted Hero Banner with Pulsing Link Indicator
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            PhosphorPrimary.copy(alpha = 0.12f),
+                                            PhosphorSurfaceElevated
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = PhosphorPrimary.copy(alpha = 0.32f + (pulseAlpha * 0.25f)),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .padding(12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(end = 8.dp)
+                                    .padding(end = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Text(
-                                    text = "${servingCell.technology} (MCC ${servingCell.mcc ?: "---"} / MNC ${servingCell.mnc ?: "--"})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = NeonGreen,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    PulsingBeaconDot(
+                                        color = PhosphorPrimary,
+                                        pulseAlpha = pulseAlpha,
+                                        pulseScale = pulseScale
+                                    )
+                                    Text(
+                                        text = "${servingCell.technology} · MCC ${servingCell.mcc ?: "---"} / MNC ${servingCell.mnc ?: "--"}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = PhosphorPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 servingCell.channelNumber?.let {
                                     Text(
                                         text = getBandDescription(servingCell.technology, it),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        color = PhosphorTextSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -206,28 +303,65 @@ fun CellTowersScreen(
 
                             Column(horizontalAlignment = Alignment.End) {
                                 SignalStrengthBar(signalDbm = servingCell.signalDbm, signalLevel = servingCell.signalLevel)
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = servingCell.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextTerminalGreen,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    color = PhosphorPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
-                        HorizontalDivider(color = TacticalDarkCardBorder)
-                        Spacer(modifier = Modifier.height(8.dp))
 
-                        TelemetryRow("Cell ID (CI / NCI)", servingCell.cellId?.toString() ?: "UNAVAILABLE")
-                        TelemetryRow("Tracking / Location Area (TAC/LAC)", servingCell.areaCode?.toString() ?: "UNAVAILABLE")
-                        TelemetryRow("Physical Cell ID (PCI / PSC)", servingCell.pci?.toString() ?: "UNAVAILABLE")
-                        servingCell.rsrp?.let { TelemetryRow("RSRP (Reference Signal Power)", "$it dBm") }
-                        servingCell.rsrq?.let { TelemetryRow("RSRQ (Reference Signal Quality)", "$it dB") }
-                        servingCell.sinr?.let { TelemetryRow("SINR (Signal-to-Interference-Noise)", "$it dB") }
-                        servingCell.rssi?.let { TelemetryRow("RSSI (Received Signal Strength)", "$it dBm") }
-                        servingCell.bandwidthKhz?.let { TelemetryRow("Channel Bandwidth", "${it / 1000} MHz") }
-                        TelemetryRow("Signal Evaluation", evaluateSignalQuality(servingCell.technology, servingCell.signalDbm))
+                        // Elevated KPI Summary Grid
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TowerMetricTile(
+                                label = "CELL ID",
+                                value = servingCell.cellId?.toString() ?: "N/A",
+                                accent = PhosphorCyan,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TowerMetricTile(
+                                label = "TAC / LAC",
+                                value = servingCell.areaCode?.toString() ?: "N/A",
+                                accent = PhosphorTextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TowerMetricTile(
+                                label = "PCI / PSC",
+                                value = servingCell.pci?.toString() ?: "N/A",
+                                accent = PhosphorSecondaryGreen,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(PhosphorBgSecondary.copy(alpha = 0.72f))
+                                .border(0.8.dp, PhosphorBorderSubtle, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            servingCell.rsrp?.let { TelemetryRow("RSRP (Reference Power)", "$it dBm") }
+                            servingCell.rsrq?.let { TelemetryRow("RSRQ (Signal Quality)", "$it dB") }
+                            servingCell.sinr?.let { TelemetryRow("SINR (Interference Ratio)", "$it dB") }
+                            servingCell.rssi?.let { TelemetryRow("RSSI (Received Strength)", "$it dBm") }
+                            servingCell.bandwidthKhz?.let { TelemetryRow("Channel Bandwidth", "${it / 1000} MHz") }
+                            TelemetryRow(
+                                "Signal Evaluation",
+                                evaluateSignalQuality(servingCell.technology, servingCell.signalDbm),
+                                accentColor = PhosphorSecondaryGreen
+                            )
+                        }
 
                         EvidenceProvenanceFooter(
                             source = state.cellular.source,
@@ -249,7 +383,7 @@ fun CellTowersScreen(
                             "No registered serving cell currently detected by the radio subsystem."
                         },
                         icon = Icons.Default.CellTower,
-                        accentColor = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) PhosphorAmber else NeonCyan,
+                        accentColor = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) PhosphorAmber else PhosphorCyan,
                         actionLabel = if (!state.isRefreshing) "SCAN TOWERS" else null,
                         actionTestTag = "towers_empty_scan_button",
                         onAction = onRefresh,
@@ -263,12 +397,13 @@ fun CellTowersScreen(
                 Text(
                     text = "NEIGHBORING OBSERVED CELLS (${neighborCells.size})",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(top = 8.dp)
+                    fontFamily = JetBrainsMonoFontFamily,
+                    color = PhosphorTextSecondary,
+                    modifier = Modifier.padding(top = 6.dp)
                 )
             }
 
-            // Neighboring Cells List
+            // Neighboring Cells List with Expandable Animated Details View
             if (neighborCells.isEmpty()) {
                 item {
                     TacticalEmptyState(
@@ -281,22 +416,39 @@ fun CellTowersScreen(
             } else {
                 itemsIndexed(neighborCells) { index, cell ->
                     val isSelected = selectedCell == cell
-                    Card(
+                    val animatedContainerColor by animateColorAsState(
+                        targetValue = if (isSelected) PhosphorSurfaceElevated else PhosphorSurface,
+                        animationSpec = tween(durationMillis = 240),
+                        label = "NeighborContainer"
+                    )
+                    val animatedBorderColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            PhosphorCyan.copy(alpha = 0.55f + (pulseAlpha * 0.35f))
+                        } else {
+                            PhosphorBorder.copy(alpha = 0.72f)
+                        },
+                        animationSpec = tween(durationMillis = 240),
+                        label = "NeighborBorder"
+                    )
+
+                    ElevatedCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
-                            .clip(RoundedCornerShape(8.dp))
                             .border(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) NeonCyan else TacticalDarkCardBorder,
-                                shape = RoundedCornerShape(8.dp)
+                                width = if (isSelected) 1.3.dp else 0.9.dp,
+                                color = animatedBorderColor,
+                                shape = RoundedCornerShape(16.dp)
                             )
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable(onClickLabel = "Inspect neighbor tower #${index + 1}") {
                                 onSelectCell(if (isSelected) null else cell)
                             },
-                        colors = CardDefaults.cardColors(containerColor = TacticalDarkCard)
+                        colors = CardDefaults.elevatedCardColors(containerColor = animatedContainerColor),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (isSelected) 6.dp else 3.dp),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -309,29 +461,56 @@ fun CellTowersScreen(
                                         .weight(1f)
                                         .padding(end = 8.dp)
                                 ) {
-                                    Text(
-                                        text = "#${index + 1}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = NeonCyan,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    if (isSelected) {
+                                        PulsingBeaconDot(
+                                            color = PhosphorCyan,
+                                            pulseAlpha = pulseAlpha,
+                                            pulseScale = pulseScale
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(PhosphorCyan.copy(alpha = 0.14f))
+                                            .border(0.7.dp, PhosphorCyan.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "#${index + 1}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            color = PhosphorCyan,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                     Text(
                                         text = "${cell.technology} (MCC ${cell.mcc ?: "---"} / MNC ${cell.mnc ?: "--"})",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = TextPrimary,
+                                        color = PhosphorTextPrimary,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
-                                Text(
-                                    text = cell.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextTerminalCyan,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = cell.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = PhosphorCyan,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Icon(
+                                        imageVector = if (isSelected) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = if (isSelected) "Collapse tower details" else "Expand tower details",
+                                        tint = if (isSelected) PhosphorCyan else PhosphorTextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(6.dp))
@@ -342,15 +521,91 @@ fun CellTowersScreen(
                                 Text(
                                     text = "CI: ${cell.cellId ?: "N/A"} · PCI: ${cell.pci ?: "N/A"}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    color = PhosphorTextSecondary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 cell.channelNumber?.let {
                                     Text(
                                         text = "EARFCN/ARFCN: $it",
                                         style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = JetBrainsMonoFontFamily,
                                         color = TextMuted
                                     )
+                                }
+                            }
+
+                            AnimatedVisibility(
+                                visible = isSelected,
+                                enter = expandVertically(tween(240)) + fadeIn(tween(200)),
+                                exit = shrinkVertically(tween(200)) + fadeOut(tween(150))
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(PhosphorBgSecondary.copy(alpha = 0.8f))
+                                        .border(0.8.dp, PhosphorCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "TOWER RF DETAILS",
+                                            fontSize = 10.sp,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PhosphorCyan
+                                        )
+                                        SignalStrengthBar(
+                                            signalDbm = cell.signalDbm,
+                                            signalLevel = cell.signalLevel
+                                        )
+                                    }
+                                    HorizontalDivider(color = PhosphorBorderSubtle, modifier = Modifier.padding(vertical = 4.dp))
+                                    TelemetryRow("Band / Channel", getBandDescription(cell.technology, cell.channelNumber))
+                                    TelemetryRow("TAC / LAC", cell.areaCode?.toString() ?: "UNAVAILABLE")
+                                    cell.rsrp?.let { TelemetryRow("RSRP", "$it dBm") }
+                                    cell.rsrq?.let { TelemetryRow("RSRQ", "$it dB") }
+                                    cell.sinr?.let { TelemetryRow("SINR", "$it dB") }
+                                    cell.rssi?.let { TelemetryRow("RSSI", "$it dBm") }
+                                    TelemetryRow(
+                                        "Signal Quality",
+                                        evaluateSignalQuality(cell.technology, cell.signalDbm),
+                                        accentColor = PhosphorPrimary
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            val info = "Neighbor #${index + 1}: ${cell.technology}, MCC: ${cell.mcc}, MNC: ${cell.mnc}, CI: ${cell.cellId}, TAC: ${cell.areaCode}, PCI: ${cell.pci}, Signal: ${cell.signalDbm}dBm"
+                                            copyToClipboard(context, "Neighbor Tower Telemetry", info)
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.5f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .minimumInteractiveComponentSize()
+                                            .heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ContentCopy,
+                                            contentDescription = null,
+                                            tint = PhosphorCyan,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "COPY TOWER TELEMETRY",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PhosphorCyan
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -370,8 +625,73 @@ fun CellTowersScreen(
     }
 }
 
+@Composable
+private fun PulsingBeaconDot(
+    color: Color,
+    pulseAlpha: Float,
+    pulseScale: Float
+) {
+    Box(
+        modifier = Modifier.size(14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .graphicsLayer {
+                    scaleX = pulseScale
+                    scaleY = pulseScale
+                }
+                .clip(CircleShape)
+                .background(color.copy(alpha = pulseAlpha * 0.35f))
+        )
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+    }
+}
+
+@Composable
+private fun TowerMetricTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(PhosphorSurfaceElevated)
+            .border(0.8.dp, PhosphorBorderSubtle, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 9.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            color = TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            fontSize = 13.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 private fun copyToClipboard(context: Context, label: String, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     cm?.setPrimaryClip(ClipData.newPlainText(label, text))
     Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
 }
+

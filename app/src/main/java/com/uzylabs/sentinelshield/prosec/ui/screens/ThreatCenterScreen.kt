@@ -379,14 +379,19 @@ fun ThreatCenterScreen(
 @Composable
 private fun SecurityEventCard(ev: SecurityEvent) {
     val badgeColor = classificationColor(ev.classification)
+    ElevatedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(0.9.dp, badgeColor.copy(alpha = 0.48f), RoundedCornerShape(16.dp)),
+        colors = CardDefaults.elevatedCardColors(containerColor = PhosphorSurface),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
+        shape = RoundedCornerShape(16.dp)
+    ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(PhosphorSurface)
-            .border(0.8.dp, badgeColor.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -446,6 +451,7 @@ private fun SecurityEventCard(ev: SecurityEvent) {
             fontSize = 8.sp,
             color = TextMuted
         )
+    }
     }
 }
 

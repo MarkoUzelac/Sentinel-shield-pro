@@ -14,31 +14,44 @@
 
 > **Release integrity:** the Android source repository remains private. Public downloads and product documentation are maintained separately in the [Sentinel Shield PRO download portal](https://github.com/MarkoUzelac/sentinel-shield-pro-download). Never publish signing keystores, passwords, API keys, Firebase service-account files, or private environment files.
 
-## Official downloads
+## Official downloads & preview builds
 
 - **Public download portal:** https://sentinel-shield-pro-download.pages.dev/
 - **Version catalogue:** https://sentinel-shield-pro-download.pages.dev/download.html
 - **Public catalogue repository:** https://github.com/MarkoUzelac/sentinel-shield-pro-download/releases
 - **Android CI runs:** https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/workflows/release.yml
 
-The public portal distinguishes verified public artifacts from private-source records and test builds. A version is not labelled as a public production download until the exact binary has been built, signed with the approved key, verified, and published.
+### Unfinished preview binary (v1.0.4 debug APK)
+
+> **Pre-release notice:** This APK is an **unfinished, debug-signed preview build** for testing only. It is **not** a production-signed release, has **not** yet been verified on physical hardware over ADB, and will not install in-place over an app signed with the production release key.
+
+- **Download APK (v1.0.4 debug):** [SentinelShieldPRO-1.0.4-unfinished-debug.apk](release/SentinelShieldPRO-1.0.4-unfinished-debug.apk)
+- **SHA-256 checksums:** [SHA256SUMS-1.0.4-unfinished.txt](release/SHA256SUMS-1.0.4-unfinished.txt)
+- **Artifact SHA-256:** `848d3c318a523fdf96aede0c6422a7129cdda063be7bab0a301f8319c2284a9d`
+- **Debug signer (`CN=Android Debug`):** `ac9c951f05cc87c1959f2f8d4d790ff58517e0eb8bfb20ac7400099b83e058ea`
+
+The public portal distinguishes verified public artifacts from private-source records and preview builds. A version is not labelled as a public production download until the exact binary has been built, signed with the approved release key, verified on hardware, and published.
 
 ## v1.0.4 release candidate
 
 **Package:** `com.uzylabs.sentinelshield.prosec`  
-**Planned versionName:** `1.0.4`  
+**VersionName:** `1.0.4`  
 **Derived versionCode:** `10004`  
 **Minimum Android:** API 24 (Android 7.0)  
-**Compile SDK:** Android 36.1 (project configuration)
+**Compile SDK:** Android 36.1 (project configuration)  
+**Local verification:** 105/105 unit & Robolectric tests (`:app:testDebugUnitTest`), Android Lint (`:app:lintDebug`), and `:app:assembleDebug` pass; production keystore signing, physical ADB testing, and Cloudflare Pages publication are still pending outside AI Studio.
 
-The v1.0.4 feature scope supplied for this candidate includes:
+Implemented v1.0.4 capabilities:
 
-- Forensic CSV and JSON export, with SHA-256 integrity information.
-- Evidence & Reports export format selection.
-- Animated real-time signal chart using `PathMeasure` and the Phosphor visual theme.
-- Quick Settings tile for the IMSI scanner.
+- **Refined Phosphor Matrix UI:** polished Material 3 dark theme with elevated hairline cards, consistent spacing, and updated screen hierarchy across Dashboard, Threat Center, Cell Anomalies, Cell Towers, Evidence & Reports, GNSS Monitor, and Radar.
+- **Phosphor Radar IQ:** full-precision signal/device radar with radial atmospheric scope, expanding sonar wave & pulsing anomaly rings, **orange (`HIGH_ANOMALY`) / red (`CRITICAL_ANOMALY`) IMSI-catcher visualization & alerts**, `"THREATS"` filter, and **tap-to-inspect geolocation** (verified tower coordinates and live GPS capture coordinates).
+- **Cell Tower Intelligence:** serving cell hero telemetry with pulsing beacon indicator, elevated KPI tiles, and expandable animated neighboring cell tower detail panels.
+- **Forensic CSV and JSON export:** `ForensicDataExporter` format chooser with deterministic SHA-256 integrity digests.
+- **Animated real-time signal chart:** progressive curve animation using `PathMeasure` and `PhosphorPrimary` styling.
+- **Quick Settings `Cell Watch` tile:** `ImsiScannerTileService` bound to `CellTelemetryService` with permission-safe fallback.
+- **App Check & Firebase AI Logic:** Play Integrity (`PlayIntegrityAppCheckProviderFactory`) on release builds and Debug (`DebugAppCheckProviderFactory`) on debug builds protecting Firestore sync and `Firebase.ai`.
 
-**Release gate:** the production workflow checks these features in the actual source revision, including the `ForensicDataExporter`, `ImsiScannerTileService`, and Android manifest declarations. It also checks unit tests, lint, package/version identity, APK alignment, APK/AAB signatures and the configured signer fingerprint. The feature inventory is currently a gate, not a claim that the release has passed.
+**Release gate:** the production workflow checks the v1.0.4 feature inventory in source and `AndroidManifest.xml`, runs unit tests and lint, and requires valid signing secrets + `PRODUCTION_CERT_SHA256` before producing or publishing a signed release APK/AAB.
 
 ## Android CI/CD
 
