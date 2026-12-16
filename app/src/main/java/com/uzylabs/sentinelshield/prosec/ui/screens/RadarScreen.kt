@@ -332,10 +332,28 @@ fun RadarScreen(
         initialValue = 0.25f,
         targetValue = 0.90f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "SelectedPulse"
+    )
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.24f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "PulseScale"
+    )
+    val sonarWave by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "SonarWave"
     )
 
     val handleTargetTapped: (RadarObservation) -> Unit = { hit ->
@@ -406,13 +424,14 @@ fun RadarScreen(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     IconButton(
                         onClick = { isImmersiveMode = true },
                         modifier = Modifier
                             .size(48.dp)
                             .minimumInteractiveComponentSize()
                             .background(PhosphorSurfaceElevated, CircleShape)
+                            .border(0.8.dp, PhosphorBorder, CircleShape)
                             .testTag("radar_immersive_toggle_button")
                     ) {
                         Icon(
@@ -427,7 +446,8 @@ fun RadarScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .minimumInteractiveComponentSize()
-                            .background(if (effectiveHeadingUp) PhosphorPrimary.copy(alpha = 0.2f) else PhosphorSurfaceElevated, CircleShape)
+                            .background(if (effectiveHeadingUp) PhosphorPrimary.copy(alpha = 0.18f) else PhosphorSurfaceElevated, CircleShape)
+                            .border(0.8.dp, if (effectiveHeadingUp) PhosphorPrimary.copy(alpha = 0.65f) else PhosphorBorder, CircleShape)
                             .testTag("radar_heading_mode_button")
                     ) {
                         Icon(
@@ -446,6 +466,7 @@ fun RadarScreen(
                             .size(48.dp)
                             .minimumInteractiveComponentSize()
                             .background(PhosphorSurfaceElevated, CircleShape)
+                            .border(0.8.dp, PhosphorBorder, CircleShape)
                             .testTag("radar_recenter_button")
                     ) {
                         Icon(Icons.Default.MyLocation, contentDescription = "Return to Center", tint = PhosphorCyan, modifier = Modifier.size(20.dp))
@@ -456,6 +477,7 @@ fun RadarScreen(
                             .size(48.dp)
                             .minimumInteractiveComponentSize()
                             .background(PhosphorSurfaceElevated, CircleShape)
+                            .border(0.8.dp, PhosphorBorder, CircleShape)
                             .testTag("radar_refresh_button")
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh RF Observations", tint = PhosphorPrimary, modifier = Modifier.size(20.dp))
@@ -514,9 +536,18 @@ fun RadarScreen(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = chipAccent.copy(alpha = 0.2f),
+                            containerColor = PhosphorSurface,
+                            labelColor = PhosphorTextSecondary,
+                            selectedContainerColor = chipAccent.copy(alpha = 0.18f),
                             selectedLabelColor = chipAccent
                         ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = activeFilter == filterKey,
+                            borderColor = PhosphorBorder,
+                            selectedBorderColor = chipAccent.copy(alpha = 0.65f)
+                        ),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
@@ -535,6 +566,8 @@ fun RadarScreen(
                 selectedCellEntity = selectedCellEntity,
                 sweepAngle = sweepAngle,
                 pulseAlpha = pulseAlpha,
+                pulseScale = pulseScale,
+                sonarWave = sonarWave,
                 radarZoom = radarZoom,
                 activeRotationOffset = activeRotationOffset,
                 effectiveHeadingUp = effectiveHeadingUp,
@@ -832,6 +865,8 @@ fun RadarScreen(
                         selectedCellEntity = selectedCellEntity,
                         sweepAngle = sweepAngle,
                         pulseAlpha = pulseAlpha,
+                        pulseScale = pulseScale,
+                        sonarWave = sonarWave,
                         radarZoom = radarZoom,
                         activeRotationOffset = activeRotationOffset,
                         effectiveHeadingUp = effectiveHeadingUp,
@@ -915,6 +950,7 @@ fun RadarScreen(
                 observation = selectedObservation,
                 gps = state.gps,
                 compassHeading = validCompassHeading,
+                pulseAlpha = pulseAlpha,
                 onViewOnMap = {
                     showDetailSheet = false
                     isImmersiveMode = false
@@ -1140,6 +1176,8 @@ private fun RadarScopeCanvas(
     selectedCellEntity: CellEntity?,
     sweepAngle: Float,
     pulseAlpha: Float,
+    pulseScale: Float,
+    sonarWave: Float,
     radarZoom: Float,
     activeRotationOffset: Float,
     effectiveHeadingUp: Boolean,
@@ -1154,16 +1192,24 @@ private fun RadarScopeCanvas(
     val hitRadiusPx = maxOf(56f, with(density) { 28.dp.toPx() })
 
     val scopeBorderColor = when (highestRisk) {
-        CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed.copy(alpha = 0.65f)
-        CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange.copy(alpha = 0.65f)
+        CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed.copy(alpha = 0.55f + (pulseAlpha * 0.25f))
+        CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange.copy(alpha = 0.55f + (pulseAlpha * 0.22f))
         else -> PhosphorBorder.copy(alpha = 0.85f)
     }
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(PhosphorBgSecondary)
-            .border(1.dp, scopeBorderColor, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        PhosphorSurfaceElevated.copy(alpha = 0.58f),
+                        PhosphorBgSecondary,
+                        PhosphorBgPrimary
+                    )
+                )
+            )
+            .border(1.1.dp, scopeBorderColor, RoundedCornerShape(18.dp))
             .semantics {
                 contentDescription = "RF Radar Scope displaying $filteredCount observations for filter $activeFilter"
             }
@@ -1226,10 +1272,20 @@ private fun RadarScopeCanvas(
                 return@Canvas
             }
 
+            // Expanding ambient sonar pulse wave from center
+            if (sonarWave > 0.02f) {
+                drawCircle(
+                    color = PhosphorCyan.copy(alpha = (1f - sonarWave) * 0.22f),
+                    radius = (maxRadius * sonarWave).coerceAtLeast(1f),
+                    center = center,
+                    style = Stroke(width = 1.4.dp.toPx())
+                )
+            }
+
             // Concentric range rings
             listOf(0.25f, 0.5f, 0.75f, 1.0f).forEach { fraction ->
                 drawCircle(
-                    color = PhosphorPrimary.copy(alpha = if (fraction == 1f) 0.34f else 0.14f),
+                    color = PhosphorPrimary.copy(alpha = if (fraction == 1f) 0.36f else 0.14f),
                     radius = maxRadius * fraction,
                     center = center,
                     style = Stroke(width = if (fraction == 1f) 1.5.dp.toPx() else 1.dp.toPx())
@@ -1242,7 +1298,7 @@ private fun RadarScopeCanvas(
                 val isMajor = deg % 30 == 0
                 val innerR = maxRadius - if (isMajor) 8.dp.toPx() else 4.dp.toPx()
                 drawLine(
-                    color = PhosphorPrimary.copy(alpha = if (isMajor) 0.45f else 0.2f),
+                    color = PhosphorPrimary.copy(alpha = if (isMajor) 0.48f else 0.22f),
                     start = Offset(center.x + innerR * cos(rad), center.y + innerR * sin(rad)),
                     end = Offset(center.x + maxRadius * cos(rad), center.y + maxRadius * sin(rad)),
                     strokeWidth = if (isMajor) 1.5.dp.toPx() else 1.dp.toPx()
@@ -1271,8 +1327,9 @@ private fun RadarScopeCanvas(
             drawArc(
                 brush = Brush.sweepGradient(
                     0.0f to Color.Transparent,
-                    0.82f to Color.Transparent,
-                    1.0f to PhosphorPrimary.copy(alpha = 0.26f),
+                    0.78f to Color.Transparent,
+                    0.92f to PhosphorCyan.copy(alpha = 0.08f),
+                    1.0f to PhosphorPrimary.copy(alpha = 0.28f),
                     center = center
                 ),
                 startAngle = sweepAngle - 150f,
@@ -1284,7 +1341,7 @@ private fun RadarScopeCanvas(
 
             drawLine(
                 brush = Brush.linearGradient(
-                    colors = listOf(PhosphorPrimary.copy(alpha = 0.95f), PhosphorPrimary.copy(alpha = 0.2f)),
+                    colors = listOf(PhosphorPrimary.copy(alpha = 0.95f), PhosphorCyan.copy(alpha = 0.3f)),
                     start = center,
                     end = Offset(sweepEndX, sweepEndY)
                 ),
@@ -1316,9 +1373,10 @@ private fun RadarScopeCanvas(
 
                 // Always-on pulsing anomaly halo for Orange (High) / Red (Critical) IMSI-catcher risks
                 if (risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY || risk == CellAnomalyRiskLevel.HIGH_ANOMALY) {
+                    val baseHaloRadius = if (risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) 16.dp.toPx() else 13.dp.toPx()
                     drawCircle(
-                        color = blipColor.copy(alpha = pulseAlpha * 0.35f),
-                        radius = if (risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) 16.dp.toPx() else 13.dp.toPx(),
+                        color = blipColor.copy(alpha = pulseAlpha * 0.38f),
+                        radius = baseHaloRadius * pulseScale,
                         center = Offset(bx, by)
                     )
                     drawCircle(
@@ -1346,7 +1404,7 @@ private fun RadarScopeCanvas(
 
                 if (isSelected) {
                     drawLine(
-                        color = PhosphorCyan.copy(alpha = 0.75f),
+                        color = PhosphorCyan.copy(alpha = 0.78f),
                         start = center,
                         end = Offset(bx, by),
                         strokeWidth = 1.5.dp.toPx(),
@@ -1354,14 +1412,14 @@ private fun RadarScopeCanvas(
                     )
                     drawCircle(
                         color = blipColor.copy(alpha = pulseAlpha * 0.45f),
-                        radius = 16.dp.toPx(),
+                        radius = 15.dp.toPx() * pulseScale,
                         center = Offset(bx, by)
                     )
                     drawCircle(
                         color = PhosphorCyan,
                         radius = 12.dp.toPx(),
                         center = Offset(bx, by),
-                        style = Stroke(width = 1.5.dp.toPx())
+                        style = Stroke(width = 1.6.dp.toPx())
                     )
                 }
 
@@ -1384,7 +1442,8 @@ private fun RadarScopeCanvas(
                 }
             }
 
-            // Device Center Marker
+            // Device Center Marker with smooth pulsing halo
+            drawCircle(color = PhosphorCyan.copy(alpha = pulseAlpha * 0.28f), radius = 10.dp.toPx() * pulseScale, center = center)
             drawCircle(color = PhosphorCyan, radius = 4.5.dp.toPx(), center = center)
             drawCircle(color = PhosphorTextPrimary, radius = 2.dp.toPx(), center = center)
         }
@@ -1456,6 +1515,7 @@ private fun RadarTargetDetailSheetContent(
     observation: RadarObservation?,
     gps: GpsEvidence,
     compassHeading: Float?,
+    pulseAlpha: Float,
     onViewOnMap: () -> Unit,
     onViewAnomalies: () -> Unit,
     onClose: () -> Unit
@@ -1465,6 +1525,12 @@ private fun RadarTargetDetailSheetContent(
         CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
         CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
         else -> PhosphorAmber
+    }
+    val statusDotColor = when {
+        obsRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
+        obsRisk == CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
+        cellEntity?.registered == true -> PhosphorPrimary
+        else -> PhosphorCyan
     }
 
     Column(
@@ -1479,24 +1545,35 @@ private fun RadarTargetDetailSheetContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(anomalyAccent.copy(alpha = 0.14f))
-                    .border(1.dp, anomalyAccent.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
-                    .padding(12.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(anomalyAccent.copy(alpha = 0.12f + (pulseAlpha * 0.05f)))
+                    .border(1.1.dp, anomalyAccent.copy(alpha = 0.65f + (pulseAlpha * 0.25f)), RoundedCornerShape(14.dp))
+                    .padding(14.dp)
                     .testTag("radar_sheet_anomaly_warning"),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = if (obsRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) {
-                        "CRITICAL IMSI-CATCHER / CELL ANOMALY"
-                    } else {
-                        "HIGH RISK CELLULAR ANOMALY"
-                    },
-                    fontSize = 11.sp,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Black,
-                    color = anomalyAccent
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(anomalyAccent.copy(alpha = 0.45f + (pulseAlpha * 0.55f)))
+                    )
+                    Text(
+                        text = if (obsRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) {
+                            "CRITICAL IMSI-CATCHER / CELL ANOMALY"
+                        } else {
+                            "HIGH RISK CELLULAR ANOMALY"
+                        },
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Black,
+                        color = anomalyAccent
+                    )
+                }
                 val findingsText = observation?.anomalyFindings?.takeIf { it.isNotEmpty() }?.joinToString("\n• ", prefix = "• ")
                     ?: "Unencrypted air interface or anomalous tracking area signature."
                 Text(
@@ -1518,12 +1595,23 @@ private fun RadarTargetDetailSheetContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${cellEntity.technology} BASE STATION",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PhosphorCyan,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(statusDotColor.copy(alpha = 0.45f + (pulseAlpha * 0.55f)))
+                        )
+                        Text(
+                            text = "${cellEntity.technology} BASE STATION",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PhosphorCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Text(
                         text = "Cell ID ${cellEntity.cellId ?: cellEntity.pci ?: "N/A"}",
                         style = MaterialTheme.typography.titleLarge,
@@ -1544,10 +1632,17 @@ private fun RadarTargetDetailSheetContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PhosphorBgSecondary)
-                    .border(1.dp, PhosphorBorder, RoundedCornerShape(12.dp))
-                    .padding(12.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                PhosphorSurfaceElevated,
+                                PhosphorBgSecondary
+                            )
+                        )
+                    )
+                    .border(1.dp, PhosphorPrimary.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
+                    .padding(14.dp)
                     .testTag("radar_sheet_azimuth"),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -1596,25 +1691,35 @@ private fun RadarTargetDetailSheetContent(
                 captureAccuracyMeters = observation?.captureAccuracyMeters ?: gps.accuracyMeters
             )
 
-            TelemetryRow("MCC / MNC", "${cellEntity.mcc ?: "--"} / ${cellEntity.mnc ?: "--"}")
-            TelemetryRow("TAC / LAC · PCI", "${cellEntity.areaCode ?: "N/A"} · ${cellEntity.pci ?: "N/A"}")
-            TelemetryRow("eNodeB / NCI", "${cellEntity.eNodeBId ?: cellEntity.cellId ?: "N/A"}")
-            TelemetryRow("Band / Channel", getBandDescription(cellEntity.technology, cellEntity.channelNumber))
-            TelemetryRow(
-                "RSRP / RSSI",
-                "${cellEntity.rsrp ?: "--"} dBm · ${(cellEntity.rssi ?: cellEntity.signalDbm) ?: "--"} dBm",
-                accentColor = PhosphorPrimary
-            )
-            TelemetryRow(
-                "RSRQ / SINR",
-                "${cellEntity.rsrq ?: "--"} dB · ${cellEntity.sinr ?: "--"} dB"
-            )
-            TelemetryRow(
-                "Air Ciphering",
-                observation?.cipheringStatus ?: if (cellEntity.isCipheringEncrypted) "ENCRYPTED (NAS/AS)" else "A5/0 UNENCRYPTED",
-                accentColor = if (!cellEntity.isCipheringEncrypted || cellEntity.technology == "GSM") PhosphorRed else PhosphorSecondaryGreen
-            )
-            TelemetryRow("Observed / Provenance", "${cellEntity.lastObservationTimestamp} · ${cellEntity.confidenceLabel}")
+            // Grouped Radio Metrics Surface
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(PhosphorSurfaceElevated.copy(alpha = 0.72f))
+                    .border(1.dp, PhosphorBorder, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                TelemetryRow("MCC / MNC", "${cellEntity.mcc ?: "--"} / ${cellEntity.mnc ?: "--"}")
+                TelemetryRow("TAC / LAC · PCI", "${cellEntity.areaCode ?: "N/A"} · ${cellEntity.pci ?: "N/A"}")
+                TelemetryRow("eNodeB / NCI", "${cellEntity.eNodeBId ?: cellEntity.cellId ?: "N/A"}")
+                TelemetryRow("Band / Channel", getBandDescription(cellEntity.technology, cellEntity.channelNumber))
+                TelemetryRow(
+                    "RSRP / RSSI",
+                    "${cellEntity.rsrp ?: "--"} dBm · ${(cellEntity.rssi ?: cellEntity.signalDbm) ?: "--"} dBm",
+                    accentColor = PhosphorPrimary
+                )
+                TelemetryRow(
+                    "RSRQ / SINR",
+                    "${cellEntity.rsrq ?: "--"} dB · ${cellEntity.sinr ?: "--"} dB"
+                )
+                TelemetryRow(
+                    "Air Ciphering",
+                    observation?.cipheringStatus ?: if (cellEntity.isCipheringEncrypted) "ENCRYPTED (NAS/AS)" else "A5/0 UNENCRYPTED",
+                    accentColor = if (!cellEntity.isCipheringEncrypted || cellEntity.technology == "GSM") PhosphorRed else PhosphorSecondaryGreen
+                )
+                TelemetryRow("Observed / Provenance", "${cellEntity.lastObservationTimestamp} · ${cellEntity.confidenceLabel}")
+            }
 
             SignalHistorySparkline(samples = cellEntity.signalHistory)
 
@@ -1721,20 +1826,31 @@ private fun GeolocationDetailCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(PhosphorBgSecondary)
-            .border(1.dp, PhosphorBorder, RoundedCornerShape(12.dp))
-            .padding(12.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(PhosphorSurfaceElevated)
+            .border(1.dp, PhosphorCyan.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(14.dp)
             .testTag("radar_sheet_geolocation"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = "GEOLOCATION TELEMETRY",
-            fontSize = 10.sp,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Bold,
-            color = PhosphorCyan
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.MyLocation,
+                contentDescription = null,
+                tint = PhosphorCyan,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = "GEOLOCATION TELEMETRY",
+                fontSize = 10.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                color = PhosphorCyan
+            )
+        }
         TelemetryRow(
             label = "Target Coordinates",
             value = targetCoords?.let {
