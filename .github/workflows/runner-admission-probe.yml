@@ -1,0 +1,26 @@
+name: Runner admission diagnostic
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - recovery/ci-runner-probe-2026-12-16
+
+permissions:
+  contents: read
+
+jobs:
+  runner_probe:
+    name: Hosted runner admission probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm runner started
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "runner-admission-ok"
+          echo "runner=$RUNNER_NAME"
+          echo "os=$RUNNER_OS"
+          echo "arch=$(uname -m)"
+          echo "sha=$GITHUB_SHA"
