@@ -174,6 +174,7 @@ deploy_portal(){
   : "${PORTAL_DIR:?Set PORTAL_DIR to a clean checkout of $PORTAL_REPO}"
   need node; need npx; need python3; need curl
   local src="dist/release" dest="$PORTAL_DIR/downloads/v$version"
+  local apk_name="SentinelShieldPRO-$version-release.apk" aab_name="SentinelShieldPRO-$version-release.aab"
   [[ -s "$src/SentinelShieldPRO-$version-release.apk" && -s "$src/SentinelShieldPRO-$version-release.aab" ]] || die "Verified APK/AAB not found. Run release first."
   [[ -s "$src/SHA256SUMS.txt" && -s "$src/BUILD-REPORT.md" ]] || die "Release integrity files missing."
   [[ -s "$PORTAL_DIR/download.html" && -s "$PORTAL_DIR/index.html" ]] || die "PORTAL_DIR is not the expected download portal checkout."
