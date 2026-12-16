@@ -455,6 +455,8 @@ private fun SecurityEventCard(ev: SecurityEvent) {
     }
 }
 
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
 private fun classificationColor(c: SecurityClassification) = when (c) {
     SecurityClassification.NORMAL -> PhosphorSecondaryGreen
     SecurityClassification.INFORMATIONAL -> PhosphorCyan

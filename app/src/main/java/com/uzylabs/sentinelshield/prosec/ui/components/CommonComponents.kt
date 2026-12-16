@@ -27,15 +27,17 @@ import com.uzylabs.sentinelshield.prosec.ui.theme.*
 @Composable
 fun StatusBadge(
     status: EvidenceStatus,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    labelOverride: String? = null
 ) {
-    val (bgColor, textColor, label) = when (status) {
+    val (bgColor, textColor, defaultLabel) = when (status) {
         EvidenceStatus.ACTIVE -> Triple(StatusActive.copy(alpha = 0.14f), StatusActive, "ACTIVE")
         EvidenceStatus.STALE -> Triple(StatusStale.copy(alpha = 0.14f), StatusStale, "STALE")
         EvidenceStatus.ACTIVE_UNVERIFIED -> Triple(StatusUnverified.copy(alpha = 0.14f), StatusUnverified, "UNVERIFIED")
         EvidenceStatus.UNAVAILABLE -> Triple(StatusUnavailable.copy(alpha = 0.14f), StatusUnavailable, "UNAVAILABLE")
         EvidenceStatus.ERROR -> Triple(StatusCritical.copy(alpha = 0.14f), StatusCritical, "ERROR")
     }
+    val label = labelOverride?.takeIf { it.isNotBlank() } ?: defaultLabel
 
     Row(
         modifier = modifier
@@ -469,6 +471,7 @@ fun SignalHistorySparkline(
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
+        val palette = LocalSentinelPalette.current
         androidx.compose.foundation.Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -496,7 +499,7 @@ fun SignalHistorySparkline(
                 val normY = ((dbm - minDbm).toFloat() / span.toFloat()).coerceIn(0f, 1f)
                 val y = size.height - (normY * size.height)
                 drawCircle(
-                    color = if (index == values.lastIndex) PhosphorCyan else lineColor,
+                    color = if (index == values.lastIndex) palette.cyan else lineColor,
                     radius = if (index == values.lastIndex) 3.dp.toPx() else 1.8.dp.toPx(),
                     center = androidx.compose.ui.geometry.Offset(x, y)
                 )

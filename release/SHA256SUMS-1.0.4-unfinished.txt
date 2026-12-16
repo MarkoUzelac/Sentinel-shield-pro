@@ -1,1 +1,1 @@
-5402a040d99e85d43fd0b8102fa989f5ecf2e1a3135cc123ed305b85f58eecaf  SentinelShieldPRO-1.0.4-unfinished-debug.apk
+10c8b572ca90cf11b06cf4e0673283f83c66454cb8154077670f3a53f1d2b2b5  release/SentinelShieldPRO-1.0.4-unfinished-debug.apk

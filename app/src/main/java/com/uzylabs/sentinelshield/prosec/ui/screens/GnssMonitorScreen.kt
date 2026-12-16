@@ -210,6 +210,7 @@ fun GnssMonitorScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
+                        val palette = LocalSentinelPalette.current
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val center = Offset(size.width / 2f, size.height / 2f)
                             val radius = (size.minDimension / 2f) - 18.dp.toPx()
@@ -217,14 +218,14 @@ fun GnssMonitorScreen(
                             // 0°, 30°, 60° elevation rings
                             listOf(1.0f, 0.66f, 0.33f).forEach { f ->
                                 drawCircle(
-                                    color = PhosphorPrimary.copy(alpha = if (f == 1f) 0.3f else 0.14f),
+                                    color = palette.primary.copy(alpha = if (f == 1f) 0.3f else 0.14f),
                                     radius = radius * f,
                                     center = center,
                                     style = Stroke(width = 1.dp.toPx())
                                 )
                             }
-                            drawLine(PhosphorBorder, Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), 1f)
-                            drawLine(PhosphorBorder, Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), 1f)
+                            drawLine(palette.border, Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), 1f)
+                            drawLine(palette.border, Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), 1f)
 
                             gnss.satellites.forEach { sat ->
                                 val az = sat.azimuthDeg ?: return@forEach
@@ -233,7 +234,7 @@ fun GnssMonitorScreen(
                                 val rad = Math.toRadians((az - 90f).toDouble()).toFloat()
                                 val sx = center.x + (radius * distFrac * cos(rad))
                                 val sy = center.y + (radius * distFrac * sin(rad))
-                                val color = constellationColor(sat.constellation)
+                                val color = constellationColor(sat.constellation, palette)
                                 if (sat.usedInFix) {
                                     drawCircle(color = color, radius = 5.dp.toPx(), center = Offset(sx, sy))
                                 } else {
@@ -261,13 +262,14 @@ fun GnssMonitorScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            val chipPalette = LocalSentinelPalette.current
                             gnss.constellationCounts.entries.take(4).forEach { (constellation, count) ->
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(PhosphorSurfaceElevated)
-                                        .border(0.5.dp, constellationColor(constellation).copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                                        .border(0.5.dp, constellationColor(constellation, chipPalette).copy(alpha = 0.5f), RoundedCornerShape(4.dp))
                                         .padding(6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -275,7 +277,7 @@ fun GnssMonitorScreen(
                                         text = "$constellation: $count",
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 10.sp,
-                                        color = constellationColor(constellation),
+                                        color = constellationColor(constellation, chipPalette),
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -303,8 +305,9 @@ fun GnssMonitorScreen(
                     )
             } else {
                 // Individual Satellites List with CN0 SNR bars
+                val listPalette = LocalSentinelPalette.current
                 gnss.satellites.take(30).forEach { sat ->
-                    val color = constellationColor(sat.constellation)
+                    val color = constellationColor(sat.constellation, listPalette)
                     val cn0 = sat.cn0DbHz ?: 0f
                     Row(
                         modifier = Modifier
@@ -361,10 +364,10 @@ fun GnssMonitorScreen(
     }
 }
 
-private fun constellationColor(name: String): Color = when (name) {
-    "GPS" -> PhosphorPrimary
-    "GALILEO" -> PhosphorCyan
-    "GLONASS" -> PhosphorSecondaryGreen
+private fun constellationColor(name: String, palette: SentinelSkinPalette): Color = when (name) {
+    "GPS" -> palette.primary
+    "GALILEO" -> palette.cyan
+    "GLONASS" -> palette.secondaryGreen
     "BEIDOU" -> PhosphorAmber
-    else -> PhosphorTextSecondary
+    else -> palette.textSecondary
 }

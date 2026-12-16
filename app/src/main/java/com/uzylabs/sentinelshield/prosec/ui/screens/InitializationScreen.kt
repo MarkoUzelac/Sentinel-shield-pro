@@ -41,16 +41,23 @@ fun InitializationScreen(
     onOpenPermissionWizard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val infinite = rememberInfiniteTransition(label = "InitRadar")
-    val sweepAngle by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "InitSweep"
-    )
+    val reducedMotion = LocalReducedMotion.current
+    val sweepAngle = if (reducedMotion) {
+        45f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "InitRadar")
+        val animatedSweep by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "InitSweep"
+        )
+        animatedSweep
+    }
+    val palette = LocalSentinelPalette.current
 
     val completedCount = steps.count { it.status != InitStepStatus.INITIALIZING }
     val progress = (completedCount.toFloat() / steps.size.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -82,7 +89,7 @@ fun InitializationScreen(
                 val r = (size.minDimension / 2f) - 4.dp.toPx()
                 listOf(0.35f, 0.68f, 1.0f).forEach { frac ->
                     drawCircle(
-                        color = PhosphorPrimary.copy(alpha = if (frac == 1f) 0.45f else 0.18f),
+                        color = palette.primary.copy(alpha = if (frac == 1f) 0.45f else 0.18f),
                         radius = r * frac,
                         center = c,
                         style = Stroke(width = 1.2.dp.toPx())
@@ -93,7 +100,7 @@ fun InitializationScreen(
                     brush = Brush.sweepGradient(
                         0.0f to Color.Transparent,
                         0.82f to Color.Transparent,
-                        1.0f to PhosphorPrimary.copy(alpha = 0.28f),
+                        1.0f to palette.primary.copy(alpha = 0.28f),
                         center = c
                     ),
                     startAngle = sweepAngle - 135f,
@@ -101,7 +108,7 @@ fun InitializationScreen(
                     useCenter = true
                 )
                 drawLine(
-                    color = PhosphorPrimary,
+                    color = palette.primary,
                     start = c,
                     end = Offset(c.x + r * cos(rad), c.y + r * sin(rad)),
                     strokeWidth = 2.dp.toPx()

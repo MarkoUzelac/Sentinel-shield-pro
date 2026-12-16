@@ -65,9 +65,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.drawscope.clipRect
 import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
 import com.uzylabs.sentinelshield.prosec.model.SignalTelemetrySample
 import com.uzylabs.sentinelshield.prosec.ui.theme.JetBrainsMonoFontFamily
+import com.uzylabs.sentinelshield.prosec.ui.theme.LocalReducedMotion
+import com.uzylabs.sentinelshield.prosec.ui.theme.LocalSentinelPalette
 import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorAmber
 import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBgPrimary
 import com.uzylabs.sentinelshield.prosec.ui.theme.PhosphorBgSecondary
@@ -160,16 +163,36 @@ fun RealTimeSignalChartCard(
         maxOf(rawMax, -45).coerceAtMost(-20)
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "SignalLivePulse")
-    val livePulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "LiveDotAlpha"
-    )
+    val reducedMotion = LocalReducedMotion.current
+    val livePulseAlpha = if (reducedMotion) {
+        0.75f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "SignalLivePulse")
+        val animatedAlpha by infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "LiveDotAlpha"
+        )
+        animatedAlpha
+    }
+
+    val pathProgress = remember(activeFilter) { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(activeFilter, hasAnyRealData, reducedMotion) {
+        if (!hasAnyRealData) {
+            pathProgress.snapTo(if (reducedMotion) 1f else 0f)
+        } else if (reducedMotion) {
+            pathProgress.snapTo(1f)
+        } else if (pathProgress.value < 1f) {
+            pathProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+            )
+        }
+    }
 
     TacticalCard(
         title = "Signal Strength History",
@@ -347,6 +370,8 @@ fun RealTimeSignalChartCard(
                     )
                 }
 
+                val palette = LocalSentinelPalette.current
+                val drawFraction = pathProgress.value.coerceIn(0f, 1f)
                 Canvas(
                     modifier = Modifier
                         .weight(1f)
@@ -389,7 +414,7 @@ fun RealTimeSignalChartCard(
                     gridFractions.forEach { frac ->
                         val y = frac * size.height
                         drawLine(
-                            color = PhosphorBorder.copy(alpha = 0.45f),
+                            color = palette.border.copy(alpha = 0.45f),
                             start = Offset(0f, y),
                             end = Offset(size.width, y),
                             strokeWidth = 1f
@@ -465,19 +490,38 @@ fun RealTimeSignalChartCard(
                             areaPath.lineTo(prevX, size.height)
                             areaPath.lineTo(segmentStartX, size.height)
                             areaPath.close()
-                            drawPath(
-                                path = areaPath,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(color.copy(alpha = 0.24f), Color.Transparent),
-                                    startY = 0f,
-                                    endY = size.height
+                            clipRect(right = size.width * drawFraction) {
+                                drawPath(
+                                    path = areaPath,
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(color.copy(alpha = 0.24f), Color.Transparent),
+                                        startY = 0f,
+                                        endY = size.height
+                                    )
                                 )
-                            )
+                            }
                         }
 
                         if (validPoints.size >= 2) {
+                            val progressiveComposePath = if (drawFraction >= 0.999f) {
+                                strokePath
+                            } else {
+                                val androidFull = strokePath.asAndroidPath()
+                                val measure = PathMeasure(androidFull, false)
+                                val segmentOut = android.graphics.Path()
+                                var remainingLength = measure.length * drawFraction
+                                do {
+                                    val segLen = measure.length
+                                    if (segLen > 0f && remainingLength > 0f) {
+                                        val stopD = remainingLength.coerceAtMost(segLen)
+                                        measure.getSegment(0f, stopD, segmentOut, true)
+                                        remainingLength -= segLen
+                                    }
+                                } while (remainingLength > 0f && measure.nextContour())
+                                segmentOut.asComposePath()
+                            }
                             drawPath(
-                                path = strokePath,
+                                path = progressiveComposePath,
                                 color = color,
                                 style = Stroke(
                                     width = 2.2.dp.toPx(),
@@ -488,18 +532,21 @@ fun RealTimeSignalChartCard(
                         }
 
                         validPoints.forEachIndexed { i, pt ->
-                            val isLatest = i == validPoints.lastIndex
-                            drawCircle(
-                                color = if (isLatest) Color.White else color,
-                                radius = if (isLatest) 3.6.dp.toPx() else 2.2.dp.toPx(),
-                                center = pt
-                            )
-                            if (isLatest) {
+                            val pointThreshold = if (validPoints.size <= 1) 0f else i.toFloat() / validPoints.lastIndex.toFloat()
+                            if (drawFraction + 0.02f >= pointThreshold) {
+                                val isLatest = i == validPoints.lastIndex
                                 drawCircle(
-                                    color = color.copy(alpha = 0.35f),
-                                    radius = 6.dp.toPx(),
+                                    color = if (isLatest) Color.White else color,
+                                    radius = if (isLatest) 3.6.dp.toPx() else 2.2.dp.toPx(),
                                     center = pt
                                 )
+                                if (isLatest) {
+                                    drawCircle(
+                                        color = color.copy(alpha = 0.35f),
+                                        radius = 6.dp.toPx(),
+                                        center = pt
+                                    )
+                                }
                             }
                         }
                     }
@@ -508,10 +555,10 @@ fun RealTimeSignalChartCard(
                         drawSeries(PhosphorAmber, fillGradient = activeFilter == SignalSeriesFilter.BLE) { it.blePeakRssi }
                     }
                     if (activeFilter == SignalSeriesFilter.ALL || activeFilter == SignalSeriesFilter.WIFI) {
-                        drawSeries(PhosphorCyan, fillGradient = activeFilter == SignalSeriesFilter.WIFI) { it.wifiRssi }
+                        drawSeries(palette.cyan, fillGradient = activeFilter == SignalSeriesFilter.WIFI) { it.wifiRssi }
                     }
                     if (activeFilter == SignalSeriesFilter.ALL || activeFilter == SignalSeriesFilter.CELLULAR) {
-                        drawSeries(PhosphorPrimary, fillGradient = true) { it.cellularDbm }
+                        drawSeries(palette.primary, fillGradient = true) { it.cellularDbm }
                     }
 
                     // Interactive scrub crosshair
@@ -519,7 +566,7 @@ fun RealTimeSignalChartCard(
                     if (idx != null) {
                         val cursorX = xFor(idx)
                         drawLine(
-                            color = PhosphorCyan.copy(alpha = 0.85f),
+                            color = palette.cyan.copy(alpha = 0.85f),
                             start = Offset(cursorX, 0f),
                             end = Offset(cursorX, size.height),
                             strokeWidth = 1.2.dp.toPx(),

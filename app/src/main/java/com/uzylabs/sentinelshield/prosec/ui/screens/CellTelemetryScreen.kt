@@ -677,6 +677,8 @@ private fun EmptyTelemetryState(
     }
 }
 
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
 private fun signalStrengthColor(dbm: Int?): Color = when {
     dbm == null -> PhosphorTextSecondary
     dbm >= -85 -> PhosphorSecondaryGreen

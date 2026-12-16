@@ -166,25 +166,35 @@ fun CellTowersScreen(
         neighborAssessments.maxByOrNull { it.riskLevel.severityOrder }?.riskLevel
     ).maxByOrNull { it.severityOrder } ?: CellAnomalyRiskLevel.NORMAL
 
-    val infiniteTransition = rememberInfiniteTransition(label = "CellTowerPulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.28f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "TowerPulseAlpha"
-    )
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.32f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "TowerPulseScale"
-    )
+    val reducedMotion = LocalReducedMotion.current
+    val pulseAlpha: Float
+    val pulseScale: Float
+    if (reducedMotion) {
+        pulseAlpha = 0.65f
+        pulseScale = 1.0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "CellTowerPulse")
+        val animatedAlpha by infiniteTransition.animateFloat(
+            initialValue = 0.28f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "TowerPulseAlpha"
+        )
+        val animatedScale by infiniteTransition.animateFloat(
+            initialValue = 0.88f,
+            targetValue = 1.32f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "TowerPulseScale"
+        )
+        pulseAlpha = animatedAlpha
+        pulseScale = animatedScale
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),

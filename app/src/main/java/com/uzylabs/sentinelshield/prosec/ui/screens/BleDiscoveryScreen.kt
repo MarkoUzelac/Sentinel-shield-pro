@@ -338,6 +338,7 @@ private fun BleDeviceCard(
 
 @Composable
 private fun BleSignalSparkline(history: List<Pair<Long, Int>>) {
+    val palette = LocalSentinelPalette.current
     val values = history.map { it.second }
     val minRssi = (values.minOrNull() ?: -100).coerceAtMost(-100)
     val maxRssi = (values.maxOrNull() ?: -40).coerceAtLeast(-40)
@@ -359,8 +360,8 @@ private fun BleSignalSparkline(history: List<Pair<Long, Int>>) {
             val norm = ((rssi - minRssi).toFloat() / span.toFloat()).coerceIn(0f, 1f)
             val y = size.height - (norm * size.height)
             if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            drawCircle(color = PhosphorCyan, radius = 2.dp.toPx(), center = Offset(x, y))
+            drawCircle(color = palette.cyan, radius = 2.dp.toPx(), center = Offset(x, y))
         }
-        drawPath(path = path, color = PhosphorPrimary, style = Stroke(width = 1.6.dp.toPx()))
+        drawPath(path = path, color = palette.primary, style = Stroke(width = 1.6.dp.toPx()))
     }
 }

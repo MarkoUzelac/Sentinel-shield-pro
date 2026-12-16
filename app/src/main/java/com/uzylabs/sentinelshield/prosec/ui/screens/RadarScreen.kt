@@ -319,43 +319,59 @@ fun RadarScreen(
         selectPlottedRadarTargets(filteredObservations)
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "PhosphorRadar")
-    val sweepAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "SweepAngle"
-    )
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.90f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "SelectedPulse"
-    )
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.24f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "PulseScale"
-    )
-    val sonarWave by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "SonarWave"
-    )
+    val reducedMotion = LocalReducedMotion.current
+    val sweepAngle: Float
+    val pulseAlpha: Float
+    val pulseScale: Float
+    val sonarWave: Float
+    if (reducedMotion) {
+        sweepAngle = 45f
+        pulseAlpha = 0.65f
+        pulseScale = 1.0f
+        sonarWave = 0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "PhosphorRadar")
+        val animatedSweep by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "SweepAngle"
+        )
+        val animatedPulseAlpha by infiniteTransition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 0.90f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "SelectedPulse"
+        )
+        val animatedPulseScale by infiniteTransition.animateFloat(
+            initialValue = 0.88f,
+            targetValue = 1.24f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "PulseScale"
+        )
+        val animatedSonar by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "SonarWave"
+        )
+        sweepAngle = animatedSweep
+        pulseAlpha = animatedPulseAlpha
+        pulseScale = animatedPulseScale
+        sonarWave = animatedSonar
+    }
 
     val handleTargetTapped: (RadarObservation) -> Unit = { hit ->
         onSelectObservation(hit)
@@ -1387,6 +1403,7 @@ private fun RadarScopeCanvas(
             },
         contentAlignment = Alignment.Center
     ) {
+        val palette = LocalSentinelPalette.current
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -1401,7 +1418,7 @@ private fun RadarScopeCanvas(
             // Expanding ambient sonar pulse wave from center
             if (sonarWave > 0.02f) {
                 drawCircle(
-                    color = PhosphorCyan.copy(alpha = (1f - sonarWave) * 0.22f),
+                    color = palette.cyan.copy(alpha = (1f - sonarWave) * 0.22f),
                     radius = (maxRadius * sonarWave).coerceAtLeast(1f),
                     center = center,
                     style = Stroke(width = 1.4.dp.toPx())
@@ -1411,7 +1428,7 @@ private fun RadarScopeCanvas(
             // Concentric range rings
             listOf(0.25f, 0.5f, 0.75f, 1.0f).forEach { fraction ->
                 drawCircle(
-                    color = PhosphorPrimary.copy(alpha = if (fraction == 1f) 0.36f else 0.14f),
+                    color = palette.primary.copy(alpha = if (fraction == 1f) 0.36f else 0.14f),
                     radius = maxRadius * fraction,
                     center = center,
                     style = Stroke(width = if (fraction == 1f) 1.5.dp.toPx() else 1.dp.toPx())
@@ -1424,7 +1441,7 @@ private fun RadarScopeCanvas(
                 val isMajor = deg % 30 == 0
                 val innerR = maxRadius - if (isMajor) 8.dp.toPx() else 4.dp.toPx()
                 drawLine(
-                    color = PhosphorPrimary.copy(alpha = if (isMajor) 0.48f else 0.22f),
+                    color = palette.primary.copy(alpha = if (isMajor) 0.48f else 0.22f),
                     start = Offset(center.x + innerR * cos(rad), center.y + innerR * sin(rad)),
                     end = Offset(center.x + maxRadius * cos(rad), center.y + maxRadius * sin(rad)),
                     strokeWidth = if (isMajor) 1.5.dp.toPx() else 1.dp.toPx()
@@ -1433,13 +1450,13 @@ private fun RadarScopeCanvas(
 
             // Cardinal Crosshairs
             drawLine(
-                color = PhosphorBorder,
+                color = palette.border,
                 start = Offset(center.x, center.y - maxRadius),
                 end = Offset(center.x, center.y + maxRadius),
                 strokeWidth = 1f
             )
             drawLine(
-                color = PhosphorBorder,
+                color = palette.border,
                 start = Offset(center.x - maxRadius, center.y),
                 end = Offset(center.x + maxRadius, center.y),
                 strokeWidth = 1f
@@ -1451,9 +1468,9 @@ private fun RadarScopeCanvas(
                     brush = Brush.sweepGradient(
                         0.0f to Color.Transparent,
                         0.76f to Color.Transparent,
-                        0.84f to PhosphorCyan.copy(alpha = 0.08f),
-                        0.94f to PhosphorPrimary.copy(alpha = 0.22f),
-                        1.0f to PhosphorPrimary.copy(alpha = 0.36f),
+                        0.84f to palette.cyan.copy(alpha = 0.08f),
+                        0.94f to palette.primary.copy(alpha = 0.22f),
+                        1.0f to palette.primary.copy(alpha = 0.36f),
                         center = center
                     ),
                     startAngle = -78f,
@@ -1466,7 +1483,7 @@ private fun RadarScopeCanvas(
                 val beamEnd = Offset(center.x + maxRadius, center.y)
                 drawLine(
                     brush = Brush.linearGradient(
-                        colors = listOf(PhosphorPrimary.copy(alpha = 0.32f), PhosphorCyan.copy(alpha = 0.14f)),
+                        colors = listOf(palette.primary.copy(alpha = 0.32f), palette.cyan.copy(alpha = 0.14f)),
                         start = center,
                         end = beamEnd
                     ),
@@ -1476,7 +1493,7 @@ private fun RadarScopeCanvas(
                 )
                 drawLine(
                     brush = Brush.linearGradient(
-                        colors = listOf(PhosphorPrimary, PhosphorCyan.copy(alpha = 0.55f)),
+                        colors = listOf(palette.primary, palette.cyan.copy(alpha = 0.55f)),
                         start = center,
                         end = beamEnd
                     ),
@@ -1486,7 +1503,7 @@ private fun RadarScopeCanvas(
                 )
             }
 
-            // Plot verified geolocated signal targets (Critical = Red, High = Orange, Elevated = Amber, NR = Lime, LTE = Green)
+            // Plot verified geolocated signal targets (Critical = Red, High = Orange, Elevated = Amber, NR = Primary, LTE = SecondaryGreen)
             plottedTargets.forEach { obs ->
                 val obsAngle = obs.angleDegrees ?: return@forEach
                 val obsDistNorm = obs.distanceNormalized ?: return@forEach
@@ -1503,8 +1520,8 @@ private fun RadarScopeCanvas(
                     risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
                     risk == CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
                     risk == CellAnomalyRiskLevel.ELEVATED_RISK -> PhosphorAmber
-                    obs.technology == "NR" -> PhosphorPrimary
-                    obs.technology == "LTE" -> PhosphorSecondaryGreen
+                    obs.technology == "NR" -> palette.primary
+                    obs.technology == "LTE" -> palette.secondaryGreen
                     else -> PhosphorAmber
                 }
 
@@ -1541,7 +1558,7 @@ private fun RadarScopeCanvas(
 
                 if (isSelected) {
                     drawLine(
-                        color = PhosphorCyan.copy(alpha = 0.78f),
+                        color = palette.cyan.copy(alpha = 0.78f),
                         start = center,
                         end = Offset(bx, by),
                         strokeWidth = 1.5.dp.toPx(),
@@ -1553,7 +1570,7 @@ private fun RadarScopeCanvas(
                         center = Offset(bx, by)
                     )
                     drawCircle(
-                        color = PhosphorCyan,
+                        color = palette.cyan,
                         radius = 12.dp.toPx(),
                         center = Offset(bx, by),
                         style = Stroke(width = 1.6.dp.toPx())
@@ -1580,9 +1597,9 @@ private fun RadarScopeCanvas(
             }
 
             // Device Center Marker with smooth pulsing halo
-            drawCircle(color = PhosphorCyan.copy(alpha = pulseAlpha * 0.28f), radius = 10.dp.toPx() * pulseScale, center = center)
-            drawCircle(color = PhosphorCyan, radius = 4.5.dp.toPx(), center = center)
-            drawCircle(color = PhosphorTextPrimary, radius = 2.dp.toPx(), center = center)
+            drawCircle(color = palette.cyan.copy(alpha = pulseAlpha * 0.28f), radius = 10.dp.toPx() * pulseScale, center = center)
+            drawCircle(color = palette.cyan, radius = 4.5.dp.toPx(), center = center)
+            drawCircle(color = palette.textPrimary, radius = 2.dp.toPx(), center = center)
         }
 
         // Cardinal Compass Markers (N / E / S / W)
