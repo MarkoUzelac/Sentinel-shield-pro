@@ -18,7 +18,7 @@ command -v java >/dev/null 2>&1 || fail "Java not installed. Install JDK 17 or n
 command -v git >/dev/null 2>&1 || fail "Git not installed."
 [[ -x ./gradlew ]] || fail "./gradlew missing or not executable."
 [[ -n "${ANDROID_HOME:-}${ANDROID_SDK_ROOT:-}" ]] || fail "Android SDK not configured. Set ANDROID_HOME (or ANDROID_SDK_ROOT)."
-SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [[ -d "$SDK/platforms" ]] || fail "Android SDK platforms directory missing: $SDK/platforms"
 [[ -d "$SDK/build-tools" ]] || fail "Android SDK build-tools directory missing: $SDK/build-tools"
 
