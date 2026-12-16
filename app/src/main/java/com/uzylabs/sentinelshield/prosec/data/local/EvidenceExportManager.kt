@@ -138,7 +138,7 @@ class EvidenceExportManager(private val context: Context) {
         val file = File(dir, "sentinel_forensics_$stamp.json")
         val root = org.json.JSONObject().apply {
             put("exportTimestamp", utcNow())
-            put("appVersion", "1.0.0")
+            put("appVersion", com.uzylabs.sentinelshield.prosec.BuildConfig.VERSION_NAME)
             put("platform", "Android")
             put("telemetryRecordsCount", telemetryLogs.size)
             put("cachedTowersCount", cachedTowers.size)

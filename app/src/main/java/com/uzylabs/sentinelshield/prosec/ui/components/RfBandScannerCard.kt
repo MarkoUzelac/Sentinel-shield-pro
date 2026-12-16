@@ -277,10 +277,10 @@ fun RfBandScannerCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(PhosphorSurfaceElevated)
-                    .border(0.6.dp, PhosphorCyan.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .border(0.8.dp, PhosphorCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("rf_band_loading_state"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -483,10 +483,10 @@ private fun RfKpiTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(PhosphorBgSecondary)
-            .border(0.6.dp, PhosphorBorder, RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 9.dp)
+            .border(0.8.dp, PhosphorBorder, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Text(
             text = label,
@@ -533,15 +533,15 @@ private fun RfFrequencyBandRow(band: RfFrequencyBandSummary) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .heightIn(min = 54.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(PhosphorBgSecondary)
             .border(
-                width = if (band.hasServingCell) 1.dp else 0.5.dp,
+                width = if (band.hasServingCell) 1.dp else 0.8.dp,
                 color = if (band.hasServingCell) accent.copy(alpha = 0.65f) else PhosphorBorder,
-                shape = RoundedCornerShape(6.dp)
+                shape = RoundedCornerShape(12.dp)
             )
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("rf_band_row_${band.bandId}"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically

@@ -337,12 +337,12 @@ fun SentinelMainApp(
                     if (batteryPct != null) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(999.dp))
                                 .background(PhosphorSurface)
-                                .border(0.5.dp, PhosphorBorder, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                .border(0.8.dp, PhosphorBorder, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
                                 imageVector = if (state.battery.isCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryStd,
@@ -354,6 +354,7 @@ fun SentinelMainApp(
                                 text = "$batteryPct%",
                                 fontSize = 10.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.SemiBold,
                                 color = PhosphorTextPrimary
                             )
                         }
@@ -422,16 +423,16 @@ fun SentinelMainApp(
                     containerColor = PhosphorBgSecondary,
                     titleContentColor = PhosphorTextPrimary
                 ),
-                modifier = Modifier.border(0.5.dp, PhosphorBorder, RectangleShape)
+                modifier = Modifier.border(0.5.dp, PhosphorBorderSubtle, RectangleShape)
             )
         },
         bottomBar = {
             NavigationBar(
                 containerColor = PhosphorBgSecondary,
                 contentColor = PhosphorTextSecondary,
-                tonalElevation = 0.dp,
+                tonalElevation = 4.dp,
                 windowInsets = WindowInsets.navigationBars,
-                modifier = Modifier.border(0.5.dp, PhosphorBorder, RectangleShape)
+                modifier = Modifier.border(0.5.dp, PhosphorBorderSubtle, RectangleShape)
             ) {
                 SentinelTab.entries.forEach { tab ->
                     val isSelected = currentTab == tab
@@ -469,8 +470,9 @@ fun SentinelMainApp(
             if ((cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.CRITICAL_ANOMALY ||
                  cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.HIGH_ANOMALY)) {
                 Surface(
-                    color = if (cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.CRITICAL_ANOMALY) PhosphorRed.copy(alpha = 0.92f) else PhosphorAmber.copy(alpha = 0.92f),
+                    color = if (cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.CRITICAL_ANOMALY) PhosphorRed.copy(alpha = 0.94f) else PhosphorOrange.copy(alpha = 0.94f),
                     contentColor = Color.Black,
+                    shadowElevation = 4.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("global_anomaly_warning_banner")
@@ -565,7 +567,13 @@ fun SentinelMainApp(
                     onSelectObservation = { viewModel.selectRadarObservation(it) },
                     onSetFilter = { viewModel.setRadarFilter(it) },
                     onNavigateToMap = { currentTab = SentinelTab.MAP },
-                    onRefresh = { viewModel.startManualScan() }
+                    onRefresh = { viewModel.startManualScan() },
+                    cellAnomalies = cellAnomalies,
+                    cellAnomalyRisk = cellAnomalyRisk,
+                    onNavigateToAnomalies = {
+                        intelSubTab = IntelligenceSubTab.ANOMALIES
+                        currentTab = SentinelTab.INTELLIGENCE
+                    }
                 )
                 SentinelTab.MAP -> TacticalMapScreen(
                     state = state,
