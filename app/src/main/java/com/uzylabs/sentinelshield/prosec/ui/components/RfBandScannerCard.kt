@@ -193,7 +193,7 @@ fun RfBandScannerCard(
     TacticalCard(
         title = "RF Band & Tower Scanner",
         icon = Icons.Default.Sensors,
-        status = summary.status,
+        status = null,
         modifier = modifier.testTag("rf_band_scanner_card"),
         action = {
             Button(
@@ -307,9 +307,9 @@ fun RfBandScannerCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(alertColor.copy(alpha = 0.14f))
-                    .border(0.8.dp, alertColor.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                    .border(0.8.dp, alertColor.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                     .padding(10.dp)
                     .testTag("rf_band_permission_diagnostic"),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -361,41 +361,48 @@ fun RfBandScannerCard(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Domain Filter Chips
+        // Domain Filter Chips + Status Badge
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            RfBandDomainFilter.entries.forEach { domain ->
-                val accent = when (domain) {
-                    RfBandDomainFilter.ALL, RfBandDomainFilter.CELLULAR -> PhosphorPrimary
-                    RfBandDomainFilter.WIFI -> PhosphorCyan
-                    RfBandDomainFilter.BLE -> PhosphorAmber
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                RfBandDomainFilter.entries.forEach { domain ->
+                    val accent = when (domain) {
+                        RfBandDomainFilter.ALL, RfBandDomainFilter.CELLULAR -> PhosphorPrimary
+                        RfBandDomainFilter.WIFI -> PhosphorCyan
+                        RfBandDomainFilter.BLE -> PhosphorAmber
+                    }
+                    FilterChip(
+                        selected = activeDomain == domain,
+                        onClick = { activeDomain = domain },
+                        label = {
+                            Text(
+                                text = domain.label,
+                                fontSize = 11.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = accent.copy(alpha = 0.22f),
+                            selectedLabelColor = accent
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("rf_band_filter_${domain.key.lowercase()}")
+                    )
                 }
-                FilterChip(
-                    selected = activeDomain == domain,
-                    onClick = { activeDomain = domain },
-                    label = {
-                        Text(
-                            text = domain.label,
-                            fontSize = 11.sp,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = accent.copy(alpha = 0.22f),
-                        selectedLabelColor = accent
-                    ),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("rf_band_filter_${domain.key.lowercase()}")
-                )
             }
+            StatusBadge(status = summary.status)
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -424,9 +431,9 @@ fun RfBandScannerCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(PhosphorBgPrimary.copy(alpha = 0.72f))
-                    .border(0.6.dp, PhosphorBorder, RoundedCornerShape(8.dp))
+                    .border(0.8.dp, PhosphorBorder, RoundedCornerShape(12.dp))
                     .padding(14.dp)
                     .testTag("rf_band_empty_state"),
                 contentAlignment = Alignment.Center

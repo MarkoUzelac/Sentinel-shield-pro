@@ -366,7 +366,11 @@ fun EvidenceProvenanceFooter(
                 fontSize = 10.sp,
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.SemiBold,
-                color = if (freshnessMs != null && freshnessMs > 300_000) StatusStale else StatusActive,
+                color = when {
+                    freshnessMs == null -> TextMuted
+                    freshnessMs > 300_000 -> StatusStale
+                    else -> StatusActive
+                },
                 maxLines = 1,
                 softWrap = false
             )

@@ -821,9 +821,19 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             sharedRepo.selectCellById(null)
             return
         }
-        val match = sharedRepo.cellEntities.value.find {
-            it.cellId == cell.cellId && it.technology == cell.technology && it.pci == cell.pci
-        } ?: sharedRepo.cellEntities.value.find { it.cellId == cell.cellId }
+        val entities = sharedRepo.cellEntities.value
+        val match = entities.find {
+            it.cellId == cell.cellId &&
+                it.technology == cell.technology &&
+                it.pci == cell.pci &&
+                it.channelNumber == cell.channelNumber &&
+                it.areaCode == cell.areaCode &&
+                it.registered == cell.registered
+        } ?: entities.find {
+            cell.cellId != null && it.cellId == cell.cellId && it.technology == cell.technology
+        } ?: entities.find {
+            it.technology == cell.technology && it.pci == cell.pci && it.channelNumber == cell.channelNumber
+        }
         sharedRepo.selectCellById(match?.id)
     }
 

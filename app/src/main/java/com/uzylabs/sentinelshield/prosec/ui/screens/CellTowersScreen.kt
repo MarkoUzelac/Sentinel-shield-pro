@@ -530,13 +530,28 @@ fun CellTowersScreen(
                                     .background(servingRiskAccent.copy(alpha = 0.12f))
                                     .border(0.9.dp, servingRiskAccent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                                     .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
                                     text = servingAssessment.findings.joinToString("\n• ", prefix = "• "),
                                     fontSize = 11.sp,
                                     color = PhosphorTextPrimary
                                 )
+                                TextButton(
+                                    onClick = onNavigateToAnomalies,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Text(
+                                        text = "INSPECT ANOMALIES →",
+                                        fontSize = 10.sp,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = servingRiskAccent
+                                    )
+                                }
                             }
                         }
 
@@ -803,7 +818,7 @@ fun CellTowersScreen(
                                                 .background(riskAccent!!.copy(alpha = 0.14f))
                                                 .border(0.8.dp, riskAccent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                                                 .padding(10.dp),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
                                             Text(
                                                 text = assessment.badgeLabel ?: "ANOMALY INDICATOR",
@@ -817,6 +832,21 @@ fun CellTowersScreen(
                                                 fontSize = 10.sp,
                                                 color = PhosphorTextPrimary
                                             )
+                                            TextButton(
+                                                onClick = onNavigateToAnomalies,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .heightIn(min = 48.dp)
+                                            ) {
+                                                Text(
+                                                    text = "INSPECT ANOMALIES →",
+                                                    fontSize = 10.sp,
+                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = riskAccent
+                                                )
+                                            }
                                         }
                                     }
                                     Row(

@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -1049,6 +1050,8 @@ fun RadarScreen(
     // Live Base Station / Signal Target Detail Sheet (Bottom Sheet)
     if (showDetailSheet && (selectedCellEntity != null || selectedObservation != null)) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val resolvedSheetObservation = selectedObservation
+            ?: selectedCellEntity?.let { ce -> observations.firstOrNull { it.cellEntityId == ce.id } }
         ModalBottomSheet(
             onDismissRequest = { showDetailSheet = false },
             sheetState = sheetState,
@@ -1058,7 +1061,7 @@ fun RadarScreen(
         ) {
             RadarTargetDetailSheetContent(
                 cellEntity = selectedCellEntity,
-                observation = selectedObservation,
+                observation = resolvedSheetObservation,
                 gps = state.gps,
                 compassHeading = validCompassHeading,
                 pulseAlpha = pulseAlpha,
@@ -1268,12 +1271,23 @@ private fun RadarObservationFeedRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Text(
-            text = "${obs.signalDbm} dBm",
-            style = MaterialTheme.typography.bodySmall,
-            color = riskColor ?: if (obs.category == "CELLULAR") PhosphorPrimary else PhosphorCyan,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "${obs.signalDbm} dBm",
+                style = MaterialTheme.typography.bodySmall,
+                color = riskColor ?: if (obs.category == "CELLULAR") PhosphorPrimary else PhosphorCyan,
+                fontWeight = FontWeight.Bold
+            )
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = riskColor ?: PhosphorTextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
     }
 }
 
@@ -1298,6 +1312,7 @@ private fun RadarScopeCanvas(
     modifier: Modifier = Modifier
 ) {
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    val latestOnDotTapped by rememberUpdatedState(onDotTapped)
     val density = LocalDensity.current
     val marginPx = with(density) { 20.dp.toPx() }
     val hitRadiusPx = maxOf(56f, with(density) { 28.dp.toPx() })
@@ -1365,7 +1380,7 @@ private fun RadarScopeCanvas(
                         val bx = centerX + (distPx * cos(rad))
                         val by = centerY + (distPx * sin(rad))
                         if (bx.isFinite() && by.isFinite() && hypot(tapOffset.x - bx, tapOffset.y - by) <= hitRadiusPx) {
-                            onDotTapped(hit)
+                            latestOnDotTapped(hit)
                         }
                     }
                 }
@@ -1430,38 +1445,48 @@ private fun RadarScopeCanvas(
                 strokeWidth = 1f
             )
 
-            // Phosphor Sweep Sector Trail + Leading Beam
-            val sweepRad = Math.toRadians((sweepAngle - 90f).toDouble()).toFloat()
-            val sweepEndX = center.x + (maxRadius * cos(sweepRad))
-            val sweepEndY = center.y + (maxRadius * sin(sweepRad))
+            // Rotating Phosphor Sweep Sector Trail + Leading Beam (locked together via Canvas rotation)
+            rotate(degrees = sweepAngle - 90f, pivot = center) {
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        0.0f to Color.Transparent,
+                        0.76f to Color.Transparent,
+                        0.84f to PhosphorCyan.copy(alpha = 0.08f),
+                        0.94f to PhosphorPrimary.copy(alpha = 0.22f),
+                        1.0f to PhosphorPrimary.copy(alpha = 0.36f),
+                        center = center
+                    ),
+                    startAngle = -78f,
+                    sweepAngle = 78f,
+                    useCenter = true,
+                    topLeft = Offset(center.x - maxRadius, center.y - maxRadius),
+                    size = Size(maxRadius * 2f, maxRadius * 2f)
+                )
 
-            drawArc(
-                brush = Brush.sweepGradient(
-                    0.0f to Color.Transparent,
-                    0.78f to Color.Transparent,
-                    0.92f to PhosphorCyan.copy(alpha = 0.08f),
-                    1.0f to PhosphorPrimary.copy(alpha = 0.28f),
-                    center = center
-                ),
-                startAngle = sweepAngle - 150f,
-                sweepAngle = 60f,
-                useCenter = true,
-                topLeft = Offset(center.x - maxRadius, center.y - maxRadius),
-                size = Size(maxRadius * 2f, maxRadius * 2f)
-            )
-
-            drawLine(
-                brush = Brush.linearGradient(
-                    colors = listOf(PhosphorPrimary.copy(alpha = 0.95f), PhosphorCyan.copy(alpha = 0.3f)),
+                val beamEnd = Offset(center.x + maxRadius, center.y)
+                drawLine(
+                    brush = Brush.linearGradient(
+                        colors = listOf(PhosphorPrimary.copy(alpha = 0.32f), PhosphorCyan.copy(alpha = 0.14f)),
+                        start = center,
+                        end = beamEnd
+                    ),
                     start = center,
-                    end = Offset(sweepEndX, sweepEndY)
-                ),
-                start = center,
-                end = Offset(sweepEndX, sweepEndY),
-                strokeWidth = 2.dp.toPx()
-            )
+                    end = beamEnd,
+                    strokeWidth = 4.dp.toPx()
+                )
+                drawLine(
+                    brush = Brush.linearGradient(
+                        colors = listOf(PhosphorPrimary, PhosphorCyan.copy(alpha = 0.55f)),
+                        start = center,
+                        end = beamEnd
+                    ),
+                    start = center,
+                    end = beamEnd,
+                    strokeWidth = 1.8.dp.toPx()
+                )
+            }
 
-            // Plot verified geolocated signal targets (Critical = Red, High = Orange, NR = Lime, LTE = Green)
+            // Plot verified geolocated signal targets (Critical = Red, High = Orange, Elevated = Amber, NR = Lime, LTE = Green)
             plottedTargets.forEach { obs ->
                 val obsAngle = obs.angleDegrees ?: return@forEach
                 val obsDistNorm = obs.distanceNormalized ?: return@forEach
@@ -1477,6 +1502,7 @@ private fun RadarScopeCanvas(
                 val blipColor = when {
                     risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
                     risk == CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
+                    risk == CellAnomalyRiskLevel.ELEVATED_RISK -> PhosphorAmber
                     obs.technology == "NR" -> PhosphorPrimary
                     obs.technology == "LTE" -> PhosphorSecondaryGreen
                     else -> PhosphorAmber
