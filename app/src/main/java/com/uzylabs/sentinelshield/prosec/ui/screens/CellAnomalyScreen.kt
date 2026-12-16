@@ -100,12 +100,12 @@ fun CellAnomalyScreen(
                         riskLabel = "CRITICAL ANOMALY"
                     }
                     CellAnomalyRiskLevel.HIGH_ANOMALY -> {
-                        riskColor = PhosphorAmber
+                        riskColor = PhosphorOrange
                         riskIcon = Icons.Default.Warning
                         riskLabel = "HIGH RISK DETECTED"
                     }
                     CellAnomalyRiskLevel.ELEVATED_RISK -> {
-                        riskColor = PhosphorAmber.copy(alpha = 0.85f)
+                        riskColor = PhosphorAmber
                         riskIcon = Icons.Default.ReportProblem
                         riskLabel = "ELEVATED RISK"
                     }
@@ -121,11 +121,13 @@ fun CellAnomalyScreen(
                     }
                 }
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = riskColor.copy(alpha = 0.12f)),
-                    shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, riskColor.copy(alpha = 0.45f))
+                ElevatedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, riskColor.copy(alpha = 0.55f), RoundedCornerShape(16.dp)),
+                    colors = CardDefaults.elevatedCardColors(containerColor = riskColor.copy(alpha = 0.14f)),
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -201,11 +203,11 @@ private fun AnomalyFindingCard(finding: CellAnomalyFinding) {
             typeIcon = Icons.Default.CrisisAlert
         }
         CellAnomalyRiskLevel.HIGH_ANOMALY -> {
-            badgeColor = PhosphorAmber
+            badgeColor = PhosphorOrange
             typeIcon = Icons.Default.Warning
         }
         CellAnomalyRiskLevel.ELEVATED_RISK -> {
-            badgeColor = Color(0xFFFFB300)
+            badgeColor = PhosphorAmber
             typeIcon = Icons.Default.ReportProblem
         }
         CellAnomalyRiskLevel.LOW_RISK -> {
@@ -239,10 +241,10 @@ private fun AnomalyFindingCard(finding: CellAnomalyFinding) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(PhosphorBgSecondary)
-                    .border(1.dp, PhosphorBorder.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-                    .padding(8.dp)
+                    .border(0.8.dp, PhosphorBorderSubtle, RoundedCornerShape(12.dp))
+                    .padding(10.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(

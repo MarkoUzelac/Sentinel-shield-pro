@@ -77,7 +77,15 @@ data class RadarObservation(
     val distanceMeters: Double? = null,
     val details: String,
     val timestamp: String,
-    val rawPayload: Any
+    val rawPayload: Any,
+    val anomalyRisk: CellAnomalyRiskLevel? = null,
+    val anomalyFindings: List<String> = emptyList(),
+    val towerLatitude: Double? = null,
+    val towerLongitude: Double? = null,
+    val captureLatitude: Double? = null,
+    val captureLongitude: Double? = null,
+    val captureAccuracyMeters: Float? = null,
+    val cipheringStatus: String? = null
 )
 
 class SentinelViewModel(application: Application) : AndroidViewModel(application) {
@@ -94,6 +102,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     private val speedTestEngine = SpeedTestEngine()
     private val threatEngine = ThreatEngine()
     private val exportManager = EvidenceExportManager(application)
+    private val forensicExporter = com.uzylabs.sentinelshield.prosec.data.local.ForensicDataExporter(application)
 
     // Dedicated modular repositories
     val permissionRepository = PermissionRepository(application, database.evidenceLogDao())
@@ -739,14 +748,22 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val telemetryLogs = database.cellDao().getRecentCellsSnapshot(1000)
             val cachedTowers = database.cachedCellTowerDao().getCachedTowersSnapshot(500)
-            val file: File = if (format.equals("JSON", ignoreCase = true)) {
-                exportManager.exportForensicsToJson(telemetryLogs, cachedTowers)
+            val artifact = if (format.equals("JSON", ignoreCase = true)) {
+                forensicExporter.exportJson(telemetryLogs, cachedTowers)
             } else {
-                exportManager.exportForensicsToCsv(telemetryLogs, cachedTowers)
+                forensicExporter.exportCsv(telemetryLogs, cachedTowers)
             }
             val mime = if (format.equals("JSON", ignoreCase = true)) "application/json" else "text/csv"
             val title = if (format.equals("JSON", ignoreCase = true)) "Sentinel Shield Forensic JSON" else "Sentinel Shield Forensic CSV"
-            onExportReady(exportManager.buildShareIntent(file, mime, title))
+            val shareIntent = exportManager.buildShareIntent(artifact.file, mime, title).apply {
+                putExtra(
+                    Intent.EXTRA_TEXT,
+                    "Sentinel Shield PRO Forensic Export (${artifact.format})\n" +
+                        "Telemetry records: ${artifact.telemetryRecordCount} | Verified towers: ${artifact.cachedTowerCount}\n" +
+                        "SHA-256: ${artifact.sha256Checksum}"
+                )
+            }
+            onExportReady(shareIntent)
         }
     }
 

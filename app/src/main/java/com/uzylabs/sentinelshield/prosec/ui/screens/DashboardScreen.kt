@@ -105,16 +105,16 @@ fun DashboardScreen(
                         .padding(end = 10.dp)
                 ) {
                     Text(
-                        text = "PHOSPHOR COMMAND",
-                        style = MaterialTheme.typography.headlineMedium,
+                        text = "SECURITY DASHBOARD",
+                        style = MaterialTheme.typography.headlineSmall,
                         color = PhosphorTextPrimary,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "REAL-TIME CELLULAR & GEOSPATIAL TELEMETRY",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "Live cellular, RF spectrum & device protection",
+                        style = MaterialTheme.typography.labelMedium,
                         color = PhosphorPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -124,6 +124,7 @@ fun DashboardScreen(
                 Button(
                     onClick = onRefresh,
                     enabled = !state.isRefreshing,
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = PhosphorSurfaceElevated,
                         contentColor = PhosphorPrimary
@@ -610,10 +611,10 @@ private fun LiveTelemetryMetricCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(PhosphorBgSecondary)
-            .border(0.5.dp, PhosphorBorder, RoundedCornerShape(6.dp))
-            .padding(8.dp)
+            .border(0.8.dp, PhosphorBorderSubtle, RoundedCornerShape(12.dp))
+            .padding(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -729,11 +730,11 @@ private fun MultiSimSubscriptionTile(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(if (isSelected) PhosphorSurfaceElevated else PhosphorBgSecondary)
-            .border(borderWidth, borderColor, RoundedCornerShape(8.dp))
+            .border(borderWidth, borderColor, RoundedCornerShape(12.dp))
             .clickable(onClick = onSelect)
-            .padding(10.dp)
+            .padding(12.dp)
             .testTag("dashboard_sim_tile_${subscription.subscriptionId}"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

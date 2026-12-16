@@ -30,24 +30,24 @@ fun StatusBadge(
     modifier: Modifier = Modifier
 ) {
     val (bgColor, textColor, label) = when (status) {
-        EvidenceStatus.ACTIVE -> Triple(StatusActive.copy(alpha = 0.15f), StatusActive, "ACTIVE")
-        EvidenceStatus.STALE -> Triple(StatusStale.copy(alpha = 0.15f), StatusStale, "STALE")
-        EvidenceStatus.ACTIVE_UNVERIFIED -> Triple(StatusUnverified.copy(alpha = 0.15f), StatusUnverified, "UNVERIFIED")
-        EvidenceStatus.UNAVAILABLE -> Triple(StatusUnavailable.copy(alpha = 0.15f), StatusUnavailable, "UNAVAILABLE")
-        EvidenceStatus.ERROR -> Triple(StatusCritical.copy(alpha = 0.15f), StatusCritical, "ERROR")
+        EvidenceStatus.ACTIVE -> Triple(StatusActive.copy(alpha = 0.14f), StatusActive, "ACTIVE")
+        EvidenceStatus.STALE -> Triple(StatusStale.copy(alpha = 0.14f), StatusStale, "STALE")
+        EvidenceStatus.ACTIVE_UNVERIFIED -> Triple(StatusUnverified.copy(alpha = 0.14f), StatusUnverified, "UNVERIFIED")
+        EvidenceStatus.UNAVAILABLE -> Triple(StatusUnavailable.copy(alpha = 0.14f), StatusUnavailable, "UNAVAILABLE")
+        EvidenceStatus.ERROR -> Triple(StatusCritical.copy(alpha = 0.14f), StatusCritical, "ERROR")
     }
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(bgColor)
-            .border(1.dp, textColor.copy(alpha = 0.4f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .border(0.8.dp, textColor.copy(alpha = 0.38f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 9.dp, vertical = 4.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = "Status $label"
             },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Box(
             modifier = Modifier
@@ -59,8 +59,8 @@ fun StatusBadge(
             text = label,
             color = textColor,
             fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = JetBrainsMonoFontFamily,
             letterSpacing = 0.5.sp,
             maxLines = 1,
             softWrap = false
@@ -73,43 +73,48 @@ fun TacticalLoadingBanner(
     message: String,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(PhosphorSurface)
-            .border(0.8.dp, PhosphorCyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-            .padding(12.dp)
+            .border(0.8.dp, PhosphorCyan.copy(alpha = 0.42f), RoundedCornerShape(14.dp))
             .semantics(mergeDescendants = true) {
                 contentDescription = message
             },
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        shape = RoundedCornerShape(14.dp),
+        color = PhosphorSurface,
+        shadowElevation = 3.dp,
+        tonalElevation = 2.dp
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                strokeWidth = 2.dp,
-                color = PhosphorPrimary
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = PhosphorCyan,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = PhosphorPrimary
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorCyan,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                color = PhosphorPrimary,
+                trackColor = PhosphorSurfaceElevated
             )
         }
-        LinearProgressIndicator(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .clip(RoundedCornerShape(2.dp)),
-            color = PhosphorPrimary,
-            trackColor = PhosphorSurfaceElevated
-        )
     }
 }
 
@@ -124,59 +129,70 @@ fun TacticalEmptyState(
     actionTestTag: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    Column(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(PhosphorSurface)
-            .border(0.8.dp, PhosphorBorder, RoundedCornerShape(8.dp))
-            .padding(18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .border(0.8.dp, PhosphorBorder.copy(alpha = 0.7f), RoundedCornerShape(16.dp)),
+        shape = RoundedCornerShape(16.dp),
+        color = PhosphorSurface,
+        shadowElevation = 2.dp,
+        tonalElevation = 2.dp
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(PhosphorBgSecondary)
-                .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape),
-            contentAlignment = Alignment.Center
+        Column(
+            modifier = Modifier.padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = accentColor,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = PhosphorTextPrimary,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodySmall,
-            color = PhosphorTextSecondary,
-            textAlign = TextAlign.Center
-        )
-        if (!actionLabel.isNullOrBlank() && onAction != null) {
-            Spacer(modifier = Modifier.height(2.dp))
-            OutlinedButton(
-                onClick = onAction,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = accentColor),
+            Box(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .let { if (actionTestTag != null) it.testTag(actionTestTag) else it }
+                    .size(50.dp)
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.12f))
+                    .border(0.8.dp, accentColor.copy(alpha = 0.4f), CircleShape),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = actionLabel,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accentColor,
+                    modifier = Modifier.size(24.dp)
                 )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = PhosphorTextPrimary,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = PhosphorTextSecondary,
+                textAlign = TextAlign.Center
+            )
+            if (!actionLabel.isNullOrBlank() && onAction != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                OutlinedButton(
+                    onClick = onAction,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = accentColor.copy(alpha = 0.08f),
+                        contentColor = accentColor
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .let { if (actionTestTag != null) it.testTag(actionTestTag) else it }
+                ) {
+                    Text(
+                        text = actionLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.4.sp
+                    )
+                }
             }
         }
     }
@@ -188,19 +204,24 @@ fun TacticalCard(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     status: EvidenceStatus? = null,
+    subtitle: String? = null,
     action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
+    ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, TacticalDarkCardBorder, RoundedCornerShape(8.dp)),
-        colors = CardDefaults.cardColors(
+            .border(1.dp, PhosphorBorder.copy(alpha = 0.68f), RoundedCornerShape(16.dp)),
+        colors = CardDefaults.elevatedCardColors(
             containerColor = TacticalDarkCard
         ),
-        shape = RoundedCornerShape(8.dp)
+        elevation = CardDefaults.elevatedCardElevation(
+            defaultElevation = 4.dp,
+            pressedElevation = 6.dp
+        ),
+        shape = RoundedCornerShape(16.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -211,32 +232,44 @@ fun TacticalCard(
                         .weight(1f)
                         .padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (icon != null) {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(TacticalDarkSurfaceVariant)
-                                .border(1.dp, NeonCyan.copy(alpha = 0.3f), RoundedCornerShape(6.dp)),
+                                .border(0.8.dp, NeonCyan.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = title,
                                 tint = NeonCyan,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontSize = 12.sp,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
 
                 Row(
@@ -250,7 +283,7 @@ fun TacticalCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             content()
         }
     }
@@ -267,7 +300,7 @@ fun TelemetryRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
+            .padding(vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -285,7 +318,7 @@ fun TelemetryRow(
             text = value,
             style = if (isMono) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
             color = accentColor ?: TextPrimary,
-            fontWeight = if (isMono) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (isMono) FontWeight.SemiBold else FontWeight.Medium,
             textAlign = TextAlign.End,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -305,19 +338,22 @@ fun EvidenceProvenanceFooter(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 8.dp)
-            .border(0.5.dp, TacticalDarkCardBorder.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
-            .background(TacticalDarkBackground.copy(alpha = 0.4f))
-            .padding(8.dp)
+            .padding(top = 10.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .border(0.6.dp, PhosphorBorderSubtle, RoundedCornerShape(10.dp))
+            .background(TacticalDarkBackground.copy(alpha = 0.55f))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "SOURCE: $source",
-                fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
+                text = "Source: $source",
+                fontSize = 10.sp,
+                fontFamily = JetBrainsMonoFontFamily,
                 color = TextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -326,22 +362,22 @@ fun EvidenceProvenanceFooter(
                     .padding(end = 8.dp)
             )
             Text(
-                text = "AGE: ${freshnessMs?.let { "${it}ms" } ?: "UNAVAILABLE"}",
-                fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
-                color = if (freshnessMs != null && freshnessMs > 300_000) StatusStale else NeonGreen,
+                text = freshnessMs?.let { "${it}ms" } ?: "UNAVAILABLE",
+                fontSize = 10.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                color = if (freshnessMs != null && freshnessMs > 300_000) StatusStale else StatusActive,
                 maxLines = 1,
                 softWrap = false
             )
         }
         Text(
-            text = "PROVENANCE: $provenance",
-            fontSize = 9.sp,
-            fontFamily = FontFamily.Monospace,
+            text = "Verification: $provenance",
+            fontSize = 10.sp,
+            fontFamily = JetBrainsMonoFontFamily,
             color = TextMuted,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp)
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -359,7 +395,7 @@ fun SignalStrengthBar(
             contentDescription = signalDbm?.let { "Signal strength $it dBm, $activeBars of $maxBars bars" }
                 ?: "Signal strength unavailable"
         },
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.5.dp),
         verticalAlignment = Alignment.Bottom
     ) {
         for (i in 1..maxBars) {
@@ -373,9 +409,9 @@ fun SignalStrengthBar(
             }
             Box(
                 modifier = Modifier
-                    .width(4.dp)
+                    .width(4.5.dp)
                     .height(barHeight)
-                    .clip(RoundedCornerShape(1.dp))
+                    .clip(RoundedCornerShape(2.dp))
                     .background(color)
             )
         }
@@ -393,14 +429,14 @@ fun SignalHistorySparkline(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(36.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(PhosphorBgPrimary.copy(alpha = 0.6f))
-                .border(0.5.dp, PhosphorBorder, RoundedCornerShape(4.dp)),
+                .height(40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(PhosphorBgPrimary.copy(alpha = 0.65f))
+                .border(0.6.dp, PhosphorBorder.copy(alpha = 0.6f), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (values.isEmpty()) "SIGNAL HISTORY: AWAITING SAMPLES" else "SIGNAL HISTORY: 1 SAMPLE (${values.first()} dBm)",
+                text = if (values.isEmpty()) "Signal history awaiting samples" else "1 sample captured (${values.first()} dBm)",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextMuted
             )
@@ -428,15 +464,15 @@ fun SignalHistorySparkline(
                 color = lineColor
             )
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         androidx.compose.foundation.Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(PhosphorBgPrimary.copy(alpha = 0.7f))
-                .border(0.5.dp, PhosphorBorder, RoundedCornerShape(4.dp))
-                .padding(horizontal = 6.dp, vertical = 6.dp)
+                .height(48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(PhosphorBgPrimary.copy(alpha = 0.72f))
+                .border(0.6.dp, PhosphorBorder.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             val stepX = size.width / (values.size - 1).coerceAtLeast(1)
             val path = androidx.compose.ui.graphics.Path()

@@ -226,10 +226,10 @@ fun EvidenceReportsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(PhosphorSurface)
-                                .border(0.6.dp, PhosphorBorder, RoundedCornerShape(6.dp))
-                                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                .border(0.8.dp, PhosphorBorder, RoundedCornerShape(14.dp))
+                                .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
