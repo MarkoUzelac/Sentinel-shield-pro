@@ -27,7 +27,7 @@
 
 - **Download APK (v1.0.4 debug):** [SentinelShieldPRO-1.0.4-unfinished-debug.apk](release/SentinelShieldPRO-1.0.4-unfinished-debug.apk)
 - **SHA-256 checksums:** [SHA256SUMS-1.0.4-unfinished.txt](release/SHA256SUMS-1.0.4-unfinished.txt)
-- **Artifact SHA-256:** `848d3c318a523fdf96aede0c6422a7129cdda063be7bab0a301f8319c2284a9d`
+- **Artifact SHA-256:** `5402a040d99e85d43fd0b8102fa989f5ecf2e1a3135cc123ed305b85f58eecaf`
 - **Debug signer (`CN=Android Debug`):** `ac9c951f05cc87c1959f2f8d4d790ff58517e0eb8bfb20ac7400099b83e058ea`
 
 The public portal distinguishes verified public artifacts from private-source records and preview builds. A version is not labelled as a public production download until the exact binary has been built, signed with the approved release key, verified on hardware, and published.
@@ -39,13 +39,13 @@ The public portal distinguishes verified public artifacts from private-source re
 **Derived versionCode:** `10004`  
 **Minimum Android:** API 24 (Android 7.0)  
 **Compile SDK:** Android 36.1 (project configuration)  
-**Local verification:** 105/105 unit & Robolectric tests (`:app:testDebugUnitTest`), Android Lint (`:app:lintDebug`), and `:app:assembleDebug` pass; production keystore signing, physical ADB testing, and Cloudflare Pages publication are still pending outside AI Studio.
+**Local verification:** 106/106 unit & Robolectric tests (`:app:testDebugUnitTest`), Android Lint (`:app:lintDebug`), and `:app:assembleDebug` pass; production keystore signing, physical ADB testing, and Cloudflare Pages publication are still pending outside AI Studio.
 
 Implemented v1.0.4 capabilities:
 
 - **Refined Phosphor Matrix UI:** polished Material 3 dark theme with elevated hairline cards, consistent spacing, and updated screen hierarchy across Dashboard, Threat Center, Cell Anomalies, Cell Towers, Evidence & Reports, GNSS Monitor, and Radar.
-- **Phosphor Radar IQ:** full-precision signal/device radar with radial atmospheric scope, expanding sonar wave & pulsing anomaly rings, **orange (`HIGH_ANOMALY`) / red (`CRITICAL_ANOMALY`) IMSI-catcher visualization & alerts**, `"THREATS"` filter, and **tap-to-inspect geolocation** (verified tower coordinates and live GPS capture coordinates).
-- **Cell Tower Intelligence:** serving cell hero telemetry with pulsing beacon indicator, elevated KPI tiles, and expandable animated neighboring cell tower detail panels.
+- **Phosphor Radar IQ:** full-precision signal/device radar with radial atmospheric scope, expanding sonar wave & pulsing anomaly rings, **orange (`HIGH_ANOMALY`) / red (`CRITICAL_ANOMALY`) IMSI-catcher visualization, lock badges & alerts**, `"THREATS"` filter, and **tap-to-inspect geolocation** (verified tower coordinates and live GPS capture coordinates).
+- **Cell Tower Intelligence:** serving cell hero telemetry with pulsing beacon indicator, **orange/red IMSI-catcher alert banners and air-ciphering risk correlation**, elevated KPI tiles, and expandable animated neighboring cell tower detail panels.
 - **Forensic CSV and JSON export:** `ForensicDataExporter` format chooser with deterministic SHA-256 integrity digests.
 - **Animated real-time signal chart:** progressive curve animation using `PathMeasure` and `PhosphorPrimary` styling.
 - **Quick Settings `Cell Watch` tile:** `ImsiScannerTileService` bound to `CellTelemetryService` with permission-safe fallback.

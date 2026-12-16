@@ -623,7 +623,12 @@ fun SentinelMainApp(
                                 onSelectCell = { viewModel.selectCell(it) },
                                 onRefresh = { viewModel.startManualScan() },
                                 onStartRfBandScan = { viewModel.startRfBandScan() },
-                                onStopRfBandScan = { viewModel.stopRfBandScan() }
+                                onStopRfBandScan = { viewModel.stopRfBandScan() },
+                                cellAnomalies = cellAnomalies,
+                                cellAnomalyRisk = cellAnomalyRisk,
+                                onNavigateToAnomalies = {
+                                    intelSubTab = IntelligenceSubTab.ANOMALIES
+                                }
                             )
                             IntelligenceSubTab.STREAM -> CellTelemetryScreen()
                             IntelligenceSubTab.GNSS -> GnssMonitorScreen(

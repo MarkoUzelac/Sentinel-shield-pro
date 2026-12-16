@@ -584,13 +584,19 @@ fun RadarScreen(
                 val geo = GeospatialEngine.distanceAndBearingToCell(state.gps, selectedCellEntity)
                 val matchedObs = selectedObservation ?: observations.firstOrNull { it.cellEntityId == selectedCellEntity.id }
                 val targetRisk = matchedObs?.anomalyRisk ?: CellAnomalyRiskLevel.NORMAL
+                val targetRiskAccent = when (targetRisk) {
+                    CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
+                    CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
+                    CellAnomalyRiskLevel.ELEVATED_RISK -> PhosphorAmber
+                    else -> null
+                }
                 TacticalCard(
                     title = "${selectedCellEntity.technology} · Cell ${selectedCellEntity.cellId ?: selectedCellEntity.pci ?: "N/A"}",
                     icon = if (targetRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) Icons.Default.Warning else Icons.Default.CellTower,
-                    status = if (selectedCellEntity.locationVerificationStatus == LocationVerificationStatus.VERIFIED_EXTERNAL) {
-                        EvidenceStatus.ACTIVE
-                    } else {
-                        EvidenceStatus.ACTIVE_UNVERIFIED
+                    status = when {
+                        targetRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder -> EvidenceStatus.ERROR
+                        selectedCellEntity.locationVerificationStatus == LocationVerificationStatus.VERIFIED_EXTERNAL -> EvidenceStatus.ACTIVE
+                        else -> EvidenceStatus.ACTIVE_UNVERIFIED
                     },
                     action = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -630,6 +636,39 @@ fun RadarScreen(
                         }
                     }
                 ) {
+                    if (targetRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder && targetRiskAccent != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 6.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(targetRiskAccent.copy(alpha = 0.14f + (pulseAlpha * 0.05f)))
+                                .border(0.9.dp, targetRiskAccent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(targetRiskAccent.copy(alpha = pulseAlpha))
+                            )
+                            Text(
+                                text = if (targetRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) {
+                                    "IMSI CRITICAL · ${selectedCellEntity.cipheringAlgorithm ?: "Suspicious Base Station"}"
+                                } else {
+                                    "HIGH IMSI RISK · ${matchedObs?.details ?: "Anomalous Tower Behavior"}"
+                                },
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = targetRiskAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     TelemetryRow("MCC / MNC · TAC", "${selectedCellEntity.mcc ?: "--"} / ${selectedCellEntity.mnc ?: "--"} · ${selectedCellEntity.areaCode ?: "N/A"}")
                     TelemetryRow(
                         "Distance & Azimuth",
@@ -646,9 +685,17 @@ fun RadarScreen(
                     }
                 }
             } else if (selectedObservation != null) {
+                val obsRisk = selectedObservation.anomalyRisk ?: CellAnomalyRiskLevel.NORMAL
+                val obsRiskAccent = when (obsRisk) {
+                    CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
+                    CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
+                    CellAnomalyRiskLevel.ELEVATED_RISK -> PhosphorAmber
+                    else -> null
+                }
                 TacticalCard(
                     title = "Target Locked: ${selectedObservation.label}",
-                    icon = Icons.Default.Adjust,
+                    icon = if (obsRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) Icons.Default.Warning else Icons.Default.Adjust,
+                    status = if (obsRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) EvidenceStatus.ERROR else EvidenceStatus.ACTIVE,
                     action = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(
@@ -674,6 +721,33 @@ fun RadarScreen(
                         }
                     }
                 ) {
+                    if (obsRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder && obsRiskAccent != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 6.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(obsRiskAccent.copy(alpha = 0.14f + (pulseAlpha * 0.05f)))
+                                .border(0.9.dp, obsRiskAccent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(obsRiskAccent.copy(alpha = pulseAlpha))
+                            )
+                            Text(
+                                text = if (obsRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) "IMSI CRITICAL INDICATOR" else "HIGH ANOMALY RISK",
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = obsRiskAccent
+                            )
+                        }
+                    }
                     TelemetryRow("Signal", "${selectedObservation.signalDbm} dBm · ${selectedObservation.details}")
                     if (selectedObservation.captureLatitude != null && selectedObservation.captureLongitude != null) {
                         TelemetryRow(
@@ -882,31 +956,68 @@ fun RadarScreen(
                     val lockedEntity = selectedCellEntity
                     val lockedObs = selectedObservation
                     val lockedGeo = lockedEntity?.let { GeospatialEngine.distanceAndBearingToCell(state.gps, it) }
+                    val lockedRisk = (lockedObs?.anomalyRisk
+                        ?: observations.firstOrNull { it.cellEntityId == lockedEntity?.id }?.anomalyRisk)
+                        ?: CellAnomalyRiskLevel.NORMAL
+                    val lockedRiskAccent = when (lockedRisk) {
+                        CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
+                        CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
+                        else -> null
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(PhosphorSurface)
-                            .border(1.dp, if (lockedEntity != null || lockedObs != null) PhosphorCyan else PhosphorBorder, RoundedCornerShape(14.dp))
+                            .background(lockedRiskAccent?.copy(alpha = 0.1f) ?: PhosphorSurface)
+                            .border(
+                                width = if (lockedRiskAccent != null) 1.2.dp else 1.dp,
+                                color = when {
+                                    lockedRiskAccent != null -> lockedRiskAccent.copy(alpha = 0.55f + (pulseAlpha * 0.35f))
+                                    lockedEntity != null || lockedObs != null -> PhosphorCyan
+                                    else -> PhosphorBorder
+                                },
+                                shape = RoundedCornerShape(14.dp)
+                            )
                             .clickable(enabled = lockedEntity != null || lockedObs != null) { showDetailSheet = true }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = when {
-                                    lockedEntity != null -> "LOCKED: ${lockedEntity.technology} · CI ${lockedEntity.cellId ?: lockedEntity.pci ?: "N/A"}"
-                                    lockedObs != null -> "LOCKED: ${lockedObs.label}"
-                                    else -> "TAP ANY SCAN DOT TO INSPECT GEOLOCATION & SIGNAL"
-                                },
-                                fontSize = 11.sp,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                color = if (lockedEntity != null || lockedObs != null) PhosphorPrimary else PhosphorTextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (lockedRiskAccent != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(lockedRiskAccent.copy(alpha = 0.22f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = if (lockedRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) "IMSI CRITICAL" else "HIGH RISK",
+                                            fontSize = 9.sp,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Black,
+                                            color = lockedRiskAccent
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = when {
+                                        lockedEntity != null -> "LOCKED: ${lockedEntity.technology} · CI ${lockedEntity.cellId ?: lockedEntity.pci ?: "N/A"}"
+                                        lockedObs != null -> "LOCKED: ${lockedObs.label}"
+                                        else -> "TAP ANY SCAN DOT TO INSPECT GEOLOCATION & SIGNAL"
+                                    },
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = lockedRiskAccent ?: if (lockedEntity != null || lockedObs != null) PhosphorPrimary else PhosphorTextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
                                 text = when {
                                     lockedGeo != null -> "AZIMUTH ${lockedGeo.second.roundToInt()}° (${compassCardinal(lockedGeo.second)}) · DIST ${GeospatialEngine.formatDistanceMeters(lockedGeo.first)}"
@@ -926,7 +1037,7 @@ fun RadarScreen(
                                 onClick = { showDetailSheet = true },
                                 modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
-                                Text("GEO INFO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PhosphorPrimary)
+                                Text("GEO INFO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = lockedRiskAccent ?: PhosphorPrimary)
                             }
                         }
                     }

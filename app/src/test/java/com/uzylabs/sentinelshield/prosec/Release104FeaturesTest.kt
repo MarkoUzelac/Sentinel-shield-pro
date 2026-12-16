@@ -11,7 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -27,6 +29,7 @@ import com.uzylabs.sentinelshield.prosec.model.BleDeviceItem
 import com.uzylabs.sentinelshield.prosec.model.BleEvidence
 import com.uzylabs.sentinelshield.prosec.model.CellCoordinates
 import com.uzylabs.sentinelshield.prosec.model.CellEntity
+import com.uzylabs.sentinelshield.prosec.model.CellEvidence
 import com.uzylabs.sentinelshield.prosec.model.CellularSnapshot
 import com.uzylabs.sentinelshield.prosec.model.CompassEvidence
 import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
@@ -42,6 +45,7 @@ import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel
 import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyType
 import com.uzylabs.sentinelshield.prosec.telemetry.ImsiScannerTileService
 import com.uzylabs.sentinelshield.prosec.telemetry.SentinelTelemetryRepository
+import com.uzylabs.sentinelshield.prosec.ui.screens.CellTowersScreen
 import com.uzylabs.sentinelshield.prosec.ui.screens.RadarScreen
 import com.uzylabs.sentinelshield.prosec.ui.screens.buildRadarObservations
 import com.uzylabs.sentinelshield.prosec.ui.screens.selectPlottedRadarTargets
@@ -332,6 +336,104 @@ class Release104FeaturesTest {
         assertNotNull(target.towerLatitude)
 
         composeRule.onNodeWithTag("radar_sheet_anomalies_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, navigatedToAnomalies)
+    }
+
+    @Test
+    fun cellTowersScreen_displaysImsiCatcherIndicatorsAndExpandsNeighborTowerDetails() {
+        val ts = "2026-12-16T01:00:00Z"
+        val rogueServingEntity = CellEntity(
+            id = "GSM_001_01_999_776655",
+            cellId = 776655L,
+            technology = "GSM",
+            registered = true,
+            mcc = "001",
+            mnc = "01",
+            areaCode = 999,
+            pci = 19,
+            signalDbm = -64,
+            coordinates = CellCoordinates(45.82100, 15.98900, 120f, "verified", "OpenCellID"),
+            locationVerificationStatus = LocationVerificationStatus.VERIFIED_EXTERNAL,
+            lastObservationTimestamp = ts,
+            provenance = "device_observed_cell_info",
+            isCipheringEncrypted = false,
+            cipheringAlgorithm = "A5/0"
+        )
+        val highRiskNeighborEntity = CellEntity(
+            id = "LTE_219_01_301_554433",
+            cellId = 554433L,
+            technology = "LTE",
+            registered = false,
+            mcc = "219",
+            mnc = "01",
+            areaCode = 301,
+            pci = 42,
+            signalDbm = -84,
+            coordinates = null,
+            locationVerificationStatus = LocationVerificationStatus.UNVERIFIED_UNKNOWN,
+            lastObservationTimestamp = ts,
+            provenance = "device_observed_cell_info"
+        )
+        val handoverFinding = CellAnomalyFinding(
+            id = "HANDOVER_554433",
+            type = CellAnomalyType.RAPID_HANDOVER_THRASHING,
+            riskLevel = CellAnomalyRiskLevel.HIGH_ANOMALY,
+            title = "Rapid Handover Thrashing Detected",
+            description = "Ping-pong switches across towers.",
+            technicalEvidence = "Cell ID: 554433, Switches: 4",
+            recommendedAction = "Inspect radio environment."
+        )
+
+        val state = SentinelSystemState(
+            cellular = CellularSnapshot(
+                capturedAt = ts,
+                status = EvidenceStatus.ACTIVE,
+                provenance = "device_observed_cell_info",
+                freshnessMs = 200L,
+                cells = listOf(rogueServingEntity.toCellEvidence(), highRiskNeighborEntity.toCellEvidence())
+            ),
+            gps = GpsEvidence(capturedAt = ts, status = EvidenceStatus.ACTIVE, provenance = "fused", freshnessMs = 200L, latitude = 45.8150, longitude = 15.9819, accuracyMeters = 8.0f),
+            wifi = WifiEvidence(capturedAt = ts, status = EvidenceStatus.ACTIVE, provenance = "wifi_scan", freshnessMs = 200L),
+            ble = BleEvidence(capturedAt = ts, status = EvidenceStatus.ACTIVE, provenance = "ble_scan", freshnessMs = 200L, isBluetoothEnabled = true),
+            network = NetworkEvidence(capturedAt = ts, status = EvidenceStatus.ACTIVE, provenance = "network", freshnessMs = 200L),
+            vpn = VpnEvidence(capturedAt = ts, status = EvidenceStatus.UNAVAILABLE, provenance = "vpn", freshnessMs = null),
+            cellEntities = listOf(rogueServingEntity, highRiskNeighborEntity)
+        )
+
+        var navigatedToAnomalies = 0
+        composeRule.setContent {
+            var selectedNeighbor by remember { mutableStateOf<CellEvidence?>(null) }
+            MyApplicationTheme {
+                CellTowersScreen(
+                    state = state,
+                    selectedCell = selectedNeighbor,
+                    onSelectCell = { selectedNeighbor = it },
+                    onRefresh = {},
+                    cellAnomalies = listOf(handoverFinding),
+                    cellAnomalyRisk = CellAnomalyRiskLevel.CRITICAL_ANOMALY,
+                    onNavigateToAnomalies = { navigatedToAnomalies++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("towers_imsi_alert_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("towers_imsi_inspect_button")
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("towers_copy_serving_button")
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+        assertTrue(composeRule.onAllNodesWithText("IMSI CRITICAL", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("HIGH IMSI RISK", substring = true).fetchSemanticsNodes().isNotEmpty())
+
+        composeRule.onNodeWithTag("towers_neighbor_card_0").performClick()
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithText("TOWER RF DETAILS", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Air Ciphering", substring = true).fetchSemanticsNodes().isNotEmpty())
+
+        composeRule.onNodeWithTag("towers_imsi_inspect_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, navigatedToAnomalies)
     }

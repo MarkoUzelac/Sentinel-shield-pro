@@ -41,13 +41,96 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.uzylabs.sentinelshield.prosec.model.CellEntity
 import com.uzylabs.sentinelshield.prosec.model.CellEvidence
 import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
 import com.uzylabs.sentinelshield.prosec.model.SentinelSystemState
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyFinding
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel
+import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyType
 import com.uzylabs.sentinelshield.prosec.telemetry.evaluateSignalQuality
 import com.uzylabs.sentinelshield.prosec.telemetry.getBandDescription
 import com.uzylabs.sentinelshield.prosec.ui.components.*
 import com.uzylabs.sentinelshield.prosec.ui.theme.*
+import java.util.Locale
+
+private val TOWER_TEST_IMSI_MCCS = setOf("001", "000", "999", "901")
+private val TOWER_UNENCRYPTED_CIPHERS = setOf("A5/0", "NULL", "NONE", "UNENCRYPTED")
+
+private data class TowerImsiAssessment(
+    val riskLevel: CellAnomalyRiskLevel,
+    val accentColor: Color?,
+    val badgeLabel: String?,
+    val findings: List<String>,
+    val cipherLabel: String
+)
+
+private fun assessTowerImsiRisk(
+    cell: CellEvidence,
+    entity: CellEntity?,
+    anomalies: List<CellAnomalyFinding>
+): TowerImsiAssessment {
+    val cipherUpper = entity?.cipheringAlgorithm?.trim()?.uppercase(Locale.US)
+    val isUnencrypted = entity?.let {
+        !it.isCipheringEncrypted || (cipherUpper != null && TOWER_UNENCRYPTED_CIPHERS.contains(cipherUpper))
+    } ?: false
+    val isTestMcc = cell.mcc?.trim() in TOWER_TEST_IMSI_MCCS
+    val isLegacy2g = cell.registered && (cell.technology == "GSM" || cell.technology == "CDMA")
+
+    val cellIdStr = cell.cellId?.toString()
+    val correlated = anomalies.filter { finding ->
+        val ev = finding.technicalEvidence
+        val matchesCell = cellIdStr != null && ev.contains(cellIdStr)
+        val matchesServing = cell.registered && when (finding.type) {
+            CellAnomalyType.RESERVED_TEST_MCC_MNC -> cell.mcc != null && ev.contains("MCC: ${cell.mcc}")
+            CellAnomalyType.UNENCRYPTED_OR_NULL_CIPHER -> isUnencrypted || cell.technology == "GSM"
+            CellAnomalyType.FORCED_2G_DOWNGRADE -> cell.technology == "GSM" || cell.technology == "CDMA"
+            CellAnomalyType.ANOMALOUS_TAC_SHIFT,
+            CellAnomalyType.UNEXPECTED_COUNTRY_SHIFT,
+            CellAnomalyType.RAPID_HANDOVER_THRASHING -> true
+            else -> matchesCell
+        }
+        matchesCell || matchesServing
+    }
+
+    val intrinsicRisk = when {
+        isUnencrypted || isTestMcc -> CellAnomalyRiskLevel.CRITICAL_ANOMALY
+        isLegacy2g -> CellAnomalyRiskLevel.HIGH_ANOMALY
+        else -> CellAnomalyRiskLevel.NORMAL
+    }
+    val heuristicRisk = correlated.maxByOrNull { it.riskLevel.severityOrder }?.riskLevel ?: CellAnomalyRiskLevel.NORMAL
+    val finalRisk = if (intrinsicRisk.severityOrder >= heuristicRisk.severityOrder) intrinsicRisk else heuristicRisk
+
+    val notes = buildList {
+        if (isUnencrypted) add("Unencrypted air-interface (${entity?.cipheringAlgorithm ?: "A5/0 Null Cipher"})")
+        if (isTestMcc) add("Reserved / Test MCC broadcast (${cell.mcc})")
+        if (isLegacy2g && !isUnencrypted) add("Legacy 2G ${cell.technology} downgrade / weak ciphering")
+        correlated.forEach { add("${it.title} [${it.riskLevel.displayName}]") }
+    }.distinct()
+
+    val accent = when (finalRisk) {
+        CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
+        CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
+        CellAnomalyRiskLevel.ELEVATED_RISK -> PhosphorAmber
+        CellAnomalyRiskLevel.LOW_RISK, CellAnomalyRiskLevel.NORMAL -> null
+    }
+    val badge = when (finalRisk) {
+        CellAnomalyRiskLevel.CRITICAL_ANOMALY -> "IMSI CRITICAL"
+        CellAnomalyRiskLevel.HIGH_ANOMALY -> "HIGH IMSI RISK"
+        CellAnomalyRiskLevel.ELEVATED_RISK -> "ELEVATED"
+        CellAnomalyRiskLevel.LOW_RISK, CellAnomalyRiskLevel.NORMAL -> null
+    }
+    val cipherLabel = entity?.cipheringAlgorithm?.takeIf { it.isNotBlank() }
+        ?: if (entity?.isCipheringEncrypted != false && !isLegacy2g) "ENCRYPTED (NAS/AS)" else "A5/0 / LEGACY 2G"
+
+    return TowerImsiAssessment(
+        riskLevel = finalRisk,
+        accentColor = accent,
+        badgeLabel = badge,
+        findings = notes,
+        cipherLabel = cipherLabel
+    )
+}
 
 @Composable
 fun CellTowersScreen(
@@ -57,11 +140,31 @@ fun CellTowersScreen(
     onRefresh: () -> Unit,
     onStartRfBandScan: () -> Unit = {},
     onStopRfBandScan: () -> Unit = {},
+    cellAnomalies: List<CellAnomalyFinding> = emptyList(),
+    cellAnomalyRisk: CellAnomalyRiskLevel = CellAnomalyRiskLevel.NORMAL,
+    onNavigateToAnomalies: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val servingCell = state.cellular.servingCell
     val neighborCells = state.cellular.neighborCells
+    val servingAssessment = servingCell?.let { cell ->
+        val matchedEntity = state.cellEntities.firstOrNull {
+            (cell.cellId != null && it.cellId == cell.cellId) || (it.registered && it.technology == cell.technology)
+        }
+        assessTowerImsiRisk(cell, matchedEntity, cellAnomalies)
+    }
+    val neighborAssessments = neighborCells.map { cell ->
+        val matchedEntity = state.cellEntities.firstOrNull {
+            cell.cellId != null && it.cellId == cell.cellId && it.technology == cell.technology
+        }
+        assessTowerImsiRisk(cell, matchedEntity, cellAnomalies)
+    }
+    val highestTowerRisk = listOfNotNull(
+        cellAnomalyRisk,
+        servingAssessment?.riskLevel,
+        neighborAssessments.maxByOrNull { it.riskLevel.severityOrder }?.riskLevel
+    ).maxByOrNull { it.severityOrder } ?: CellAnomalyRiskLevel.NORMAL
 
     val infiniteTransition = rememberInfiniteTransition(label = "CellTowerPulse")
     val pulseAlpha by infiniteTransition.animateFloat(
@@ -118,9 +221,14 @@ fun CellTowersScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (servingCell != null) {
+                            if (servingCell != null || highestTowerRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) {
+                                val headerBeaconColor = when (highestTowerRisk) {
+                                    CellAnomalyRiskLevel.CRITICAL_ANOMALY -> PhosphorRed
+                                    CellAnomalyRiskLevel.HIGH_ANOMALY -> PhosphorOrange
+                                    else -> PhosphorPrimary
+                                }
                                 PulsingBeaconDot(
-                                    color = PhosphorPrimary,
+                                    color = headerBeaconColor,
                                     pulseAlpha = pulseAlpha,
                                     pulseScale = pulseScale
                                 )
@@ -151,6 +259,86 @@ fun CellTowersScreen(
                             tint = PhosphorPrimary,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                }
+            }
+
+            if (highestTowerRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) {
+                item {
+                    val isCritical = highestTowerRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY
+                    val alertAccent = if (isCritical) PhosphorRed else PhosphorOrange
+                    val primaryHeadline = cellAnomalies.maxByOrNull { it.riskLevel.severityOrder }?.title
+                        ?: servingAssessment?.findings?.firstOrNull()
+                        ?: "Suspicious cell broadcast or legacy downgrade detected"
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = alertAccent.copy(alpha = 0.12f + (pulseAlpha * 0.06f)),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.2.dp, alertAccent.copy(alpha = 0.62f + (pulseAlpha * 0.28f)), RoundedCornerShape(16.dp))
+                            .testTag("towers_imsi_alert_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(alertAccent.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isCritical) Icons.Default.CrisisAlert else Icons.Default.Warning,
+                                        contentDescription = if (isCritical) "Critical IMSI-Catcher Indicator" else "High Risk Cell Anomaly Indicator",
+                                        tint = alertAccent,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isCritical) "CRITICAL IMSI-CATCHER INDICATOR" else "HIGH CELLULAR ANOMALY RISK",
+                                        fontSize = 11.sp,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Black,
+                                        color = alertAccent,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = primaryHeadline,
+                                        fontSize = 11.sp,
+                                        color = PhosphorTextPrimary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = onNavigateToAnomalies,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("towers_imsi_inspect_button")
+                            ) {
+                                Text(
+                                    text = "ANOMALIES",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = alertAccent
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -218,11 +406,13 @@ fun CellTowersScreen(
             // Primary Serving Cell Card
             item {
                 if (servingCell != null) {
+                    val servingRiskAccent = servingAssessment?.accentColor
+                    val servingHeroAccent = servingRiskAccent ?: PhosphorPrimary
                     TacticalCard(
                         title = "Primary Serving Cell",
-                        subtitle = "Registered Base Station Telemetry",
-                        icon = Icons.Default.CellTower,
-                        status = EvidenceStatus.ACTIVE,
+                        subtitle = if (servingRiskAccent != null) "Suspicious Radio Posture Flagged" else "Registered Base Station Telemetry",
+                        icon = if (servingRiskAccent != null) Icons.Default.Warning else Icons.Default.CellTower,
+                        status = if (servingRiskAccent != null) EvidenceStatus.ERROR else EvidenceStatus.ACTIVE,
                         action = {
                             IconButton(
                                 onClick = {
@@ -243,7 +433,7 @@ fun CellTowersScreen(
                             }
                         }
                     ) {
-                        // Highlighted Hero Banner with Pulsing Link Indicator
+                        // Highlighted Hero Banner with Pulsing Link / Threat Indicator
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -251,14 +441,14 @@ fun CellTowersScreen(
                                 .background(
                                     Brush.horizontalGradient(
                                         colors = listOf(
-                                            PhosphorPrimary.copy(alpha = 0.12f),
+                                            servingHeroAccent.copy(alpha = 0.14f),
                                             PhosphorSurfaceElevated
                                         )
                                     )
                                 )
                                 .border(
-                                    width = 1.dp,
-                                    color = PhosphorPrimary.copy(alpha = 0.32f + (pulseAlpha * 0.25f)),
+                                    width = if (servingRiskAccent != null) 1.2.dp else 1.dp,
+                                    color = servingHeroAccent.copy(alpha = 0.36f + (pulseAlpha * 0.32f)),
                                     shape = RoundedCornerShape(14.dp)
                                 )
                                 .padding(12.dp),
@@ -269,25 +459,42 @@ fun CellTowersScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .padding(end = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     PulsingBeaconDot(
-                                        color = PhosphorPrimary,
+                                        color = servingHeroAccent,
                                         pulseAlpha = pulseAlpha,
                                         pulseScale = pulseScale
                                     )
                                     Text(
                                         text = "${servingCell.technology} · MCC ${servingCell.mcc ?: "---"} / MNC ${servingCell.mnc ?: "--"}",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = PhosphorPrimary,
+                                        color = servingHeroAccent,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                                if (servingAssessment?.badgeLabel != null && servingRiskAccent != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(servingRiskAccent.copy(alpha = 0.2f))
+                                            .border(0.8.dp, servingRiskAccent.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = servingAssessment.badgeLabel,
+                                            fontSize = 9.sp,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Black,
+                                            color = servingRiskAccent
+                                        )
+                                    }
                                 }
                                 servingCell.channelNumber?.let {
                                     Text(
@@ -308,8 +515,27 @@ fun CellTowersScreen(
                                     text = servingCell.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    color = PhosphorPrimary,
+                                    color = servingHeroAccent,
                                     fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        if (servingAssessment != null && servingAssessment.findings.isNotEmpty() && servingRiskAccent != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(servingRiskAccent.copy(alpha = 0.12f))
+                                    .border(0.9.dp, servingRiskAccent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = servingAssessment.findings.joinToString("\n• ", prefix = "• "),
+                                    fontSize = 11.sp,
+                                    color = PhosphorTextPrimary
                                 )
                             }
                         }
@@ -351,6 +577,13 @@ fun CellTowersScreen(
                                 .border(0.8.dp, PhosphorBorderSubtle, RoundedCornerShape(12.dp))
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
+                            servingAssessment?.let { assessment ->
+                                TelemetryRow(
+                                    "Air Ciphering",
+                                    assessment.cipherLabel,
+                                    accentColor = assessment.accentColor ?: PhosphorSecondaryGreen
+                                )
+                            }
                             servingCell.rsrp?.let { TelemetryRow("RSRP (Reference Power)", "$it dBm") }
                             servingCell.rsrq?.let { TelemetryRow("RSRQ (Signal Quality)", "$it dB") }
                             servingCell.sinr?.let { TelemetryRow("SINR (Interference Ratio)", "$it dB") }
@@ -416,16 +649,26 @@ fun CellTowersScreen(
             } else {
                 itemsIndexed(neighborCells) { index, cell ->
                     val isSelected = selectedCell == cell
+                    val assessment = neighborAssessments.getOrNull(index)
+                    val riskAccent = assessment?.accentColor
+                    val isRiskFlagged = assessment != null &&
+                        assessment.riskLevel.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder &&
+                        riskAccent != null
+
                     val animatedContainerColor by animateColorAsState(
-                        targetValue = if (isSelected) PhosphorSurfaceElevated else PhosphorSurface,
+                        targetValue = when {
+                            isRiskFlagged -> riskAccent!!.copy(alpha = 0.1f)
+                            isSelected -> PhosphorSurfaceElevated
+                            else -> PhosphorSurface
+                        },
                         animationSpec = tween(durationMillis = 240),
                         label = "NeighborContainer"
                     )
                     val animatedBorderColor by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            PhosphorCyan.copy(alpha = 0.55f + (pulseAlpha * 0.35f))
-                        } else {
-                            PhosphorBorder.copy(alpha = 0.72f)
+                        targetValue = when {
+                            isRiskFlagged -> riskAccent!!.copy(alpha = 0.58f + (pulseAlpha * 0.34f))
+                            isSelected -> PhosphorCyan.copy(alpha = 0.55f + (pulseAlpha * 0.35f))
+                            else -> PhosphorBorder.copy(alpha = 0.72f)
                         },
                         animationSpec = tween(durationMillis = 240),
                         label = "NeighborBorder"
@@ -436,16 +679,17 @@ fun CellTowersScreen(
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .border(
-                                width = if (isSelected) 1.3.dp else 0.9.dp,
+                                width = if (isSelected || isRiskFlagged) 1.3.dp else 0.9.dp,
                                 color = animatedBorderColor,
                                 shape = RoundedCornerShape(16.dp)
                             )
                             .clip(RoundedCornerShape(16.dp))
                             .clickable(onClickLabel = "Inspect neighbor tower #${index + 1}") {
                                 onSelectCell(if (isSelected) null else cell)
-                            },
+                            }
+                            .testTag("towers_neighbor_card_$index"),
                         colors = CardDefaults.elevatedCardColors(containerColor = animatedContainerColor),
-                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (isSelected) 6.dp else 3.dp),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (isSelected || isRiskFlagged) 6.dp else 3.dp),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
@@ -461,9 +705,9 @@ fun CellTowersScreen(
                                         .weight(1f)
                                         .padding(end = 8.dp)
                                 ) {
-                                    if (isSelected) {
+                                    if (isRiskFlagged || isSelected) {
                                         PulsingBeaconDot(
-                                            color = PhosphorCyan,
+                                            color = if (isRiskFlagged) riskAccent!! else PhosphorCyan,
                                             pulseAlpha = pulseAlpha,
                                             pulseScale = pulseScale
                                         )
@@ -471,22 +715,22 @@ fun CellTowersScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(PhosphorCyan.copy(alpha = 0.14f))
-                                            .border(0.7.dp, PhosphorCyan.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                                            .background((riskAccent ?: PhosphorCyan).copy(alpha = 0.14f))
+                                            .border(0.7.dp, (riskAccent ?: PhosphorCyan).copy(alpha = 0.45f), RoundedCornerShape(8.dp))
                                             .padding(horizontal = 7.dp, vertical = 3.dp)
                                     ) {
                                         Text(
-                                            text = "#${index + 1}",
+                                            text = if (isRiskFlagged && assessment?.badgeLabel != null) assessment.badgeLabel else "#${index + 1}",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontFamily = JetBrainsMonoFontFamily,
-                                            color = PhosphorCyan,
+                                            color = riskAccent ?: PhosphorCyan,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                     Text(
                                         text = "${cell.technology} (MCC ${cell.mcc ?: "---"} / MNC ${cell.mnc ?: "--"})",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = PhosphorTextPrimary,
+                                        color = riskAccent ?: PhosphorTextPrimary,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -500,14 +744,14 @@ fun CellTowersScreen(
                                     Text(
                                         text = cell.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = PhosphorCyan,
+                                        color = riskAccent ?: PhosphorCyan,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Icon(
                                         imageVector = if (isSelected) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                         contentDescription = if (isSelected) "Collapse tower details" else "Expand tower details",
-                                        tint = if (isSelected) PhosphorCyan else PhosphorTextSecondary,
+                                        tint = riskAccent ?: if (isSelected) PhosphorCyan else PhosphorTextSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -545,11 +789,36 @@ fun CellTowersScreen(
                                         .fillMaxWidth()
                                         .padding(top = 12.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(PhosphorBgSecondary.copy(alpha = 0.8f))
-                                        .border(0.8.dp, PhosphorCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                        .background(PhosphorBgSecondary.copy(alpha = 0.85f))
+                                        .border(0.9.dp, (riskAccent ?: PhosphorCyan).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                                         .padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
+                                    if (isRiskFlagged && assessment != null && assessment.findings.isNotEmpty()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = 6.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(riskAccent!!.copy(alpha = 0.14f))
+                                                .border(0.8.dp, riskAccent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                                .padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = assessment.badgeLabel ?: "ANOMALY INDICATOR",
+                                                fontSize = 10.sp,
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Black,
+                                                color = riskAccent
+                                            )
+                                            Text(
+                                                text = assessment.findings.joinToString("\n• ", prefix = "• "),
+                                                fontSize = 10.sp,
+                                                color = PhosphorTextPrimary
+                                            )
+                                        }
+                                    }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -560,7 +829,7 @@ fun CellTowersScreen(
                                             fontSize = 10.sp,
                                             fontFamily = JetBrainsMonoFontFamily,
                                             fontWeight = FontWeight.Bold,
-                                            color = PhosphorCyan
+                                            color = riskAccent ?: PhosphorCyan
                                         )
                                         SignalStrengthBar(
                                             signalDbm = cell.signalDbm,
@@ -570,6 +839,13 @@ fun CellTowersScreen(
                                     HorizontalDivider(color = PhosphorBorderSubtle, modifier = Modifier.padding(vertical = 4.dp))
                                     TelemetryRow("Band / Channel", getBandDescription(cell.technology, cell.channelNumber))
                                     TelemetryRow("TAC / LAC", cell.areaCode?.toString() ?: "UNAVAILABLE")
+                                    assessment?.let {
+                                        TelemetryRow(
+                                            "Air Ciphering",
+                                            it.cipherLabel,
+                                            accentColor = it.accentColor ?: PhosphorSecondaryGreen
+                                        )
+                                    }
                                     cell.rsrp?.let { TelemetryRow("RSRP", "$it dBm") }
                                     cell.rsrq?.let { TelemetryRow("RSRQ", "$it dB") }
                                     cell.sinr?.let { TelemetryRow("SINR", "$it dB") }
@@ -586,7 +862,7 @@ fun CellTowersScreen(
                                             copyToClipboard(context, "Neighbor Tower Telemetry", info)
                                         },
                                         shape = RoundedCornerShape(10.dp),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.5f)),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, (riskAccent ?: PhosphorCyan).copy(alpha = 0.55f)),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .minimumInteractiveComponentSize()
@@ -595,7 +871,7 @@ fun CellTowersScreen(
                                         Icon(
                                             imageVector = Icons.Default.ContentCopy,
                                             contentDescription = null,
-                                            tint = PhosphorCyan,
+                                            tint = riskAccent ?: PhosphorCyan,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
@@ -603,7 +879,7 @@ fun CellTowersScreen(
                                             text = "COPY TOWER TELEMETRY",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = PhosphorCyan
+                                            color = riskAccent ?: PhosphorCyan
                                         )
                                     }
                                 }
