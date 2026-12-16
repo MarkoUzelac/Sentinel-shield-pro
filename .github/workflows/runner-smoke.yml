@@ -1,0 +1,27 @@
+name: Runner admission smoke test
+
+on:
+  push:
+    branches:
+      - "work/v1.0.4-release-validation-2026-12-17"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-smoke:
+    name: Verify GitHub-hosted runner admission
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm job graph and runner startup
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "RUNNER_SMOKE=started"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          echo "GITHUB_SHA=$GITHUB_SHA"
+          test "$RUNNER_OS" = "Linux"
+          echo "RUNNER_SMOKE=passed"
