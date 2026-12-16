@@ -104,3 +104,16 @@ Neither proves absence of vulnerabilities or correctness of telemetry.
 
 VirusTotal or another static scan is supplementary evidence, not a
 replacement for source review, automated testing or physical-device checks.
+
+
+## 8. Hosted-runner admission recheck — 2026-12-16
+
+A minimal checkout-free Ubuntu hosted-runner diagnostic completed successfully:
+
+- Workflow: **Runner admission diagnostic**
+- Run: https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/runs/49684665194
+- Commit: `78f9947c548699fe967ade95d00743abe6487ef6`
+- Job: `Hosted runner admission probe`
+- Result: `success`; the shell step executed and printed the runner metadata.
+
+This proves that a GitHub-hosted runner could be admitted for this repository at the time of this probe. It does not prove Android build, tests, lint, CodeQL or Linkex review have passed. The Android workflow must be triggered again on the exact release-candidate head and its real job results inspected before release approval.
