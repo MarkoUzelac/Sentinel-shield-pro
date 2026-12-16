@@ -18,12 +18,12 @@ Termux on the phone can be used to SSH into this Linux runner, but Android/Termu
 ## Commands
 
 ```bash
-./scripts/runner/sentinel-ci.sh setup
-./scripts/runner/sentinel-ci.sh test
-./scripts/runner/sentinel-ci.sh release 1.0.4
-./scripts/runner/sentinel-ci.sh deploy 1.0.4
+bash scripts/runner/sentinel-ci.sh setup
+bash scripts/runner/sentinel-ci.sh test
+bash scripts/runner/sentinel-ci.sh release 1.0.4
+bash scripts/runner/sentinel-ci.sh deploy 1.0.4
 # Or build, verify and deploy in one invocation:
-./scripts/runner/sentinel-ci.sh all 1.0.4
+bash scripts/runner/sentinel-ci.sh all 1.0.4
 ```
 
 ## Signing environment
