@@ -86,6 +86,32 @@ class CellAnomalyDetectorTest {
     }
 
     @Test
+    fun testSharedInternationalMcc901_isNotTreatedAsTestNetwork() {
+        val now = System.currentTimeMillis()
+        val cells = listOf(
+            CellEntity.observation(
+                id = 1L,
+                cellId = 2901L,
+                mcc = "901",
+                mnc = "18",
+                technology = "LTE",
+                signalStrength = -82,
+                timestamp = now,
+                areaCode = 4321,
+                registered = true,
+                isCipheringEncrypted = true,
+                cipheringAlgorithm = "AES_128"
+            )
+        )
+
+        val findings = detector.evaluateCellHistory(cells)
+        assertTrue(
+            "MCC 901 is a shared international assignment, not a reserved test network",
+            findings.none { it.type == CellAnomalyType.RESERVED_TEST_MCC_MNC }
+        )
+    }
+
+    @Test
     fun testTacMutationOnSameCellId_triggersCriticalAnomaly() {
         val now = System.currentTimeMillis()
         val cells = listOf(

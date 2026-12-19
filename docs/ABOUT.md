@@ -18,9 +18,10 @@ Sentinel Shield PRO provides diagnostic observations and heuristic indicators. I
 
 ## Release verification
 - **Release status:** No verified production release is currently published.
-- **Source repository:** Private.
+- **Source repository:** Public at https://github.com/MarkoUzelac/Sentinel-shield-pro.
+- **Current test download:** the 1.0.5 debug APK is documented on [download.html](../download.html). It is a debug-signed test build, not a production release.
 - **Distribution rule:** Only an owner-approved, production-signed APK/AAB with verified signatures and SHA-256 checksums may be presented as an official release.
-- **Debug builds:** CI-only validation artifacts; never production downloads.
+- **Debug builds:** test artifacts only; never production downloads.
 
 ## Verification references
 - [Android CI](.github/workflows/android-ci.yml)

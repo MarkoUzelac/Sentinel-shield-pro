@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -42,13 +43,14 @@ import com.uzylabs.sentinelshield.prosec.viewmodel.SentinelViewModel
 enum class SentinelTab(
     val title: String,
     val icon: ImageVector,
+    val iconRes: Int,
     val testTag: String
 ) {
-    DASHBOARD("Dashboard", Icons.Default.Dashboard, "nav_dashboard"),
-    RADAR("Radar", Icons.Default.Radar, "nav_radar"),
-    MAP("Map", Icons.Default.Map, "nav_map"),
-    INTELLIGENCE("Intel", Icons.Default.CellTower, "nav_intelligence"),
-    SETTINGS("Command", Icons.Default.Shield, "nav_settings")
+    DASHBOARD("Dashboard", Icons.Default.Dashboard, R.drawable.ic_feature_dashboard, "nav_dashboard"),
+    RADAR("Radar", Icons.Default.Radar, R.drawable.ic_feature_rf_band_scan, "nav_radar"),
+    MAP("Map", Icons.Default.Map, R.drawable.ic_feature_location_privacy, "nav_map"),
+    INTELLIGENCE("Intel", Icons.Default.CellTower, R.drawable.ic_feature_sim_guard, "nav_intelligence"),
+    SETTINGS("Command", Icons.Default.Shield, R.drawable.ic_feature_privacy_shield, "nav_settings")
 }
 
 enum class IntelligenceSubTab(val label: String) {
@@ -439,7 +441,14 @@ fun SentinelMainApp(
                     NavigationBarItem(
                         selected = isSelected,
                         onClick = { currentTab = tab },
-                        icon = { Icon(tab.icon, contentDescription = tab.title, modifier = Modifier.size(21.dp)) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(tab.iconRes),
+                                contentDescription = tab.title,
+                                modifier = Modifier.size(21.dp),
+                                tint = Color.Unspecified
+                            )
+                        },
                         label = {
                             Text(
                                 text = tab.title,

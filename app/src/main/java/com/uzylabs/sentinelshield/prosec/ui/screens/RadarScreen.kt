@@ -59,7 +59,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val TEST_IMSI_MCCS = setOf("001", "000", "999", "901")
+private val TEST_IMSI_MCCS = setOf("001", "000", "999")
 private val UNENCRYPTED_CIPHERS = setOf("A5/0", "NULL", "NONE", "UNENCRYPTED")
 
 /**

@@ -77,8 +77,8 @@ class Release104FeaturesTest {
     @Test
     fun buildConfig_matchesVersion104AndCanonicalPackageId() {
         assertEquals("com.uzylabs.sentinelshield.prosec", BuildConfig.APPLICATION_ID)
-        assertEquals("1.0.4", BuildConfig.VERSION_NAME)
-        assertEquals(10004, BuildConfig.VERSION_CODE)
+        assertEquals("1.0.5", BuildConfig.VERSION_NAME)
+        assertEquals(10005, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -137,7 +137,7 @@ class Release104FeaturesTest {
         assertTrue(jsonArtifact.file.exists())
         assertEquals("JSON", jsonArtifact.format)
         val jsonBody = jsonArtifact.file.readText()
-        assertTrue(jsonBody.contains("\"appVersion\": \"1.0.4\""))
+        assertTrue(jsonBody.contains("\"appVersion\": \"1.0.5\""))
         assertTrue(jsonBody.contains("998877"))
         assertEquals(ForensicDataExporter.computeSha256(jsonBody), jsonArtifact.sha256Checksum)
     }

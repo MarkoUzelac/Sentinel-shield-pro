@@ -70,7 +70,7 @@ data class CellAnomalyFinding(
  * Audits persisted cell telemetry history from Room to detect:
  * 1. Rapid handover thrashing (ping-pong switching between towers).
  * 2. TAC/LAC mutation on identical Cell IDs (spoofed tower / IMSI catcher signature).
- * 3. Reserved or test MCC/MNC codes (001, 999, 000, 901) broadcast on serving cells.
+ * 3. Reserved or test MCC codes (001, 999, 000) broadcast on serving cells. MCC 901 is a shared international assignment and is not treated as a test network.
  * 4. Unexpected country shifts without extended offline transition.
  * 5. Unexpected sudden signal drops (>25 dBm plunge) and forced 4G/5G -> 2G GSM downgrade.
  *
@@ -151,7 +151,7 @@ class CellAnomalyDetector(
 
     private fun detectTestOrReservedMccMnc(cells: List<CellEntity>): List<CellAnomalyFinding> {
         val findings = mutableListOf<CellAnomalyFinding>()
-        val testMccs = setOf("001", "000", "999", "901")
+        val testMccs = setOf("001", "000", "999")
 
         cells.filter { it.registered }.forEach { cell ->
             val mcc = cell.mcc?.trim()
@@ -163,7 +163,7 @@ class CellAnomalyDetector(
                     type = CellAnomalyType.RESERVED_TEST_MCC_MNC,
                     riskLevel = CellAnomalyRiskLevel.CRITICAL_ANOMALY,
                     title = "Reserved / Test MCC Detected ($mcc)",
-                    description = "Device registered to cell tower broadcasting test MCC $mcc (MNC: $mnc). Legitimate public operators never broadcast test MCCs.",
+                    description = "Device registered to a cell broadcasting reserved or test MCC $mcc (MNC: $mnc). This is a heuristic indicator and is not proof of a rogue base station.",
                     technicalEvidence = "Cell ID: ${cell.cellId}, Tech: ${cell.technology}, MCC: $mcc, MNC: $mnc, Signal: ${cell.signalStrength} dBm",
                     recommendedAction = "Verify location immediately. Switch to Airplane mode if in an unexpected or sensitive area.",
                     timestampMs = cell.timestamp
@@ -189,7 +189,7 @@ class CellAnomalyDetector(
                     title = "Tracking Area Mutation on Same Cell ID",
                     description = "Cell ID $cellId has been observed broadcasting multiple disparate TAC/LAC codes (${distinctAreaCodes.joinToString(", ")}). Real physical cell towers belong to a static tracking area.",
                     technicalEvidence = "Cell ID: $cellId, Observed TACs: $distinctAreaCodes, Tech: ${latest.technology}, Timestamp: ${latest.timestamp}",
-                    recommendedAction = "High probability of IMSI catcher or rogue base station clone. Monitor radio stability and avoid transmitting unencrypted sensitive data.",
+                    recommendedAction = "Treat this as an unverified cellular indicator. Recheck the serving cell, and avoid treating the observation as confirmed surveillance.",
                     timestampMs = latest.timestamp
                 )
             }

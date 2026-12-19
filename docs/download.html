@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sentinel Shield PRO 1.0.5 download</title>
+  <meta name="description" content="Download and install instructions for the Sentinel Shield PRO 1.0.5 debug test build.">
+  <link rel="icon" href="../sentinel_shield_pro_icon_pack/favicon/favicon-48.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080C0A;
+      --surface: #101713;
+      --raised: #17221B;
+      --text: #E8F2EC;
+      --muted: #A6EFC0;
+      --accent: #65FF9A;
+      --cyan: #36DCE8;
+      --warn: #FFC66D;
+      --line: #294536;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    main { width: min(920px, calc(100% - 32px)); margin: 0 auto; padding: 32px 0 64px; }
+    header { display: flex; gap: 16px; align-items: center; }
+    header img { width: 72px; height: 72px; }
+    h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.6rem); letter-spacing: 0.02em; }
+    .eyebrow { color: var(--accent); text-transform: uppercase; letter-spacing: 0.16em; font-size: 0.78rem; margin: 0 0 6px; }
+    .lead { color: var(--muted); max-width: 68ch; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 20px;
+      margin-top: 20px;
+    }
+    .warn { border-color: #6d5420; background: #1a160c; color: #ffe7b0; }
+    a.button {
+      display: inline-block;
+      margin: 8px 8px 0 0;
+      background: var(--accent);
+      color: #082012;
+      text-decoration: none;
+      font-weight: 700;
+      padding: 12px 16px;
+      border-radius: 10px;
+    }
+    a.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+    code, .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.92em; }
+    dl { display: grid; grid-template-columns: 180px 1fr; gap: 8px 16px; }
+    dt { color: var(--muted); }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    ol, ul { padding-left: 1.2rem; }
+    @media (max-width: 640px) {
+      dl { grid-template-columns: 1fr; }
+      header { align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="../app/src/main/res/drawable-nodpi/ic_sentinel_mark.png" alt="Sentinel Shield PRO mark">
+      <div>
+        <p class="eyebrow">UZY Labs · Android</p>
+        <h1>Sentinel Shield PRO</h1>
+      </div>
+    </header>
+    <p class="lead">Download page for version 1.0.5. This build is a debug-signed test APK. It is not a production release.</p>
+
+    <section class="card warn">
+      <strong>Before you install.</strong>
+      A debug APK is for testing on a device you control. It will not update an installation signed with a different certificate. No production-signed 1.0.5 APK is published from this page.
+    </section>
+
+    <section class="card">
+      <h2>Download</h2>
+      <p>
+        <a class="button" href="../release/SentinelShieldPRO-1.0.5-debug.apk">Download 1.0.5 debug APK</a>
+        <a class="button secondary" href="../release/SHA256SUMS-1.0.5-debug.txt">SHA-256 checksum</a>
+        <a class="button secondary" href="DOWNLOAD.md">Text instructions</a>
+        <a class="button secondary" href="../download.html">Main download page</a>
+      </p>
+      <dl>
+        <dt>Package</dt><dd class="mono">com.uzylabs.sentinelshield.prosec</dd>
+        <dt>Version</dt><dd>1.0.5 (versionCode 10005)</dd>
+        <dt>Android</dt><dd>7.0 or newer (API 24+)</dd>
+        <dt>File</dt><dd class="mono">release/SentinelShieldPRO-1.0.5-debug.apk</dd>
+        <dt>SHA-256</dt><dd class="mono" id="sha">859d7e5e90748c6bc8fdbcf562a0d21d22b64505e7e22bcffebe1c04357a8a12</dd>
+        <dt>Signer</dt><dd>Android Debug. Not the production release key.</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Install on a phone</h2>
+      <ol>
+        <li>Download the APK and the checksum file.</li>
+        <li>Confirm the SHA-256 of the APK matches the checksum file.</li>
+        <li>On the phone, allow installs from the browser or file manager you used, for this install only.</li>
+        <li>Open the APK and install Sentinel Shield PRO.</li>
+        <li>Turn “install unknown apps” off again.</li>
+        <li>Open the app and grant only the permissions for the checks you want to run.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>What the app shows</h2>
+      <ul>
+        <li><strong>Dashboard</strong> summarizes device posture and recent findings.</li>
+        <li><strong>Radar</strong> plots nearby wireless and cellular observations.</li>
+        <li><strong>Map</strong> shows GNSS status and cell observations that have usable coordinates.</li>
+        <li><strong>Intel</strong> covers cell towers, signal history, anomalies, GNSS, Bluetooth, and related checks.</li>
+        <li><strong>Command</strong> holds VPN, permissions, notifications, audio, and evidence export.</li>
+      </ul>
+      <p>Cellular identity, Wi-Fi scans, and Bluetooth scans depend on the phone, Android version, carrier, and granted permissions. If a permission is denied, the app should show that data as unavailable.</p>
+    </section>
+
+    <section class="card">
+      <h2>How to read an alert</h2>
+      <p>A cellular or wireless alert is a heuristic indicator. It is not proof of an IMSI catcher, spyware, or another person monitoring the phone. MCC 901 is a shared international assignment and is not treated as a test network in 1.0.5. Missing telemetry is unavailable, not a clean result.</p>
+    </section>
+
+    <section class="card">
+      <h2>Permissions</h2>
+      <ul>
+        <li>Location: GNSS readings and cell or Wi-Fi observations that Android ties to location.</li>
+        <li>Phone state: serving-cell details exposed by Android.</li>
+        <li>Nearby devices / Bluetooth: BLE scan results on supported Android versions.</li>
+        <li>Notifications: foreground scan and alert notices.</li>
+        <li>VPN consent: only if you start the local VPN profile.</li>
+      </ul>
+      <p>The app does not request phone numbers or SMS. Core scans stay on the device unless you explicitly export a report or start an optional online lookup.</p>
+    </section>
+  </main>
+</body>
+</html>

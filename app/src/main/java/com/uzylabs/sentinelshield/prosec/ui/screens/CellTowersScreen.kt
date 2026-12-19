@@ -54,7 +54,7 @@ import com.uzylabs.sentinelshield.prosec.ui.components.*
 import com.uzylabs.sentinelshield.prosec.ui.theme.*
 import java.util.Locale
 
-private val TOWER_TEST_IMSI_MCCS = setOf("001", "000", "999", "901")
+private val TOWER_TEST_IMSI_MCCS = setOf("001", "000", "999")
 private val TOWER_UNENCRYPTED_CIPHERS = setOf("A5/0", "NULL", "NONE", "UNENCRYPTED")
 
 private data class TowerImsiAssessment(

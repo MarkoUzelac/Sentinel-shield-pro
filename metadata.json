@@ -1,7 +1,7 @@
 {
   "name": "Sentinel Shield PRO",
   "description": "Android security diagnostics for cellular, Wi-Fi, Bluetooth, GNSS, and WireGuard network telemetry.",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "author": "Marko Uzelac",
   "license": "MIT",
   "homepage": "https://github.com/MarkoUzelac/Sentinel-shield-pro",

@@ -41,7 +41,7 @@ val versionCodeOverride = providers.gradleProperty("VERSION_CODE")
 
 val resolvedVersionName = versionNameOverride
   .orElse(gitVersionName.filter { it.isNotEmpty() })
-  .orElse("1.0.4")
+  .orElse("1.0.5")
 
 val resolvedVersionCode = providers.provider {
   val codeRaw = versionCodeOverride.orNull

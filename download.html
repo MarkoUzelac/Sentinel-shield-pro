@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download Sentinel Shield PRO 1.0.5</title>
+  <meta name="description" content="Download, verify, and install the Sentinel Shield PRO 1.0.5 debug test APK.">
+  <link rel="icon" href="sentinel_shield_pro_icon_pack/favicon/favicon-48.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080C0A;
+      --surface: #101713;
+      --text: #E8F2EC;
+      --muted: #A6EFC0;
+      --accent: #65FF9A;
+      --line: #294536;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    main { width: min(920px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 64px; }
+    header { display: flex; gap: 16px; align-items: center; }
+    header img { width: 72px; height: 72px; }
+    h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.5rem); }
+    h2 { margin-top: 0; }
+    .eyebrow { color: var(--accent); text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.78rem; margin: 0 0 6px; }
+    .lead { color: var(--muted); max-width: 68ch; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-top: 18px; }
+    .warn { border-color: #6d5420; background: #1a160c; color: #ffe7b0; }
+    a.button {
+      display: inline-block;
+      margin: 8px 8px 0 0;
+      background: var(--accent);
+      color: #082012;
+      text-decoration: none;
+      font-weight: 700;
+      padding: 12px 16px;
+      border-radius: 10px;
+    }
+    a.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; overflow-wrap: anywhere; }
+    dl { display: grid; grid-template-columns: 170px 1fr; gap: 8px 16px; }
+    dt { color: var(--muted); }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    img.shot { width: 100%; max-width: 280px; border-radius: 12px; border: 1px solid var(--line); }
+    .shots { display: flex; flex-wrap: wrap; gap: 12px; }
+    @media (max-width: 640px) {
+      dl { grid-template-columns: 1fr; }
+      header { align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="app/src/main/res/drawable-nodpi/ic_sentinel_mark.png" alt="Sentinel Shield PRO mark">
+      <div>
+        <p class="eyebrow">UZY Labs · Android</p>
+        <h1>Sentinel Shield PRO</h1>
+      </div>
+    </header>
+    <p class="lead">Download page for version 1.0.5. The file below is a debug-signed test APK for a phone you control. It is not a production release.</p>
+
+    <section class="card warn">
+      <strong>Install only after the checksum matches.</strong>
+      This APK is signed with the Android debug certificate. It will not update an installation signed with a different key. No production-signed 1.0.5 APK is offered on this page.
+    </section>
+
+    <section class="card" id="download">
+      <h2>Download</h2>
+      <p>
+        <a class="button" href="release/SentinelShieldPRO-1.0.5-debug.apk" download>Download 1.0.5 debug APK</a>
+        <a class="button secondary" href="release/SHA256SUMS-1.0.5-debug.txt">SHA-256 checksum</a>
+        <a class="button secondary" href="docs/DOWNLOAD.md">Text instructions</a>
+        <a class="button secondary" href="README.md">Full user guide</a>
+      </p>
+      <dl>
+        <dt>Package</dt><dd><code>com.uzylabs.sentinelshield.prosec</code></dd>
+        <dt>Version</dt><dd>1.0.5 · versionCode 10005</dd>
+        <dt>Android</dt><dd>7.0 or newer (API 24+)</dd>
+        <dt>Size</dt><dd>91,028,673 bytes</dd>
+        <dt>SHA-256</dt><dd><code>859d7e5e90748c6bc8fdbcf562a0d21d22b64505e7e22bcffebe1c04357a8a12</code></dd>
+        <dt>Signer</dt><dd>CN=Android Debug · certificate SHA-256 <code>8ee04b7a7bad02422e11b2a38e59b88036d5614f0de149fa2744d9a936ba671a</code></dd>
+        <dt>Checks</dt><dd>APK Signature Scheme v2 verified, ZIP aligned, package and version confirmed with aapt.</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Install</h2>
+      <ol>
+        <li>Download the APK and the checksum file.</li>
+        <li>On Linux or macOS, run <code>sha256sum -c SHA256SUMS-1.0.5-debug.txt</code> in the folder that contains the APK.</li>
+        <li>On Windows PowerShell, run <code>Get-FileHash .\SentinelShieldPRO-1.0.5-debug.apk -Algorithm SHA256</code> and compare the hash.</li>
+        <li>Open the APK on the phone. Allow installs from that browser or file manager for this install.</li>
+        <li>Install Sentinel Shield PRO, then turn unknown-app installs off again.</li>
+        <li>Open the app. Complete the permission wizard for the checks you want to run.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>What you can do in the app</h2>
+      <ul>
+        <li><strong>Dashboard</strong> shows device posture and recent findings.</li>
+        <li><strong>Radar</strong> plots nearby wireless and cellular observations.</li>
+        <li><strong>Map</strong> shows GNSS status and cell observations that have usable coordinates.</li>
+        <li><strong>Intel</strong> covers towers, signal stream, anomalies, GNSS, Bluetooth, Wi-Fi, signal history, network audit, and security review.</li>
+        <li><strong>Command</strong> covers system settings, VPN, evidence export, alerts, audio, and permissions.</li>
+      </ul>
+      <p>Cellular identity, Wi-Fi scans, and Bluetooth scans depend on the phone, Android version, carrier, and granted permissions. Denied permission or missing hardware is shown as unavailable.</p>
+      <div class="shots">
+        <img class="shot" src="docs/screenshots/screenshot_4_dashboard.png" alt="Dashboard screen">
+        <img class="shot" src="docs/screenshots/screenshot_5_radar.png" alt="Radar screen">
+        <img class="shot" src="docs/screenshots/screenshot_8_cell_intel.png" alt="Cell intelligence screen">
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>How to read an alert</h2>
+      <p>A cellular or wireless alert is a heuristic indicator. It is not proof of an IMSI catcher, spyware, or another person monitoring the phone. In 1.0.5, MCC 901 is treated as a shared international assignment, not as a test network. A quiet screen means no configured rule matched the data that was available. It does not prove the phone is clean.</p>
+    </section>
+
+    <section class="card">
+      <h2>Limits of this build</h2>
+      <ul>
+        <li>This debug APK was checked with unit tests, lint, packaging, signature, and checksum tools.</li>
+        <li>It has not been install-tested on a physical phone in this update.</li>
+        <li>Firebase AI analysis and cloud sync stay unavailable unless a build includes <code>google-services.json</code>. This repository build does not include that file.</li>
+        <li>A VPN protects eligible traffic while connected. It does not make the phone anonymous.</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>
