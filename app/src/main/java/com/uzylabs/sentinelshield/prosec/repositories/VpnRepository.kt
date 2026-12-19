@@ -29,6 +29,7 @@ import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
 import com.wireguard.crypto.KeyPair
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,7 +69,11 @@ class VpnRepository(
     private val assetTemplateReader: ((String) -> String)? = null,
     private val autoProvisionInInit: Boolean = true
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        // Log or handle uncaught coroutine exceptions to avoid silent failures
+        android.util.Log.e("VpnRepository", "Uncaught coroutine exception", throwable)
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
     private val prefKeyConfig = "wg_raw_config"
     private val prefKeyOrigin = "wg_profile_origin"
 

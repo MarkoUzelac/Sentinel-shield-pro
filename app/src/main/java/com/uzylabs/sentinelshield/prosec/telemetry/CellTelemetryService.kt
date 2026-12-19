@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat
 import com.uzylabs.sentinelshield.prosec.MainActivity
 import com.uzylabs.sentinelshield.prosec.model.CellSignalMetric
 import com.uzylabs.sentinelshield.prosec.model.CellularSnapshot
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,7 +62,10 @@ import java.util.concurrent.Executors
  */
 class CellTelemetryService : Service() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        android.util.Log.e("CellTelemetryService", "Uncaught coroutine exception", throwable)
+    }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + exceptionHandler)
     private val telephonyExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val stateMutex = Mutex()
 
@@ -181,8 +185,9 @@ class CellTelemetryService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        runCatching {
-            runBlocking {
+        // Avoid runBlocking on the main thread; do cleanup asynchronously then cancel.
+        serviceScope.launch {
+            runCatching {
                 stateMutex.withLock {
                     isStopping = true
                     stopActiveMonitoringLocked()
