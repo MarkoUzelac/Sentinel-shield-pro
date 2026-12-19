@@ -1,12 +1,10 @@
 name: Android CI
 
+# Restricted to manual runs only.
+# Automatic builds on main/PR are handled by the canonical release.yml
+# to avoid runner overload and startup_failure.
+
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
