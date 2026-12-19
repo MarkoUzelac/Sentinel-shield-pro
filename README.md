@@ -26,8 +26,9 @@ The current installable file in this repository is the **1.0.5 debug test APK**.
 | [Install guide](docs/DOWNLOAD.md) | Plain-text download and install instructions |
 | [SentinelShieldPRO-1.0.5-debug.apk](release/SentinelShieldPRO-1.0.5-debug.apk) | Debug APK, 91,028,673 bytes |
 | [SHA256SUMS-1.0.5-debug.txt](release/SHA256SUMS-1.0.5-debug.txt) | Checksum for that APK |
-| [GitHub file page](https://github.com/MarkoUzelac/Sentinel-shield-pro/raw/main/release/SentinelShieldPRO-1.0.5-debug.apk) | Direct download after this commit is on `main` |
 | [Release notes](RELEASE_NOTES.md) | What changed in 1.0.5 |
+
+Open `download.html` from the repository root, or download the APK from `release/SentinelShieldPRO-1.0.5-debug.apk`.
 
 - Package: `com.uzylabs.sentinelshield.prosec`
 - Version name: `1.0.5`
@@ -53,7 +54,7 @@ Get-FileHash .\SentinelShieldPRO-1.0.5-debug.apk -Algorithm SHA256
 
 The hash must be `859d7e5e90748c6bc8fdbcf562a0d21d22b64505e7e22bcffebe1c04357a8a12`.
 
-The older catalogue site `https://sentinel-shield-pro-download.pages.dev/` currently returns HTTP 404. Use the download page in this repository.
+The older catalogue site `https://sentinel-shield-pro-download.pages.dev/` currently returns HTTP 404. Use `download.html` in this repository. The public GitHub repository `MarkoUzelac/Sentinel-shield-pro` was not updated from this session, because this environment could not push to GitHub.
 
 A production download still requires the existing owner keystore, a reconciled certificate fingerprint, and install testing on a physical device. Those production artifacts are not the APK linked above. The 1.0.0 AAB in `release/` is a separate historical artifact and is not this 1.0.5 test build.
 
@@ -166,9 +167,9 @@ Local verification for this tree: `:app:testDebugUnitTest` reported 107 tests, 0
 
 Requirements: JDK 17 or newer, Android SDK with platform 36, and the repository Gradle wrapper.
 
+From the repository root:
+
 ```bash
-git clone https://github.com/MarkoUzelac/Sentinel-shield-pro.git
-cd Sentinel-shield-pro
 printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
