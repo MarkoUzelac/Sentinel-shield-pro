@@ -83,12 +83,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         deepLinkTarget.value = intent?.getStringExtra(NotificationRepository.EXTRA_TARGET_SCREEN)
         setContent {
-            MyApplicationTheme {
-                SentinelMainApp(
-                    deepLinkScreen = deepLinkTarget.value,
-                    onConsumeDeepLink = { deepLinkTarget.value = null }
-                )
-            }
+            SentinelMainApp(
+                deepLinkScreen = deepLinkTarget.value,
+                onConsumeDeepLink = { deepLinkTarget.value = null }
+            )
         }
     }
 
@@ -137,10 +135,17 @@ fun SentinelMainApp(
     val evidenceQuery by viewModel.evidenceSearchQuery.collectAsStateWithLifecycle()
     val persistedRecordCount by viewModel.persistedRecordCount.collectAsStateWithLifecycle()
     val audioPrefs by viewModel.audioPrefs.collectAsStateWithLifecycle()
+    val themePrefs by viewModel.themePrefs.collectAsStateWithLifecycle()
+    val forensicExportState by viewModel.forensicExportState.collectAsStateWithLifecycle()
     val cellAnomalyRisk by viewModel.cellAnomalyRisk.collectAsStateWithLifecycle()
     val cellAnomalies by viewModel.cellAnomalies.collectAsStateWithLifecycle()
     val cloudAuthState by viewModel.cloudAuthState.collectAsStateWithLifecycle()
     val cloudSyncSummary by viewModel.cloudSyncSummary.collectAsStateWithLifecycle()
+
+    MyApplicationTheme(
+        skin = themePrefs.skin,
+        reducedMotion = themePrefs.reducedMotion
+    ) {
 
     val appContext = LocalContext.current
     LaunchedEffect(Unit) {
@@ -233,7 +238,7 @@ fun SentinelMainApp(
                 showStartupSplash = false
             }
         )
-        return
+        return@MyApplicationTheme
     }
 
     if (showWizard) {
@@ -244,7 +249,7 @@ fun SentinelMainApp(
             onContinue = { viewModel.dismissPermissionWizard() },
             isWizardModal = true
         )
-        return
+        return@MyApplicationTheme
     }
 
     BackHandler(enabled = currentTab != SentinelTab.DASHBOARD) {
@@ -565,7 +570,11 @@ fun SentinelMainApp(
                         currentTab = SentinelTab.INTELLIGENCE
                     },
                     onStartRfBandScan = { viewModel.startRfBandScan() },
-                    onStopRfBandScan = { viewModel.stopRfBandScan() }
+                    onStopRfBandScan = { viewModel.stopRfBandScan() },
+                    onOpenPermissions = {
+                        commandSubTab = CommandSubTab.PERMISSIONS
+                        currentTab = SentinelTab.SETTINGS
+                    }
                 )
                 SentinelTab.RADAR -> RadarScreen(
                     state = state,
@@ -582,6 +591,10 @@ fun SentinelMainApp(
                     onNavigateToAnomalies = {
                         intelSubTab = IntelligenceSubTab.ANOMALIES
                         currentTab = SentinelTab.INTELLIGENCE
+                    },
+                    onOpenPermissions = {
+                        commandSubTab = CommandSubTab.PERMISSIONS
+                        currentTab = SentinelTab.SETTINGS
                     }
                 )
                 SentinelTab.MAP -> TacticalMapScreen(
@@ -637,6 +650,10 @@ fun SentinelMainApp(
                                 cellAnomalyRisk = cellAnomalyRisk,
                                 onNavigateToAnomalies = {
                                     intelSubTab = IntelligenceSubTab.ANOMALIES
+                                },
+                                onOpenPermissions = {
+                                    commandSubTab = CommandSubTab.PERMISSIONS
+                                    currentTab = SentinelTab.SETTINGS
                                 }
                             )
                             IntelligenceSubTab.STREAM -> CellTelemetryScreen()
@@ -753,7 +770,10 @@ fun SentinelMainApp(
                                 onGoogleSignIn = { viewModel.signInWithGoogle(appContext) },
                                 onGoogleSignOut = { viewModel.signOutFromCloud(appContext) },
                                 onCloudSyncNow = { viewModel.syncNowToCloud() },
-                                onDismissCloudError = { viewModel.dismissCloudAuthError() }
+                                onDismissCloudError = { viewModel.dismissCloudAuthError() },
+                                themePrefs = themePrefs,
+                                onSelectSkin = { viewModel.setAppSkin(it) },
+                                onToggleReducedMotion = { viewModel.setReducedMotion(it) }
                             )
                             CommandSubTab.VPN -> VpnCenterScreen(
                                 vpnState = vpnState,
@@ -780,7 +800,9 @@ fun SentinelMainApp(
                                 onExportCsv = { cb -> viewModel.exportEvidenceCsv(cb) },
                                 onExportPdf = { cb -> viewModel.exportEvidencePdf(cb) },
                                 onExportForensics = { format, cb -> viewModel.exportForensics(format, cb) },
-                                cloudSyncSummary = cloudSyncSummary
+                                cloudSyncSummary = cloudSyncSummary,
+                                forensicExportState = forensicExportState,
+                                onDismissForensicState = { viewModel.dismissForensicExportState() }
                             )
                             CommandSubTab.ALERTS -> NotificationCenterScreen(
                                 notifications = notificationHistory,
@@ -831,5 +853,6 @@ fun SentinelMainApp(
             }
         }
       }
+    }
     }
 }

@@ -75,7 +75,7 @@ class Release104FeaturesTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun buildConfig_matchesVersion104AndCanonicalPackageId() {
+    fun buildConfig_matchesVersion105AndCanonicalPackageId() {
         assertEquals("com.uzylabs.sentinelshield.prosec", BuildConfig.APPLICATION_ID)
         assertEquals("1.0.5", BuildConfig.VERSION_NAME)
         assertEquals(10005, BuildConfig.VERSION_CODE)

@@ -52,11 +52,17 @@ jobs:
 
       - name: Generate ephemeral debug keystore when missing
         shell: bash
-        run: scripts/ensure-debug-keystore.sh
+        run: |
+          set -euo pipefail
+          chmod +x scripts/ensure-debug-keystore.sh
+          scripts/ensure-debug-keystore.sh
 
       - name: Build debug APK, run unit tests and lint
+        shell: bash
         run: |
-          gradle :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
 
       - name: Verify TEST APK and prepare checksums
         shell: bash

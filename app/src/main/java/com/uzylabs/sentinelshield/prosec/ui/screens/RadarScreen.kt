@@ -261,6 +261,7 @@ fun RadarScreen(
     cellAnomalies: List<CellAnomalyFinding> = emptyList(),
     cellAnomalyRisk: CellAnomalyRiskLevel = CellAnomalyRiskLevel.NORMAL,
     onNavigateToAnomalies: () -> Unit = {},
+    onOpenPermissions: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var radarZoom by remember { mutableFloatStateOf(1.0f) }
@@ -784,19 +785,43 @@ fun RadarScreen(
                 )
             }
             if (filteredObservations.isEmpty()) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val scanReadiness = com.uzylabs.sentinelshield.prosec.ui.components.evaluateRfScanReadiness(context)
+                val needsPermissions = activeFilter != "THREATS" &&
+                    (!scanReadiness.hasLocationPermission || !scanReadiness.isLocationServicesEnabled) &&
+                    onOpenPermissions != null
                 Box(modifier = Modifier.weight(1f)) {
                     TacticalEmptyState(
-                        title = if (activeFilter == "ALL") "No RF Targets Observed" else "No $activeFilter Targets Observed",
-                        description = if (activeFilter == "THREATS") {
-                            "No active IMSI-catcher or cellular anomaly signatures flagged in current RF captures."
-                        } else {
-                            "Ensure Location and Nearby Device permissions are enabled, or trigger a live hardware scan to populate radar blips."
+                        title = when {
+                            activeFilter == "THREATS" -> "No Threats Observed"
+                            !scanReadiness.hasLocationPermission -> "Location Permission Required"
+                            !scanReadiness.isLocationServicesEnabled -> "Location Services Disabled"
+                            activeFilter == "ALL" -> "No RF Targets Observed"
+                            else -> "No $activeFilter Targets Observed"
+                        },
+                        description = when {
+                            activeFilter == "THREATS" ->
+                                "No active IMSI-catcher or cellular anomaly signatures flagged in current RF captures."
+                            !scanReadiness.hasLocationPermission ->
+                                "Grant ACCESS_FINE_LOCATION in Command > Permissions to populate live cellular, Wi-Fi, and BLE radar targets."
+                            !scanReadiness.isLocationServicesEnabled ->
+                                "System Location Services are disabled. Open Command > Permissions or enable Location to scan RF targets."
+                            else ->
+                                "Ensure Location and Nearby Device permissions are enabled, or trigger a live hardware scan to populate radar blips."
                         },
                         icon = if (activeFilter == "THREATS") Icons.Default.Shield else Icons.Default.Radar,
-                        accentColor = if (activeFilter == "THREATS") PhosphorSecondaryGreen else PhosphorCyan,
-                        actionLabel = if (!state.isRefreshing && activeFilter != "THREATS") "SCAN RF" else null,
-                        actionTestTag = "radar_empty_scan_button",
-                        onAction = onRefresh,
+                        accentColor = when {
+                            activeFilter == "THREATS" -> PhosphorSecondaryGreen
+                            needsPermissions -> PhosphorAmber
+                            else -> PhosphorCyan
+                        },
+                        actionLabel = when {
+                            needsPermissions -> "OPEN PERMISSIONS"
+                            !state.isRefreshing && activeFilter != "THREATS" -> "SCAN RF"
+                            else -> null
+                        },
+                        actionTestTag = if (needsPermissions) "radar_empty_permissions_button" else "radar_empty_scan_button",
+                        onAction = if (needsPermissions) onOpenPermissions else onRefresh,
                         modifier = Modifier.testTag("radar_empty_state")
                     )
                 }

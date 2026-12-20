@@ -50,10 +50,17 @@ jobs:
 
       - name: Generate ephemeral debug keystore when missing
         shell: bash
-        run: scripts/ensure-debug-keystore.sh
+        run: |
+          set -euo pipefail
+          chmod +x scripts/ensure-debug-keystore.sh
+          scripts/ensure-debug-keystore.sh
 
       - name: Build debug validation APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Create report directory
         run: mkdir -p security-reports/mobsf

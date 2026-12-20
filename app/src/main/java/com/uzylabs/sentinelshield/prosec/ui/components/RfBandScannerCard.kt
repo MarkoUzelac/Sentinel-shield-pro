@@ -135,7 +135,8 @@ fun RfBandScannerCard(
     summary: RfBandScanSummary,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenPermissions: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findRfActivity() }
@@ -460,6 +461,23 @@ fun RfBandScannerCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted
                     )
+                    if (!readiness.canStartLocationForegroundScan && onOpenPermissions != null) {
+                        androidx.compose.material3.TextButton(
+                            onClick = onOpenPermissions,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("rf_band_open_permissions_button")
+                        ) {
+                            Text(
+                                text = "OPEN PERMISSIONS",
+                                fontSize = 11.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = PhosphorAmber
+                            )
+                        }
+                    }
                 }
             }
         } else {

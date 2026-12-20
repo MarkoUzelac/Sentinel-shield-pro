@@ -35,6 +35,10 @@ import com.uzylabs.sentinelshield.prosec.audio.*
 import com.uzylabs.sentinelshield.prosec.model.*
 import com.uzylabs.sentinelshield.prosec.repositories.*
 import com.uzylabs.sentinelshield.prosec.telemetry.*
+import com.uzylabs.sentinelshield.prosec.ui.theme.SentinelSkin
+import com.uzylabs.sentinelshield.prosec.ui.theme.ThemePreferences
+import com.uzylabs.sentinelshield.prosec.ui.theme.ThemePreferencesRepository
+import com.uzylabs.sentinelshield.prosec.data.local.ForensicExportArtifact
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -88,6 +92,13 @@ data class RadarObservation(
     val cipheringStatus: String? = null
 )
 
+sealed class ForensicExportUiState {
+    data object Idle : ForensicExportUiState()
+    data class Exporting(val format: String) : ForensicExportUiState()
+    data class Success(val artifact: ForensicExportArtifact, val shareIntent: Intent) : ForensicExportUiState()
+    data class Error(val format: String, val message: String) : ForensicExportUiState()
+}
+
 class SentinelViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = SentinelDatabase.getInstance(application)
@@ -117,6 +128,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     val vpnRepository = VpnRepository(application, database.evidenceLogDao())
     val cellRepository = com.uzylabs.sentinelshield.prosec.data.CellRepository(database.cellDao())
     val audioPreferencesRepository = AudioPreferencesRepository(application)
+    val themePreferencesRepository = ThemePreferencesRepository(application)
     val audioManager = SentinelAudioManager.getInstance(application, audioPreferencesRepository)
     val cellAnomalyDetector = CellAnomalyDetector(
         evidenceLogDao = database.evidenceLogDao(),
@@ -192,6 +204,9 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val audioPrefs: StateFlow<AudioPreferences> = audioPreferencesRepository.preferences
+    val themePrefs: StateFlow<ThemePreferences> = themePreferencesRepository.preferences
+    private val _forensicExportState = MutableStateFlow<ForensicExportUiState>(ForensicExportUiState.Idle)
+    val forensicExportState: StateFlow<ForensicExportUiState> = _forensicExportState.asStateFlow()
     val cellAnomalyRisk: StateFlow<CellAnomalyRiskLevel> = cellAnomalyDetector.currentRiskLevel
     val cellAnomalies: StateFlow<List<CellAnomalyFinding>> = cellAnomalyDetector.recentFindings
 
@@ -744,26 +759,45 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setAppSkin(skin: SentinelSkin) = themePreferencesRepository.setSkin(skin)
+    fun setReducedMotion(enabled: Boolean) = themePreferencesRepository.setReducedMotion(enabled)
+    fun dismissForensicExportState() { _forensicExportState.value = ForensicExportUiState.Idle }
+
     fun exportForensics(format: String, onExportReady: (Intent) -> Unit) {
+        val normalizedFormat = if (format.equals("JSON", ignoreCase = true)) "JSON" else "CSV"
+        _forensicExportState.value = ForensicExportUiState.Exporting(normalizedFormat)
         viewModelScope.launch {
-            val telemetryLogs = database.cellDao().getRecentCellsSnapshot(1000)
-            val cachedTowers = database.cachedCellTowerDao().getCachedTowersSnapshot(500)
-            val artifact = if (format.equals("JSON", ignoreCase = true)) {
-                forensicExporter.exportJson(telemetryLogs, cachedTowers)
-            } else {
-                forensicExporter.exportCsv(telemetryLogs, cachedTowers)
-            }
-            val mime = if (format.equals("JSON", ignoreCase = true)) "application/json" else "text/csv"
-            val title = if (format.equals("JSON", ignoreCase = true)) "Sentinel Shield Forensic JSON" else "Sentinel Shield Forensic CSV"
-            val shareIntent = exportManager.buildShareIntent(artifact.file, mime, title).apply {
-                putExtra(
-                    Intent.EXTRA_TEXT,
-                    "Sentinel Shield PRO Forensic Export (${artifact.format})\n" +
-                        "Telemetry records: ${artifact.telemetryRecordCount} | Verified towers: ${artifact.cachedTowerCount}\n" +
-                        "SHA-256: ${artifact.sha256Checksum}"
+            runCatching {
+                val telemetryLogs = database.cellDao().getRecentCellsSnapshot(1000)
+                val cachedTowers = database.cachedCellTowerDao().getCachedTowersSnapshot(500)
+                val artifact = if (normalizedFormat == "JSON") {
+                    forensicExporter.exportJson(telemetryLogs, cachedTowers)
+                } else {
+                    forensicExporter.exportCsv(telemetryLogs, cachedTowers)
+                }
+                val mime = if (normalizedFormat == "JSON") "application/json" else "text/csv"
+                val title = if (normalizedFormat == "JSON") "Sentinel Shield Forensic JSON" else "Sentinel Shield Forensic CSV"
+                val shareIntent = exportManager.buildShareIntent(artifact.file, mime, title).apply {
+                    putExtra(
+                        Intent.EXTRA_TEXT,
+                        "Sentinel Shield PRO Forensic Export (${artifact.format})\n" +
+                            "Telemetry records: ${artifact.telemetryRecordCount} | Verified towers: ${artifact.cachedTowerCount}\n" +
+                            "File: ${artifact.file.name} (${artifact.fileSizeBytes} bytes)\n" +
+                            "SHA-256: ${artifact.sha256Checksum}\n" +
+                            "Checksum Manifest: ${artifact.sha256File?.name ?: "N/A"}\n" +
+                            "Integrity Verified: ${if (artifact.verified) "PASS" else "FAILED"}"
+                    )
+                }
+                artifact to shareIntent
+            }.onSuccess { (artifact, shareIntent) ->
+                _forensicExportState.value = ForensicExportUiState.Success(artifact, shareIntent)
+                onExportReady(shareIntent)
+            }.onFailure { err ->
+                _forensicExportState.value = ForensicExportUiState.Error(
+                    format = normalizedFormat,
+                    message = err.localizedMessage ?: "Failed to generate forensic export."
                 )
             }
-            onExportReady(shareIntent)
         }
     }
 

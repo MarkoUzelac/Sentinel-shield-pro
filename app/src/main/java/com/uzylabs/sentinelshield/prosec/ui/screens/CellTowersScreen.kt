@@ -143,6 +143,7 @@ fun CellTowersScreen(
     cellAnomalies: List<CellAnomalyFinding> = emptyList(),
     cellAnomalyRisk: CellAnomalyRiskLevel = CellAnomalyRiskLevel.NORMAL,
     onNavigateToAnomalies: () -> Unit = {},
+    onOpenPermissions: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -384,7 +385,8 @@ fun CellTowersScreen(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .padding(end = 8.dp)
+                                            .padding(end = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
                                             text = sub.carrierName ?: "Carrier Unspecified",
@@ -402,9 +404,10 @@ fun CellTowersScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        SubscriptionMetadataChips(subscription = sub)
                                     }
                                     if (sub.isNetworkRoaming) {
-                                        StatusBadge(status = EvidenceStatus.STALE)
+                                        StatusBadge(status = EvidenceStatus.STALE, labelOverride = "ROAMING")
                                     }
                                 }
                             }
@@ -629,22 +632,37 @@ fun CellTowersScreen(
                         )
                     }
                 } else {
+                    val scanReadiness = com.uzylabs.sentinelshield.prosec.ui.components.evaluateRfScanReadiness(context)
+                    val needsPermissions = (!scanReadiness.hasLocationPermission || !scanReadiness.isLocationServicesEnabled) && onOpenPermissions != null
                     TacticalEmptyState(
-                        title = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) "Cellular Access Unavailable" else "No Serving Cell Detected",
+                        title = when {
+                            !scanReadiness.hasLocationPermission -> "Location Permission Required"
+                            !scanReadiness.isLocationServicesEnabled -> "Location Services Disabled"
+                            state.cellular.status == EvidenceStatus.UNAVAILABLE -> "Cellular Access Unavailable"
+                            else -> "No Serving Cell Detected"
+                        },
                         description = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) {
                             when (state.cellular.provenance) {
                                 "telephony_hardware_unsupported" -> "This device does not declare supported cellular radio hardware."
+                                "runtime_permission_missing_location" -> "Grant ACCESS_FINE_LOCATION in Command > Permissions to inspect live cellular tower identities."
+                                "location_services_disabled" -> "System Location Services are turned OFF. Open Command > Permissions or enable Location in Android Settings."
                                 "no_cells_in_range" -> "No cellular towers reported by the modem (no SIM/signal or airplane mode)."
+                                "cell_info_update_timeout" -> "Modem CellInfo update timed out. Retry scanning when radio signal stabilizes."
+                                "cell_info_update_modem_error" -> "Device modem reported an error while querying CellInfo."
                                 else -> "Ensure ACCESS_FINE_LOCATION is granted and Location Services are enabled to query live towers."
                             }
                         } else {
                             "No registered serving cell currently detected by the radio subsystem."
                         },
                         icon = Icons.Default.CellTower,
-                        accentColor = if (state.cellular.status == EvidenceStatus.UNAVAILABLE) PhosphorAmber else PhosphorCyan,
-                        actionLabel = if (!state.isRefreshing) "SCAN TOWERS" else null,
-                        actionTestTag = "towers_empty_scan_button",
-                        onAction = onRefresh,
+                        accentColor = if (state.cellular.status == EvidenceStatus.UNAVAILABLE || needsPermissions) PhosphorAmber else PhosphorCyan,
+                        actionLabel = when {
+                            needsPermissions -> "OPEN PERMISSIONS"
+                            !state.isRefreshing -> "SCAN TOWERS"
+                            else -> null
+                        },
+                        actionTestTag = if (needsPermissions) "towers_empty_permissions_button" else "towers_empty_scan_button",
+                        onAction = if (needsPermissions) onOpenPermissions else onRefresh,
                         modifier = Modifier.testTag("towers_empty_state")
                     )
                 }
@@ -934,7 +952,8 @@ fun CellTowersScreen(
                 RfBandScannerCard(
                     summary = state.rfBandScan,
                     onStartScan = onStartRfBandScan,
-                    onStopScan = onStopRfBandScan
+                    onStopScan = onStopRfBandScan,
+                    onOpenPermissions = onOpenPermissions
                 )
             }
         }

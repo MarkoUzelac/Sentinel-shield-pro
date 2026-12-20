@@ -24,7 +24,7 @@ The current installable file in this repository is the **1.0.5 debug test APK**.
 |---|---|
 | [Download page](download.html) | Browser page with install steps and screenshots |
 | [Install guide](docs/DOWNLOAD.md) | Plain-text download and install instructions |
-| [SentinelShieldPRO-1.0.5-debug.apk](release/SentinelShieldPRO-1.0.5-debug.apk) | Debug APK, 91,028,673 bytes |
+| [SentinelShieldPRO-1.0.5-debug.apk](release/SentinelShieldPRO-1.0.5-debug.apk) | Debug APK, 90,735,394 bytes |
 | [SHA256SUMS-1.0.5-debug.txt](release/SHA256SUMS-1.0.5-debug.txt) | Checksum for that APK |
 | [Release notes](RELEASE_NOTES.md) | What changed in 1.0.5 |
 | [GitHub APK download](https://github.com/MarkoUzelac/Sentinel-shield-pro/raw/main/release/SentinelShieldPRO-1.0.5-debug.apk) | Direct download of the same debug APK |
@@ -35,9 +35,9 @@ The current installable file in this repository is the **1.0.5 debug test APK**.
 - Version code: `10005`
 - Minimum Android: 7.0 (API 24)
 - Target SDK: 36
-- SHA-256: `859d7e5e90748c6bc8fdbcf562a0d21d22b64505e7e22bcffebe1c04357a8a12`
+- SHA-256: `f91b761a5de7c24ed77487110aeb30675fb356f5373964df381e0d8de4d446c8`
 - Signer: `CN=Android Debug`
-- Signer certificate SHA-256: `8ee04b7a7bad02422e11b2a38e59b88036d5614f0de149fa2744d9a936ba671a`
+- Signer certificate SHA-256: `ac9c951f05cc87c1959f2f8d4d790ff58517e0eb8bfb20ac7400099b83e058ea`
 
 Verify the file before installing:
 
@@ -52,7 +52,7 @@ On Windows PowerShell:
 Get-FileHash .\SentinelShieldPRO-1.0.5-debug.apk -Algorithm SHA256
 ```
 
-The hash must be `859d7e5e90748c6bc8fdbcf562a0d21d22b64505e7e22bcffebe1c04357a8a12`.
+The hash must be `f91b761a5de7c24ed77487110aeb30675fb356f5373964df381e0d8de4d446c8`.
 
 The older catalogue site `https://sentinel-shield-pro-download.pages.dev/` currently returns HTTP 404. Use `download.html` in this repository.
 

@@ -11,12 +11,15 @@ data class ForensicExportArtifact(
     val format: String,
     val sha256Checksum: String,
     val telemetryRecordCount: Int,
-    val cachedTowerCount: Int
+    val cachedTowerCount: Int,
+    val sha256File: File? = null,
+    val fileSizeBytes: Long = 0L,
+    val verified: Boolean = false
 )
 
 /**
  * Dedicated forensic CSV & JSON exporter with deterministic SHA-256 integrity hashing
- * for Sentinel Shield PRO Room telemetry snapshots and verified OpenCellID tower records.
+ * and companion `.sha256` manifest files compatible with `sha256sum -c`.
  */
 class ForensicDataExporter(private val context: Context) {
 
@@ -27,11 +30,9 @@ class ForensicDataExporter(private val context: Context) {
         cachedTowers: List<CachedCellTowerEntity>
     ): ForensicExportArtifact = withContext(Dispatchers.IO) {
         val file = exportManager.exportForensicsToCsv(telemetryLogs, cachedTowers)
-        val digest = computeFileSha256(file)
-        ForensicExportArtifact(
+        buildVerifiedArtifact(
             file = file,
             format = "CSV",
-            sha256Checksum = digest,
             telemetryRecordCount = telemetryLogs.size,
             cachedTowerCount = cachedTowers.size
         )
@@ -42,13 +43,37 @@ class ForensicDataExporter(private val context: Context) {
         cachedTowers: List<CachedCellTowerEntity>
     ): ForensicExportArtifact = withContext(Dispatchers.IO) {
         val file = exportManager.exportForensicsToJson(telemetryLogs, cachedTowers)
-        val digest = computeFileSha256(file)
-        ForensicExportArtifact(
+        buildVerifiedArtifact(
             file = file,
             format = "JSON",
-            sha256Checksum = digest,
             telemetryRecordCount = telemetryLogs.size,
             cachedTowerCount = cachedTowers.size
+        )
+    }
+
+    private fun buildVerifiedArtifact(
+        file: File,
+        format: String,
+        telemetryRecordCount: Int,
+        cachedTowerCount: Int
+    ): ForensicExportArtifact {
+        val digest = computeFileSha256(file)
+        val sizeBytes = if (file.exists()) file.length() else 0L
+        val manifestFile = File(file.parentFile, "${file.name}.sha256")
+        manifestFile.writeText("$digest  ${file.name}\n", Charsets.UTF_8)
+        val verified = file.exists() &&
+            sizeBytes > 0L &&
+            manifestFile.exists() &&
+            computeFileSha256(file) == digest
+        return ForensicExportArtifact(
+            file = file,
+            format = format,
+            sha256Checksum = digest,
+            telemetryRecordCount = telemetryRecordCount,
+            cachedTowerCount = cachedTowerCount,
+            sha256File = manifestFile,
+            fileSizeBytes = sizeBytes,
+            verified = verified
         )
     }
 

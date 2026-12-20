@@ -52,6 +52,7 @@ fun DashboardScreen(
     onNavigateToSecurity: () -> Unit,
     onStartRfBandScan: () -> Unit = {},
     onStopRfBandScan: () -> Unit = {},
+    onOpenPermissions: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -490,7 +491,8 @@ fun DashboardScreen(
             RfBandScannerCard(
                 summary = state.rfBandScan,
                 onStartScan = onStartRfBandScan,
-                onStopScan = onStopRfBandScan
+                onStopScan = onStopRfBandScan,
+                onOpenPermissions = onOpenPermissions
             )
 
             // Threat & Anomaly Summary Card
@@ -791,11 +793,13 @@ private fun MultiSimSubscriptionTile(
             )
         }
 
+        SubscriptionMetadataChips(subscription = subscription)
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SimTileDatum("MCC/MNC", "${cell?.mcc ?: "--"}/${cell?.mnc ?: "--"}", Modifier.weight(1f))
+            SimTileDatum("MCC/MNC", "${cell?.mcc ?: subscription.mcc ?: "--"}/${cell?.mnc ?: subscription.mnc ?: "--"}", Modifier.weight(1f))
             SimTileDatum("CELL ID", cell?.cellId?.toString() ?: "--", Modifier.weight(1.2f))
             SimTileDatum("TAC/LAC", cell?.areaCode?.toString() ?: "--", Modifier.weight(0.9f))
             SimTileDatum(

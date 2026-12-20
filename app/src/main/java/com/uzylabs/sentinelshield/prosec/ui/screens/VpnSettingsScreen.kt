@@ -6,8 +6,13 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
@@ -18,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +77,9 @@ fun VpnSettingsScreen(
     onGoogleSignOut: () -> Unit = {},
     onCloudSyncNow: () -> Unit = {},
     onDismissCloudError: () -> Unit = {},
+    themePrefs: ThemePreferences = ThemePreferences(),
+    onSelectSkin: (SentinelSkin) -> Unit = {},
+    onToggleReducedMotion: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -191,6 +200,128 @@ fun VpnSettingsScreen(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Appearance, Skins & Reduced Motion Card
+            TacticalCard(
+                title = "Appearance & Motion",
+                subtitle = "Live skin palette & accessibility controls",
+                icon = Icons.Default.Palette,
+                status = EvidenceStatus.ACTIVE,
+                modifier = Modifier.testTag("settings_appearance_card")
+            ) {
+                Text(
+                    text = "Select an active command console skin. Palette tokens and Material 3 colors update live and persist on device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhosphorTextSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SentinelSkin.entries.chunked(2).forEach { rowSkins ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowSkins.forEach { skin ->
+                                val palette = skin.toPalette()
+                                val isSelected = themePrefs.skin == skin
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 72.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSelected) PhosphorSurfaceElevated else PhosphorBgSecondary)
+                                        .border(
+                                            width = if (isSelected) 1.6.dp else 0.8.dp,
+                                            color = if (isSelected) palette.primary else PhosphorBorder,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable(onClickLabel = "Switch skin to ${skin.displayName}") {
+                                            onSelectSkin(skin)
+                                        }
+                                        .padding(10.dp)
+                                        .testTag("settings_skin_chip_${skin.id}"),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            palette.previewSwatches.forEach { swatch ->
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(12.dp)
+                                                        .clip(CircleShape)
+                                                        .background(swatch)
+                                                        .border(0.6.dp, PhosphorBorder, CircleShape)
+                                                )
+                                            }
+                                        }
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = "${skin.displayName} active",
+                                                tint = palette.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = skin.displayName,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) palette.primary else PhosphorTextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = skin.subtitle,
+                                        fontSize = 9.sp,
+                                        color = PhosphorTextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = PhosphorBorderSubtle)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Reduced Motion Mode",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = PhosphorTextPrimary
+                        )
+                        Text(
+                            text = "Pauses continuous radar sweeps, pulsing halos, and chart draw animations while keeping live telemetry alerts visible.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PhosphorTextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = themePrefs.reducedMotion,
+                        onCheckedChange = onToggleReducedMotion,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("settings_reduced_motion_switch")
                     )
                 }
             }

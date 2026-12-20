@@ -243,12 +243,17 @@ fun SignalIntelScreen(
                         Text("No active cellular subscription or SIM card detected.", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
                     } else {
                         state.cellular.subscriptions.forEach { sub ->
+                            SubscriptionMetadataChips(subscription = sub)
+                            Spacer(modifier = Modifier.height(4.dp))
                             TelemetryRow("Carrier Name", sub.carrierName ?: "UNAVAILABLE")
                             TelemetryRow("Display Name", sub.displayName ?: "UNAVAILABLE")
-                            TelemetryRow("SIM Hardware Slot", "Slot ${sub.simSlotIndex}")
+                            TelemetryRow("SIM Hardware Slot", "Slot ${sub.simSlotIndex} (${if (sub.isEmbedded) "eSIM" else "Physical SIM"})")
                             TelemetryRow("Subscription ID", sub.subscriptionId.toString())
+                            val plmn = listOfNotNull(sub.mcc, sub.mnc).joinToString("-").ifBlank { "UNAVAILABLE" }
+                            TelemetryRow("PLMN (MCC-MNC)", plmn)
                             TelemetryRow("Country ISO", sub.countryIso ?: "UNAVAILABLE")
                             TelemetryRow("Roaming Flag", if (sub.isNetworkRoaming) "ROAMING ACTIVE" else "HOME NETWORK")
+                            TelemetryRow("Source Provenance", sub.provenance)
                             Spacer(modifier = Modifier.height(6.dp))
                         }
                     }

@@ -31,7 +31,11 @@ data class SubscriptionEvidence(
     val carrierName: String?,
     val displayName: String?,
     val countryIso: String?,
-    val isNetworkRoaming: Boolean = false
+    val isNetworkRoaming: Boolean = false,
+    val mcc: String? = null,
+    val mnc: String? = null,
+    val isEmbedded: Boolean = false,
+    val provenance: String = "android_subscription_manager"
 )
 
 /**

@@ -507,3 +507,75 @@ fun SignalHistorySparkline(
         }
     }
 }
+
+@Composable
+fun SubscriptionMetadataChips(
+    subscription: com.uzylabs.sentinelshield.prosec.model.SubscriptionEvidence,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalSentinelPalette.current
+    val plmn = listOfNotNull(
+        subscription.mcc?.takeIf { it.isNotBlank() },
+        subscription.mnc?.takeIf { it.isNotBlank() }
+    ).joinToString("-").takeIf { it.isNotBlank() }
+    val provenanceLabel = when (subscription.provenance) {
+        "android_subscription_manager_esim" -> "SUB_MGR · eSIM"
+        "android_subscription_manager_multisim" -> "SUB_MGR · MULTI"
+        "android_subscription_manager" -> "SUB_MGR"
+        else -> subscription.provenance.uppercase()
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("subscription_chips_${subscription.subscriptionId}"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MetadataChip(
+            label = if (subscription.isEmbedded) "eSIM" else "SIM",
+            accent = if (subscription.isEmbedded) palette.cyan else PhosphorTextSecondary
+        )
+        if (plmn != null) {
+            MetadataChip(
+                label = "PLMN $plmn",
+                accent = palette.primary
+            )
+        }
+        if (subscription.isNetworkRoaming) {
+            MetadataChip(
+                label = "ROAMING",
+                accent = PhosphorAmber
+            )
+        }
+        MetadataChip(
+            label = provenanceLabel,
+            accent = TextMuted
+        )
+    }
+}
+
+@Composable
+private fun MetadataChip(
+    label: String,
+    accent: Color
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(accent.copy(alpha = 0.14f))
+            .border(0.6.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 9.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+

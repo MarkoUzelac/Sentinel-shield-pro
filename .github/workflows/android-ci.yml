@@ -46,10 +46,8 @@ jobs:
           set -euo pipefail
           sdkmanager --licenses </dev/null || true
           sdkmanager --install "platform-tools"
-          sdkmanager --install "platforms;android-35"
           sdkmanager --install "platforms;android-36"
           sdkmanager --install "platforms;android-36.1"
-          sdkmanager --install "build-tools;35.0.0"
           sdkmanager --install "build-tools;36.0.0"
 
       - name: Ensure ephemeral debug keystore exists
@@ -59,8 +57,12 @@ jobs:
           chmod +x scripts/ensure-debug-keystore.sh
           scripts/ensure-debug-keystore.sh
 
-      - name: Run Gradle clean, test, lint, and assembleDebug
-        run: gradle clean test lint assembleDebug --no-daemon --stacktrace
+      - name: Run Gradle unit tests, lint, and assembleDebug
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
 
       - name: Verify generated Debug APK (ZIP integrity, alignment, signing, badging)
         shell: bash

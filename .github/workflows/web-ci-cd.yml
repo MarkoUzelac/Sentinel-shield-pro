@@ -1,0 +1,237 @@
+name: Web Portal CI/CD — Validate, Package & Cloudflare Pages Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "download.html"
+      - "docs/**"
+      - "sentinel_shield_pro_icon_pack/**"
+      - "metadata.json"
+      - "firebase.json"
+      - "firestore.rules"
+      - "release/SHA256SUMS-*.txt"
+      - ".github/workflows/web-ci-cd.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "download.html"
+      - "docs/**"
+      - "sentinel_shield_pro_icon_pack/**"
+      - "metadata.json"
+      - "firebase.json"
+      - "firestore.rules"
+      - ".github/workflows/web-ci-cd.yml"
+  workflow_dispatch:
+    inputs:
+      deploy_pages:
+        description: "Deploy verified static web portal bundle to Cloudflare Pages"
+        required: true
+        default: false
+        type: boolean
+      pages_project:
+        description: "Cloudflare Pages project name"
+        required: true
+        default: "sentinel-shield-pro-download"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-portal-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate_and_package_web:
+    name: Validate static web portal, JSON configs & package artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate HTML pages, JSON configs & local asset references
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import re
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          root = Path(".")
+
+          # 1. Validate JSON metadata and Firebase config
+          for json_path in ("metadata.json", "firebase.json"):
+              p = root / json_path
+              if p.is_file():
+                  data = json.loads(p.read_text(encoding="utf-8"))
+                  assert isinstance(data, dict), f"{json_path} must be a JSON object"
+                  print(f"Valid JSON: {json_path}")
+
+          # 2. Validate required HTML pages and local asset references
+          html_files = [p for p in (root / "download.html", root / "docs" / "download.html") if p.is_file()]
+          assert html_files, "No download.html files found."
+
+          class AssetParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.refs = []
+              def handle_starttag(self, tag, attrs):
+                  attr_map = dict(attrs)
+                  if tag in ("img", "script") and attr_map.get("src"):
+                      self.refs.append((tag, "src", attr_map["src"]))
+                  if tag in ("a", "link") and attr_map.get("href"):
+                      self.refs.append((tag, "href", attr_map["href"]))
+
+          # Optional release APK binary may be built separately by Android CI
+          optional_prefixes = ("release/", "downloads/")
+          missing_errors = []
+          for html_file in html_files:
+              raw = html_file.read_text(encoding="utf-8")
+              assert "<!doctype html>" in raw.lower(), f"Missing doctype in {html_file}"
+              assert "<title>" in raw.lower(), f"Missing <title> in {html_file}"
+              parser = AssetParser()
+              parser.feed(raw)
+              for tag, attr, ref in parser.refs:
+                  if ref.startswith(("http://", "https://", "mailto:", "#", "data:")):
+                      continue
+                  clean_ref = ref.split("#", 1)[0].split("?", 1)[0]
+                  if not clean_ref:
+                      continue
+                  resolved = (html_file.parent / clean_ref).resolve()
+                  try:
+                      rel = resolved.relative_to(root.resolve()).as_posix()
+                  except ValueError:
+                      rel = clean_ref
+                  if rel.startswith(optional_prefixes):
+                      continue
+                  if not resolved.exists():
+                      missing_errors.append(f"{html_file}: missing {tag}[{attr}] -> {clean_ref}")
+              print(f"Parsed HTML: {html_file} ({len(parser.refs)} refs)")
+
+          if missing_errors:
+              raise SystemExit("Broken local web asset references:\n" + "\n".join(missing_errors))
+
+          # 3. Validate SHA256SUMS files format
+          for sums_file in sorted((root / "release").glob("SHA256SUMS*.txt")):
+              for line_no, line in enumerate(sums_file.read_text(encoding="utf-8").splitlines(), 1):
+                  stripped = line.strip()
+                  if not stripped:
+                      continue
+                  if not re.match(r"^[a-fA-F0-9]{64}\s+\*?.+$", stripped):
+                      raise SystemExit(f"Invalid SHA-256 entry in {sums_file}:{line_no}: {line}")
+              print(f"Valid checksum manifest format: {sums_file}")
+          PY
+
+      - name: Run basic secret exposure check on web files
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -rnIE '(AIza[0-9A-Za-z_-]{35}|-----BEGIN (RSA |EC |)PRIVATE KEY-----|ghp_[A-Za-z0-9]{36})' \
+            download.html docs/download.html docs/DOWNLOAD.md metadata.json firebase.json 2>/dev/null; then
+            echo "::error::Potential secret detected in web portal files."
+            exit 1
+          fi
+          echo "Web secret hygiene check: PASS"
+
+      - name: Assemble static web portal artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf dist/web
+          mkdir -p dist/web/docs dist/web/release dist/web/app/src/main/res/drawable-nodpi
+          cp download.html dist/web/download.html
+          cp download.html dist/web/index.html
+          cp README.md dist/web/README.md
+          if [[ -f docs/download.html ]]; then cp docs/download.html dist/web/docs/download.html; fi
+          if [[ -f docs/DOWNLOAD.md ]]; then cp docs/DOWNLOAD.md dist/web/docs/DOWNLOAD.md; fi
+          if [[ -d docs/screenshots ]]; then cp -r docs/screenshots dist/web/docs/screenshots; fi
+          if [[ -d sentinel_shield_pro_icon_pack ]]; then cp -r sentinel_shield_pro_icon_pack dist/web/sentinel_shield_pro_icon_pack; fi
+          if [[ -f app/src/main/res/drawable-nodpi/ic_sentinel_mark.png ]]; then
+            cp app/src/main/res/drawable-nodpi/ic_sentinel_mark.png dist/web/app/src/main/res/drawable-nodpi/ic_sentinel_mark.png
+          fi
+          for sums in release/SHA256SUMS*.txt; do
+            [[ -f "$sums" ]] && cp "$sums" dist/web/release/
+          done
+          cat > dist/web/BUILD-INFO.txt <<EOF
+          Sentinel Shield PRO Web Portal Bundle
+          Commit: ${GITHUB_SHA}
+          Ref: ${GITHUB_REF}
+          Workflow Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          EOF
+          (
+            cd dist/web
+            find . -type f ! -name 'WEB-SHA256SUMS.txt' | sort | xargs sha256sum > WEB-SHA256SUMS.txt
+          )
+
+      - name: Upload packaged web portal artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-shield-web-portal-${{ github.run_number }}
+          path: dist/web/
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy_cloudflare_pages:
+    name: Deploy web portal bundle to Cloudflare Pages
+    needs: validate_and_package_web
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_pages && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Validate Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "::error title=Cloudflare deployment blocked::Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets."
+            exit 1
+          fi
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Download verified web portal artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: sentinel-shield-web-portal-${{ github.run_number }}
+          path: dist/web
+
+      - name: Deploy to Cloudflare Pages via Wrangler
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ inputs.pages_project }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler pages deploy dist/web \
+            --project-name "${PAGES_PROJECT}" \
+            --branch main
+
+      - name: Smoke-test deployed Cloudflare Pages URL
+        env:
+          PAGES_PROJECT: ${{ inputs.pages_project }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://${PAGES_PROJECT}.pages.dev"
+          for route in "/" "/download.html"; do
+            curl --fail --silent --show-error --location "${BASE}${route}" -o /dev/null
+            echo "Verified HTTP 2xx: ${BASE}${route}"
+          done

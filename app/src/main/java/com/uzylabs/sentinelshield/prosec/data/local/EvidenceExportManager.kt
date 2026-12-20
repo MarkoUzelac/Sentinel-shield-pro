@@ -192,8 +192,12 @@ class EvidenceExportManager(private val context: Context) {
             put("openCellIdTowers", towersArr)
         }
         val preliminaryJson = root.toString(2)
-        val sha256 = computeSha256(preliminaryJson)
-        root.put("sha256Checksum", sha256)
+        val payloadSha256 = computeSha256(preliminaryJson)
+        root.put("payloadPreChecksumSha256", payloadSha256)
+        root.put(
+            "checksumScope",
+            "payload_pre_checksum_sha256_excludes_outer_envelope; final_file_sha256_in_companion_sha256_manifest"
+        )
         file.writeText(root.toString(2))
         file
     }

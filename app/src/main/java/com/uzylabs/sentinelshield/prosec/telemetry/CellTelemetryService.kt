@@ -301,6 +301,26 @@ class CellTelemetryService : Service() {
             return
         }
 
+        if (cellularRepository.hasPhoneStatePermission()) {
+            cellularRepository.subscriptionManager.registerSubscriptionsChangedListener(telephonyExecutor) {
+                if (!isStarted || isStopping) return@registerSubscriptionsChangedListener
+                serviceScope.launch {
+                    stateMutex.withLock {
+                        if (!isStarted || isStopping) return@withLock
+                        unregisterTelephonyCallbacksOnly()
+                        val updatedTargets = resolveMonitoredManagers(tm)
+                        for ((subKey, subTm) in updatedTargets) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                registerApi31Callback(subKey, subTm)
+                            } else {
+                                registerLegacyListener(subKey, subTm)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         val targets = resolveMonitoredManagers(tm)
         for ((subKey, subTm) in targets) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -446,7 +466,7 @@ class CellTelemetryService : Service() {
         }
     }
 
-    private fun unregisterTelephonyListeners() {
+    private fun unregisterTelephonyCallbacksOnly() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             api31CallbacksBySubId.values.forEach { (tm, cbObj) ->
                 val cb = cbObj as? TelephonyCallback ?: return@forEach
@@ -467,6 +487,11 @@ class CellTelemetryService : Service() {
             }
             legacyListenersBySubId.clear()
         }
+    }
+
+    private fun unregisterTelephonyListeners() {
+        cellularRepository.subscriptionManager.unregisterSubscriptionsChangedListener()
+        unregisterTelephonyCallbacksOnly()
         latestCellsBySubId.clear()
     }
 
@@ -504,6 +529,10 @@ class CellTelemetryService : Service() {
         if (!cellularRepository.hasTelephonyHardware() || !cellularRepository.hasLocationPermissionForCellInfo()) {
             return
         }
+        if (!cellularRepository.isLocationServicesEnabled()) {
+            handleSnapshotUpdate(cellularRepository.getCellularSnapshot())
+            return
+        }
 
         val targets = resolveMonitoredManagers(tm)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -520,7 +549,13 @@ class CellTelemetryService : Service() {
 
                         override fun onError(errorCode: Int, detail: Throwable?) {
                             val fallbackSnapshot = cellularRepository.getCellularSnapshot()
-                            handleSnapshotUpdate(fallbackSnapshot)
+                            val errorProvenance = CellInfoIngestionEngine.mapCellInfoUpdateErrorProvenance(errorCode)
+                            val annotated = if (fallbackSnapshot.cells.isEmpty()) {
+                                fallbackSnapshot.copy(provenance = errorProvenance)
+                            } else {
+                                fallbackSnapshot
+                            }
+                            handleSnapshotUpdate(annotated)
                         }
                     })
                 } catch (_: SecurityException) {
