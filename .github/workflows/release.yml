@@ -53,7 +53,7 @@ jobs:
           cache: gradle
 
       - name: Configure Gradle wrapper caching
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -215,7 +215,7 @@ jobs:
           cache: gradle
 
       - name: Configure Gradle wrapper caching
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
