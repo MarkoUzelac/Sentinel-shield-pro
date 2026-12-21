@@ -141,6 +141,9 @@ fun SentinelMainApp(
     val cellAnomalies by viewModel.cellAnomalies.collectAsStateWithLifecycle()
     val cloudAuthState by viewModel.cloudAuthState.collectAsStateWithLifecycle()
     val cloudSyncSummary by viewModel.cloudSyncSummary.collectAsStateWithLifecycle()
+    val bridgeMetrics by viewModel.telephonyBridgeMetrics.collectAsStateWithLifecycle()
+    val latestEnvelope by viewModel.latestTelephonyEnvelope.collectAsStateWithLifecycle()
+    val isBridgeScanning by viewModel.isBridgeScanning.collectAsStateWithLifecycle()
 
     MyApplicationTheme(
         skin = themePrefs.skin,
@@ -682,7 +685,11 @@ fun SentinelMainApp(
                                 state = state,
                                 onRefresh = { viewModel.startManualScan() },
                                 onStartRfBandScan = { viewModel.startRfBandScan() },
-                                onStopRfBandScan = { viewModel.stopRfBandScan() }
+                                onStopRfBandScan = { viewModel.stopRfBandScan() },
+                                bridgeMetrics = bridgeMetrics,
+                                latestEnvelope = latestEnvelope,
+                                isBridgeScanning = isBridgeScanning,
+                                onTriggerActiveScan = { viewModel.triggerActiveModemScan() }
                             )
                             IntelligenceSubTab.NETWORK -> NetworkAuditScreen(
                                 state = state,
@@ -773,7 +780,11 @@ fun SentinelMainApp(
                                 onDismissCloudError = { viewModel.dismissCloudAuthError() },
                                 themePrefs = themePrefs,
                                 onSelectSkin = { viewModel.setAppSkin(it) },
-                                onToggleReducedMotion = { viewModel.setReducedMotion(it) }
+                                onToggleReducedMotion = { viewModel.setReducedMotion(it) },
+                                bridgeMetrics = bridgeMetrics,
+                                latestEnvelope = latestEnvelope,
+                                isBridgeScanning = isBridgeScanning,
+                                onTriggerActiveScan = { viewModel.triggerActiveModemScan() }
                             )
                             CommandSubTab.VPN -> VpnCenterScreen(
                                 vpnState = vpnState,

@@ -27,6 +27,10 @@ fun SignalIntelScreen(
     onRefresh: () -> Unit,
     onStartRfBandScan: () -> Unit = {},
     onStopRfBandScan: () -> Unit = {},
+    bridgeMetrics: com.uzylabs.sentinelshield.prosec.telemetry.TelephonyBridgeMetrics = com.uzylabs.sentinelshield.prosec.telemetry.TelephonyBridgeMetrics(),
+    latestEnvelope: com.uzylabs.sentinelshield.prosec.telemetry.TelephonyObservationEnvelope? = null,
+    isBridgeScanning: Boolean = false,
+    onTriggerActiveScan: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -113,6 +117,13 @@ fun SignalIntelScreen(
                 RealTimeSignalChartCard(
                     samples = state.signalTimeline,
                     isLiveActive = state.serviceState.isForegroundRunning || state.isRefreshing
+                )
+
+                BridgeIntegrityCard(
+                    metrics = bridgeMetrics,
+                    latestEnvelope = latestEnvelope,
+                    onTriggerActiveScan = onTriggerActiveScan,
+                    isScanning = isBridgeScanning
                 )
 
                 RfBandScannerCard(
@@ -202,6 +213,14 @@ fun SignalIntelScreen(
                 RealTimeSignalChartCard(
                     samples = state.signalTimeline,
                     isLiveActive = state.serviceState.isForegroundRunning || state.isRefreshing
+                )
+
+                // Secure Telephony Bridge Integrity Card
+                BridgeIntegrityCard(
+                    metrics = bridgeMetrics,
+                    latestEnvelope = latestEnvelope,
+                    onTriggerActiveScan = onTriggerActiveScan,
+                    isScanning = isBridgeScanning
                 )
 
                 // Local RF Frequency Bands & Detected Tower Count

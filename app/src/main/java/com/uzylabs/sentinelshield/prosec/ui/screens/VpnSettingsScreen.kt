@@ -40,6 +40,7 @@ import com.uzylabs.sentinelshield.prosec.model.OpenCellIdConfig
 import com.uzylabs.sentinelshield.prosec.model.PermissionDashboardState
 import com.uzylabs.sentinelshield.prosec.model.SentinelSystemState
 import com.uzylabs.sentinelshield.prosec.model.VpnTunnelState
+import com.uzylabs.sentinelshield.prosec.ui.components.BridgeIntegrityCard
 import com.uzylabs.sentinelshield.prosec.ui.components.TacticalCard
 import com.uzylabs.sentinelshield.prosec.ui.components.TelemetryRow
 import com.uzylabs.sentinelshield.prosec.ui.theme.*
@@ -80,6 +81,10 @@ fun VpnSettingsScreen(
     themePrefs: ThemePreferences = ThemePreferences(),
     onSelectSkin: (SentinelSkin) -> Unit = {},
     onToggleReducedMotion: (Boolean) -> Unit = {},
+    bridgeMetrics: com.uzylabs.sentinelshield.prosec.telemetry.TelephonyBridgeMetrics = com.uzylabs.sentinelshield.prosec.telemetry.TelephonyBridgeMetrics(),
+    latestEnvelope: com.uzylabs.sentinelshield.prosec.telemetry.TelephonyObservationEnvelope? = null,
+    isBridgeScanning: Boolean = false,
+    onTriggerActiveScan: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -203,6 +208,14 @@ fun VpnSettingsScreen(
                     )
                 }
             }
+
+            // Secure Telephony Bridge Integrity Card
+            BridgeIntegrityCard(
+                metrics = bridgeMetrics,
+                latestEnvelope = latestEnvelope,
+                onTriggerActiveScan = onTriggerActiveScan,
+                isScanning = isBridgeScanning
+            )
 
             // Appearance, Skins & Reduced Motion Card
             TacticalCard(

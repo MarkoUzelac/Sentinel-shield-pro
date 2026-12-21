@@ -48,6 +48,11 @@ class SentinelTelemetryRepository private constructor(private val appContext: Co
     private val cellHistoryRepository: CellHistoryRepository by lazy {
         CellHistoryRepository(database.cellDao())
     }
+    val telephonyBridge: SecureTelephonyBridge by lazy {
+        SecureTelephonyBridge.getInstance(appContext)
+    }
+    val latestTelephonyEnvelope: StateFlow<TelephonyObservationEnvelope?>
+        get() = telephonyBridge.latestEnvelope
 
     // Cache of verified OpenCellID coordinates + negative-lookup cooldowns (never fabricate coordinates)
     private val coordinateCache = ConcurrentHashMap<String, CellCoordinates>()

@@ -20,10 +20,10 @@ This page is the download and install guide for the 1.0.5 debug test build.
 SHA-256 of `SentinelShieldPRO-1.0.5-debug.apk`:
 
 ```
-f91b761a5de7c24ed77487110aeb30675fb356f5373964df381e0d8de4d446c8
+68193ba9e2cc170e6d0795f0168ccd0a71f522b20c67cd6260d20c8feda301e9
 ```
 
-File size: 90,735,394 bytes. Debug signer certificate SHA-256: `ac9c951f05cc87c1959f2f8d4d790ff58517e0eb8bfb20ac7400099b83e058ea`.
+File size: 89,752,206 bytes. Debug signer certificate SHA-256: `ac9c951f05cc87c1959f2f8d4d790ff58517e0eb8bfb20ac7400099b83e058ea`.
 
 Do not install a file whose hash does not match.
 
