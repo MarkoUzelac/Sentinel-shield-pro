@@ -60,7 +60,7 @@ jobs:
           gradle-version: "9.3.1"
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@v4
         with:
           languages: java-kotlin
           # Debug assembly only. Release assembly is fail-closed and needs
@@ -74,7 +74,7 @@ jobs:
           ./gradlew --no-daemon :app:assembleDebug
 
       - name: Perform CodeQL analysis without GitHub Code Scanning upload
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@v4
         with:
           output: ${{ runner.temp }}/codeql-results
           upload: never
