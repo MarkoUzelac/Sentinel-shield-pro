@@ -174,7 +174,7 @@ jobs:
           )
 
       - name: Upload packaged web portal artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sentinel-shield-web-portal-${{ github.run_number }}
           path: dist/web/

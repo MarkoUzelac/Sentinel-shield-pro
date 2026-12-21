@@ -187,7 +187,7 @@ jobs:
           EOF
 
       - name: Upload installable Debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sentinel-shield-${{ steps.version.outputs.tag }}-debug
           path: dist/debug/*
@@ -394,7 +394,7 @@ jobs:
           EOF
 
       - name: Upload signed production APK/AAB artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sentinel-shield-${{ needs.build_test.outputs.tag }}-signed
           path: dist/release/*
