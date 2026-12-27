@@ -11,6 +11,9 @@ on:
       - "firebase.json"
       - "firestore.rules"
       - "release/SHA256SUMS-*.txt"
+      - "release/*.apk"
+      - "README.md"
+      - "scripts/verify-debug-download.py"
       - ".github/workflows/web-ci-cd.yml"
   pull_request:
     branches: [main]
@@ -21,6 +24,10 @@ on:
       - "metadata.json"
       - "firebase.json"
       - "firestore.rules"
+      - "release/SHA256SUMS-*.txt"
+      - "release/*.apk"
+      - "README.md"
+      - "scripts/verify-debug-download.py"
       - ".github/workflows/web-ci-cd.yml"
   workflow_dispatch:
     inputs:
@@ -56,6 +63,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Verify committed debug APK and download metadata
+        run: python3 scripts/verify-debug-download.py
 
       - name: Validate HTML pages, JSON configs & local asset references
         shell: bash
