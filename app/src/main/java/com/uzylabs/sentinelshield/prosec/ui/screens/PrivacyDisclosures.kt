@@ -1,7 +1,9 @@
 package com.uzylabs.sentinelshield.prosec.ui.screens
 
+import android.text.Html
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -14,9 +16,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.fromHtml
+
+@Composable
+private fun ExternalLink(label: String, url: String) {
+    val handler = LocalUriHandler.current
+    var showAddress by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = {
+        try {
+            handler.openUri(url)
+        } catch (_: IllegalArgumentException) {
+            showAddress = true
+        }
+    }) { Text(label) }
+    if (showAddress) SelectionContainer { Text(url) }
+}
 
 @Composable
 internal fun PrivacyPolicyButton() {
@@ -29,13 +44,19 @@ internal fun PrivacyPolicyButton() {
         val policy = remember(assets) {
             // Render the public notice offline, without loading a web page or running scripts.
             val page = assets.open("privacy.html").bufferedReader().use { it.readText() }
-            AnnotatedString.fromHtml(page.substringAfter("</h1>").substringBefore("</main>"))
+            Html.fromHtml(
+                page.substringAfter("</h1>").substringBefore("</main>"),
+                Html.FROM_HTML_MODE_LEGACY
+            ).toString().trim()
         }
         AlertDialog(
             onDismissRequest = { visible = false },
             title = { Text("Privacy policy") },
             text = {
-                Text(policy, modifier = Modifier.testTag("privacy_notice").verticalScroll(rememberScrollState()))
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(policy, modifier = Modifier.testTag("privacy_notice"))
+                    ExternalLink("Open public inquiry form", "https://github.com/MarkoUzelac/Sentinel-shield-pro/issues/new")
+                }
             },
             confirmButton = {
                 TextButton(onClick = { visible = false }, modifier = Modifier.testTag("privacy_close")) {
@@ -66,9 +87,8 @@ internal fun VpnDisclosure(
                     Text("Registration sends a generated public key, random install ID, device model, " +
                         "platform, locale and acceptance time to Cloudflare. Your private key stays on this device. " +
                         "Setup does not connect the VPN. You can import your own profile instead.")
-                    Text(AnnotatedString.fromHtml(
-                        "By registering, you accept <a href=\"https://www.cloudflare.com/application/terms/\">Cloudflare’s terms</a>."
-                    ))
+                    Text("By registering, you accept Cloudflare’s terms.")
+                    ExternalLink("Read Cloudflare’s terms", "https://www.cloudflare.com/application/terms/")
                 } else {
                     Text("Sentinel Shield PRO uses Android VpnService to send traffic and DNS selected " +
                         "by your WireGuard profile through an encrypted tunnel. The VPN operator can " +
