@@ -1,3 +1,4 @@
+from io import BytesIO
 import os
 from pathlib import Path
 import runpy
@@ -5,6 +6,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -32,6 +34,19 @@ class PlayBuildTest(unittest.TestCase):
         self.manifest.set(android + "versionCode", "1006")
         with self.assertRaisesRegex(SystemExit, "identity"):
             self.check()
+
+    def test_apk_and_aab_must_come_from_the_same_revision(self):
+        def archive(prefix, revision):
+            stream = BytesIO()
+            with ZipFile(stream, "w") as package:
+                package.writestr(prefix + "META-INF/version-control-info.textproto", f'revision: "{revision}"')
+            return stream
+
+        revision = "a" * 40
+        apk = archive("", revision)
+        self.assertEqual(revision, verify["source_revision"](apk, archive("base/root/", revision)))
+        with self.assertRaisesRegex(SystemExit, "revisions differ"):
+            verify["source_revision"](apk, archive("base/root/", "b" * 40))
 
     def test_reject_debug_and_unsafe_application_defaults(self):
         for name in ("debuggable", "allowBackup", "usesCleartextTraffic"):

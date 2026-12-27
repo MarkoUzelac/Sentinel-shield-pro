@@ -27,6 +27,17 @@ def run(*args):
     return subprocess.check_output(args, text=True, cwd=ROOT).strip()
 
 
+def source_revision(apk, aab):
+    # AGP moves APK root entries under base/root in an Android App Bundle.
+    path = "META-INF/version-control-info.textproto"
+    with ZipFile(apk) as package, ZipFile(aab) as bundle:
+        info = package.read(path)
+        require(info == bundle.read("base/root/" + path), "APK and bundle source revisions differ")
+    revision = re.search(rb'revision: "([a-f0-9]{40})"', info)
+    require(revision, "Missing release source revision")
+    return revision.group(1).decode("ascii")
+
+
 def check_native_libraries(archive, prefix):
     """ELF64 little-endian LOAD alignment is independent of APK ZIP alignment."""
     libraries = {}
@@ -115,10 +126,7 @@ def main():
     require(libraries == check_native_libraries(apk, ""), "APK/AAB native library sets differ")
     check_signing(apk, aab, tools, signed)
 
-    with ZipFile(aab) as bundle:
-        path = "BUNDLE-METADATA/com.android.tools.build.gradle/version-control-info.textproto"
-        vcs = bundle.read(path).decode() if path in bundle.namelist() else ""
-    revision = re.search(r'revision: "([a-f0-9]{40})"', vcs)
+    revision = source_revision(apk, aab)
     os.umask(0o077)
     folder = ROOT / "release" / args.version / args.mode
     folder.mkdir(parents=True, exist_ok=True)
@@ -131,7 +139,7 @@ def main():
             digests[name] = hashlib.file_digest(stream, "sha256").hexdigest()
     report = {
         "package": PACKAGE, "versionName": args.version, "versionCode": int(code),
-        "bundleSourceRevision": revision.group(1) if revision else None,
+        "sourceRevision": revision,
         "signing": "verified against upload certificate" if signed else "UNSIGNED - inspection only",
         "minSdk": 24, "targetSdk": 36, "debuggable": False, "bundletool": run(*bundletool, "version"),
         "permissions": permissions, "nativeLoadAlignment": libraries, "sha256": digests,
