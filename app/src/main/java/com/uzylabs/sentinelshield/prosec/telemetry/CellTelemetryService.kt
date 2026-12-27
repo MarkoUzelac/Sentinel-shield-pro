@@ -639,6 +639,13 @@ class CellTelemetryService : Service() {
         if (!isStarted || isStopping) return
         val serving = snapshot.servingCell
         val activeTechs = snapshot.cells.map { it.technology }.distinct().toTypedArray()
+        val readiness = cellularRepository.evaluateReadiness()
+        sharedRepository.telephonyBridge.publish(
+            snapshot = snapshot,
+            readiness = readiness,
+            collectorNode = "CellTelemetryService",
+            dispatchIpcBroadcast = true
+        )
         val broadcastIntent = Intent(ACTION_CELL_TELEMETRY_UPDATED).apply {
             setPackage(packageName)
             putExtra(EXTRA_CELL_COUNT, snapshot.cells.size)
