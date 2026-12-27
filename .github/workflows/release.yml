@@ -16,11 +16,6 @@ on:
         required: true
         default: false
         type: boolean
-      publish_release:
-        description: "Publish verified APK/AAB files to the public download repository"
-        required: true
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -36,13 +31,15 @@ jobs:
     timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.value }}
-      version_code: ${{ steps.version.outputs.code }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Checkout selected source revision
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Test Play release checks
+        run: python3 -B -m unittest discover -s scripts/tests
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -174,20 +171,23 @@ jobs:
           - SHA-256: recorded in SHA256SUMS.txt
           EOF
 
-      - name: Upload installable Debug APK
+      - name: Upload verification records only
         uses: actions/upload-artifact@v4
         with:
           name: sentinel-shield-${{ steps.version.outputs.tag }}-debug
-          path: dist/debug/*
+          path: |
+            dist/debug/BUILD-REPORT.md
+            dist/debug/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
 
   signed_release:
     name: Gate, sign and verify production APK/AAB
     needs: build_test
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_release)
+    if: github.event_name == 'workflow_dispatch' && inputs.build_release && github.ref == 'refs/heads/main'
+    environment: google-play
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout the exact source revision tested above
         uses: actions/checkout@v4
@@ -219,42 +219,15 @@ jobs:
             "platforms;android-36.1" \
             "build-tools;36.0.0"
 
-      - name: Verify release feature inventory
+      - name: Check release features and install verified bundletool
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE="app/src/main/java"
-          MANIFEST="app/src/main/AndroidManifest.xml"
-
-          if ! grep -R -F -l --include='*.kt' 'ForensicDataExporter' "$SOURCE"; then
-            echo "::error title=Forensic export missing::ForensicDataExporter is not present in the checked source revision."
-            exit 1
-          fi
-          if ! grep -R -F -l --include='*.kt' 'ImsiScannerTileService' "$SOURCE"; then
-            echo "::error title=Quick Settings tile missing::ImsiScannerTileService is not present in the checked source revision."
-            exit 1
-          fi
-          grep -R -F -q --include='*.kt' 'PathMeasure' "$SOURCE" || {
-            echo "::error::PathMeasure chart animation implementation is missing."
-            exit 1
-          }
-          grep -R -F -q --include='*.kt' 'PhosphorPrimary' "$SOURCE" || {
-            echo "::error::PhosphorPrimary chart styling is missing."
-            exit 1
-          }
-          grep -Fq 'ImsiScannerTileService' "$MANIFEST" || {
-            echo "::error::ImsiScannerTileService is not registered in AndroidManifest.xml."
-            exit 1
-          }
-          grep -Fq 'android.permission.BIND_QUICK_SETTINGS_TILE' "$MANIFEST" || {
-            echo "::error::Quick Settings tile binding permission is missing."
-            exit 1
-          }
-          grep -Fq 'android.service.quicksettings.action.QS_TILE' "$MANIFEST" || {
-            echo "::error::Quick Settings tile intent action is missing."
-            exit 1
-          }
-          echo "Release feature inventory: PASS"
+          bash scripts/runner/sentinel-ci.sh inventory
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            -o "$RUNNER_TEMP/bundletool.jar"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
 
       - name: Restore and validate the existing production keystore
         env:
@@ -273,7 +246,7 @@ jobs:
             exit 1
           fi
           if [[ -z "$EXPECTED_CERT_SHA256" ]]; then
-            echo "::error title=Signer identity is not pinned::Set PRODUCTION_CERT_SHA256 only after reconciling the installed production APK and the existing keystore certificate."
+            echo "::error title=Signer identity is not pinned::Confirm the upload key against the Play Console upload certificate before setting PRODUCTION_CERT_SHA256."
             exit 1
           fi
 
@@ -287,7 +260,8 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
           chmod 600 "$KEYSTORE_FILE"
           test -s "$KEYSTORE_FILE"
-          keytool -list -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" -storepass:env STORE_PASSWORD >/dev/null
+          ACTUAL=$(keytool -exportcert -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" -storepass:env STORE_PASSWORD | sha256sum | awk '{print toupper($1)}')
+          [[ "$ACTUAL" == "$EXPECTED_NORMALIZED" ]] || { echo "::error::Upload certificate mismatch"; exit 1; }
           echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
           echo "Existing production keystore and alias validated; secret values were not printed."
 
@@ -301,91 +275,27 @@ jobs:
           set -euo pipefail
           chmod +x gradlew
           ./gradlew :app:validateReleaseSigning :app:assembleRelease :app:bundleRelease \
-            --no-daemon --stacktrace \
-            -PVERSION_NAME="${{ needs.build_test.outputs.version }}" \
-            -PVERSION_CODE="${{ needs.build_test.outputs.version_code }}"
+            --no-daemon --no-configuration-cache --stacktrace \
+            -PVERSION_NAME="${{ needs.build_test.outputs.version }}"
 
-      - name: Verify Release APK/AAB signatures, identity and SHA-256
+      - name: Verify release package, alignment, signatures and checksums
         env:
           EXPECTED_CERT_SHA256: ${{ vars.PRODUCTION_CERT_SHA256 }}
+          BUNDLETOOL_JAR: ${{ runner.temp }}/bundletool.jar
+          VERSION: ${{ needs.build_test.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="${{ needs.build_test.outputs.version }}"
-          VERSION_CODE="${{ needs.build_test.outputs.version_code }}"
-          APK="app/build/outputs/apk/release/app-release.apk"
-          AAB="app/build/outputs/bundle/release/app-release.aab"
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
-          APKSIGNER="$BUILD_TOOLS/apksigner"
-          ZIPALIGN="$BUILD_TOOLS/zipalign"
-          AAPT="$BUILD_TOOLS/aapt"
+          python3 scripts/verify-play-build.py signed "$VERSION"
+          (cd "release/$VERSION/signed" && sha256sum -c SHA256SUMS.txt)
 
-          test -s "$APK"
-          test -s "$AAB"
-          test -x "$APKSIGNER"
-          test -x "$ZIPALIGN"
-          test -x "$AAPT"
-
-          "$ZIPALIGN" -c -v 4 "$APK" >/dev/null
-          BADGING=$("$AAPT" dump badging "$APK")
-          grep -F "package: name='com.uzylabs.sentinelshield.prosec' versionCode='$VERSION_CODE' versionName='$VERSION'" <<< "$BADGING"
-          if grep -q 'application-debuggable' <<< "$BADGING"; then
-            echo "::error::Release APK is marked debuggable."
-            exit 1
-          fi
-
-          mkdir -p dist/release
-          APK_NAME="SentinelShieldPRO-$VERSION-release.apk"
-          AAB_NAME="SentinelShieldPRO-$VERSION-release.aab"
-          cp "$APK" "dist/release/$APK_NAME"
-          cp "$AAB" "dist/release/$AAB_NAME"
-
-          "$APKSIGNER" verify --verbose --print-certs "dist/release/$APK_NAME" > dist/release/APK-SIGNATURE.txt
-          jarsigner -verify -certs -verbose "dist/release/$AAB_NAME" > dist/release/AAB-SIGNATURE.txt
-          grep -qi 'jar verified' dist/release/AAB-SIGNATURE.txt
-          keytool -printcert -jarfile "dist/release/$AAB_NAME" > dist/release/AAB-CERTIFICATE.txt
-
-          APK_CERT=$(grep -m1 'Signer #1 certificate SHA-256 digest:' dist/release/APK-SIGNATURE.txt | awk -F': ' '{print $2}' | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
-          AAB_CERT=$(grep -m1 'SHA256:' dist/release/AAB-CERTIFICATE.txt | awk -F': ' '{print $2}' | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
-          EXPECTED_CERT=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
-
-          if [[ -z "$APK_CERT" || "$APK_CERT" != "$EXPECTED_CERT" ]]; then
-            echo "::error title=APK signer mismatch::The APK certificate does not match PRODUCTION_CERT_SHA256."
-            exit 1
-          fi
-          if [[ -z "$AAB_CERT" || "$AAB_CERT" != "$EXPECTED_CERT" ]]; then
-            echo "::error title=AAB signer mismatch::The AAB certificate does not match PRODUCTION_CERT_SHA256."
-            exit 1
-          fi
-
-          (
-            cd dist/release
-            sha256sum "$APK_NAME" "$AAB_NAME" > SHA256SUMS.txt
-            sha256sum -c SHA256SUMS.txt
-          )
-
-          cat > dist/release/BUILD-REPORT.md <<EOF
-          # Sentinel Shield PRO Production Release
-
-          - Version: $VERSION
-          - Version code: $VERSION_CODE
-          - Package: com.uzylabs.sentinelshield.prosec
-          - Source commit: $GITHUB_SHA
-          - Workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
-          - Unit tests: passed in build_test job
-          - Android lint: passed in build_test job
-          - Release feature inventory: passed
-          - APK alignment: passed
-          - APK signature: passed; matched PRODUCTION_CERT_SHA256
-          - AAB signature: passed; matched PRODUCTION_CERT_SHA256
-          - SHA-256: recorded in SHA256SUMS.txt
-          EOF
-
-      - name: Upload signed production APK/AAB artifacts
+      - name: Save verification evidence without distributing paid binaries
         uses: actions/upload-artifact@v4
         with:
-          name: sentinel-shield-${{ needs.build_test.outputs.tag }}-signed
-          path: dist/release/*
+          name: sentinel-shield-${{ needs.build_test.outputs.tag }}-verification
+          path: |
+            release/${{ needs.build_test.outputs.version }}/signed/BUILD-REPORT.json
+            release/${{ needs.build_test.outputs.version }}/signed/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 90
 
@@ -393,68 +303,3 @@ jobs:
         if: always()
         shell: bash
         run: rm -f "$RUNNER_TEMP/sentinelshield-production.jks"
-
-  publish_public_release:
-    name: Publish verified APK/AAB to public download repository
-    needs: [build_test, signed_release]
-    if: >-
-      needs.signed_release.result == 'success' &&
-      (
-        startsWith(github.ref, 'refs/tags/v') ||
-        (
-          github.event_name == 'workflow_dispatch' &&
-          inputs.build_release &&
-          inputs.publish_release &&
-          github.ref == 'refs/heads/main'
-        )
-      )
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require scoped public-repository token
-        env:
-          PUBLIC_DOWNLOAD_REPO_TOKEN: ${{ secrets.PUBLIC_DOWNLOAD_REPO_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "$PUBLIC_DOWNLOAD_REPO_TOKEN" ]]; then
-            echo "::error title=Public publishing token missing::Add PUBLIC_DOWNLOAD_REPO_TOKEN with Contents read/write access to MarkoUzelac/sentinel-shield-pro-download."
-            exit 1
-          fi
-
-      - name: Download verified signed artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: sentinel-shield-${{ needs.build_test.outputs.tag }}-signed
-          path: dist
-
-      - name: Create public GitHub Release with verified artifacts
-        uses: softprops/action-gh-release@v2
-        with:
-          repository: MarkoUzelac/sentinel-shield-pro-download
-          token: ${{ secrets.PUBLIC_DOWNLOAD_REPO_TOKEN }}
-          tag_name: ${{ needs.build_test.outputs.tag }}
-          target_commitish: main
-          name: Sentinel Shield PRO ${{ needs.build_test.outputs.tag }}
-          body: |
-            Verified production APK/AAB for Sentinel Shield PRO.
-
-            Android package: com.uzylabs.sentinelshield.prosec
-            Version: ${{ needs.build_test.outputs.version }}
-            Version code: ${{ needs.build_test.outputs.version_code }}
-            Android source commit: ${{ github.sha }}
-            Source repository: https://github.com/MarkoUzelac/Sentinel-shield-pro
-            Public download catalogue: https://sentinel-shield-pro-download.pages.dev/download.html
-
-            APK and AAB signatures were checked against the protected PRODUCTION_CERT_SHA256 repository variable. SHA-256 checksums and signature reports are attached.
-
-            This GitHub Release tag points to the public catalogue repository's main branch. The Android source commit above identifies the code used to build these binaries.
-          files: |
-            dist/SentinelShieldPRO-${{ needs.build_test.outputs.version }}-release.apk
-            dist/SentinelShieldPRO-${{ needs.build_test.outputs.version }}-release.aab
-            dist/SHA256SUMS.txt
-            dist/APK-SIGNATURE.txt
-            dist/AAB-SIGNATURE.txt
-            dist/AAB-CERTIFICATE.txt
-            dist/BUILD-REPORT.md
-          draft: false
-          prerelease: false

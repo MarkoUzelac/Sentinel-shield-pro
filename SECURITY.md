@@ -30,7 +30,7 @@ Do not commit `.env`, `google-services.json`, `*.jks`, or `*.keystore`. `.gitign
 
 ## Release signing
 
-Public releases are signed only when GitHub Actions secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS` are configured. The workflow decodes the keystore into the runner temp directory and does not upload the keystore. If any secret is missing, signing is skipped, the workflow stays green, and the debug APK remains a labeled fallback artifact, not a production signature. Verify downloads with [VERIFICATION.md](VERIFICATION.md).
+The manual signing check on `main` requires `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` and the pinned upload certificate `PRODUCTION_CERT_SHA256`. Missing or mismatched inputs fail the signing job. Only hashes and verification reports are archived by the release workflow. The runner removes the temporary keystore. Never distribute debug or unsigned candidates as a paid release. See the [signing guide](docs/RELEASE_SIGNING_SETUP.md).
 
 ## Code scanning
 
