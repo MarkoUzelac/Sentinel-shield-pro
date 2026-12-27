@@ -210,6 +210,25 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     val cellAnomalyRisk: StateFlow<CellAnomalyRiskLevel> = cellAnomalyDetector.currentRiskLevel
     val cellAnomalies: StateFlow<List<CellAnomalyFinding>> = cellAnomalyDetector.recentFindings
 
+    val telephonyBridgeMetrics: StateFlow<TelephonyBridgeMetrics> = sharedRepo.telephonyBridge.metrics
+    val latestTelephonyEnvelope: StateFlow<TelephonyObservationEnvelope?> = sharedRepo.latestTelephonyEnvelope
+    private val _isBridgeScanning = MutableStateFlow(false)
+    val isBridgeScanning: StateFlow<Boolean> = _isBridgeScanning.asStateFlow()
+
+    fun triggerActiveModemScan() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _isBridgeScanning.value = true
+            runCatching {
+                val (snapshot, _) = cellularCollector.collectActiveUpdate(
+                    collectorNode = "SentinelViewModel.triggerActiveModemScan",
+                    dispatchIpcBroadcast = true
+                )
+                sharedRepo.ingestCellSnapshot(snapshot, fromServiceCallback = false)
+            }
+            _isBridgeScanning.value = false
+        }
+    }
+
     val selectedCellEntity: StateFlow<CellEntity?> = combine(
         sharedRepo.cellEntities,
         sharedRepo.selectedCellId
@@ -259,10 +278,18 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     private var autoRefreshJob: Job? = null
     private var manualScanJob: Job? = null
     private var initAuditJob: Job? = null
+    private var bridgeReceiver: android.content.BroadcastReceiver? = null
     @Volatile
     private var isForegroundActive = true
 
     init {
+        bridgeReceiver = runCatching {
+            sharedRepo.telephonyBridge.registerScopedReceiver(
+                context = getApplication(),
+                enforceMonotonicSequence = true,
+                onVerified = {}
+            )
+        }.getOrNull()
         observeReactiveCollectors()
         observeCloudAuthentication()
         syncIdleWorkerOnStartup()
@@ -403,7 +430,12 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             updateInitStep("05", InitStepStatus.INITIALIZING, "Querying TelephonyManager radio...")
             val cellularRepo = CellularRepository(ctx)
             val tm = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-            val cellSnap = withContext(Dispatchers.IO) { cellularCollector.collect() }
+            val cellSnap = withContext(Dispatchers.IO) {
+                cellularCollector.collectWithEnvelope(
+                    collectorNode = "SentinelViewModel.initAudit",
+                    dispatchIpcBroadcast = true
+                ).first
+            }
             sharedRepo.ingestCellSnapshot(cellSnap, fromServiceCallback = false)
             val cellStatus = when {
                 !cellularRepo.hasTelephonyHardware() || tm == null ->
@@ -550,7 +582,12 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
                 permissionRepository.refresh()
                 vpnRepository.refreshSystemPermissionAndDns()
 
-                val cellularSnapshot = withContext(Dispatchers.IO) { cellularCollector.collect() }
+                val cellularSnapshot = withContext(Dispatchers.IO) {
+                    cellularCollector.collectWithEnvelope(
+                        collectorNode = if (manual) "SentinelViewModel.manualRefresh" else "SentinelViewModel.autoRefresh",
+                        dispatchIpcBroadcast = true
+                    ).first
+                }
                 sharedRepo.ingestCellSnapshot(cellularSnapshot, fromServiceCallback = false)
 
                 val gpsEvidence = locationRepository.refreshSnapshot()
@@ -1266,6 +1303,10 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         geminiJob?.cancel()
         cloudSessionJob?.cancel()
         manualCloudSyncJob?.cancel()
+        bridgeReceiver?.let {
+            sharedRepo.telephonyBridge.unregisterScopedReceiver(getApplication(), it)
+            bridgeReceiver = null
+        }
         compassCollector.stop()
         locationCollector.stopListening()
         bleCollector.stopScan()
