@@ -75,10 +75,13 @@ class Release104FeaturesTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun buildConfig_matchesVersion105AndCanonicalPackageId() {
+    fun buildConfig_matchesInstalledPackageAndAdvancesPast105() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0)
         assertEquals("com.uzylabs.sentinelshield.prosec", BuildConfig.APPLICATION_ID)
-        assertEquals("1.0.5", BuildConfig.VERSION_NAME)
-        assertEquals(10005, BuildConfig.VERSION_CODE)
+        assertEquals(BuildConfig.VERSION_NAME, installed.versionName)
+        assertEquals(BuildConfig.VERSION_CODE.toLong(), installed.longVersionCode)
+        assertTrue("Must be newer than the 1.0.5 download", BuildConfig.VERSION_CODE > 10005)
     }
 
     @Test
@@ -137,7 +140,7 @@ class Release104FeaturesTest {
         assertTrue(jsonArtifact.file.exists())
         assertEquals("JSON", jsonArtifact.format)
         val jsonBody = jsonArtifact.file.readText()
-        assertTrue(jsonBody.contains("\"appVersion\": \"1.0.5\""))
+        assertEquals(BuildConfig.VERSION_NAME, org.json.JSONObject(jsonBody).getString("appVersion"))
         assertTrue(jsonBody.contains("998877"))
         assertEquals(ForensicDataExporter.computeSha256(jsonBody), jsonArtifact.sha256Checksum)
     }
