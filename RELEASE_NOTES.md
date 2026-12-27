@@ -1,10 +1,12 @@
 # Sentinel Shield PRO — v1.0.6 candidate
 
-**Source version:** `1.0.6` (`10006`). No production build is published here.
+**Source version:** `1.0.6` (`10006`). Paid Google Play candidate; not published. See the [project page](site/) and [release folder](release/1.0.6/).
 
 - Standard and round adaptive launcher icons show a high-contrast radar in dark mode and a centered shield in light mode. Android 13+ themed icons use the radar mask. Launchers may cache icons or override system themes.
 - Local and CI builds share the same default version. A tag from an older commit no longer overrides it.
-- Default builds use empty OpenCellID placeholders. Previously distributed credentials must be rotated by their owner.
+- Release builds exclude the debug App Check provider and developer OpenCellID tokens. Owners should rotate any previously distributed credentials.
+- Read the privacy policy offline from the permission wizard or Settings. Opening the app no longer registers a WARP profile. VPN registration and connection require separate approval. Opening the OpenVPN tab no longer fetches a directory automatically.
+- Release checks verify APK/AAB identity, signatures for signed builds, native library alignment and the bundled notice. Signing is separate from inspection; the paid binaries are not attached to public releases.
 - The download pages now match the checksum, size and debug signer of the existing 1.0.5 APK.
 
 ## Available download — v1.0.5
