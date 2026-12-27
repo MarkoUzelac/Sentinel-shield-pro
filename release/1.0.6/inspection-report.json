@@ -1,0 +1,51 @@
+{
+  "package": "com.uzylabs.sentinelshield.prosec",
+  "versionName": "1.0.6",
+  "versionCode": 10006,
+  "sourceRevision": "30398d01bd1ed1dd56e9644742870b0484d42c48",
+  "signing": "UNSIGNED - inspection only",
+  "minSdk": 24,
+  "targetSdk": 36,
+  "debuggable": false,
+  "bundletool": "1.18.3",
+  "permissions": [
+    "android.permission.ACCESS_COARSE_LOCATION",
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.ACCESS_WIFI_STATE",
+    "android.permission.BLUETOOTH",
+    "android.permission.BLUETOOTH_ADMIN",
+    "android.permission.BLUETOOTH_CONNECT",
+    "android.permission.BLUETOOTH_SCAN",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_LOCATION",
+    "android.permission.INTERNET",
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.READ_PHONE_STATE",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.USE_BIOMETRIC",
+    "android.permission.USE_FINGERPRINT",
+    "android.permission.VIBRATE",
+    "android.permission.WAKE_LOCK",
+    "com.google.android.providers.gsf.permission.READ_GSERVICES",
+    "com.uzylabs.sentinelshield.prosec.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+  ],
+  "nativeLoadAlignment": {
+    "lib/arm64-v8a/libandroidx.graphics.path.so": 16384,
+    "lib/arm64-v8a/libdatastore_shared_counter.so": 16384,
+    "lib/arm64-v8a/libmaplibre.so": 16384,
+    "lib/arm64-v8a/libwg-go.so": 16384,
+    "lib/arm64-v8a/libwg-quick.so": 16384,
+    "lib/arm64-v8a/libwg.so": 16384,
+    "lib/x86_64/libandroidx.graphics.path.so": 16384,
+    "lib/x86_64/libdatastore_shared_counter.so": 16384,
+    "lib/x86_64/libmaplibre.so": 16384,
+    "lib/x86_64/libwg-go.so": 16384,
+    "lib/x86_64/libwg-quick.so": 16384,
+    "lib/x86_64/libwg.so": 16384
+  },
+  "sha256": {
+    "SentinelShieldPRO-1.0.6-release-unsigned.apk": "c8951b674481c314f601c5a794c66ce0c3647eb107b8a608b1e9f57965a9a917",
+    "SentinelShieldPRO-1.0.6-release-unsigned.aab": "d447c8de88cd5a47be60be955306d8d78e07ee0b21bec3603c7826260e94c524"
+  }
+}
