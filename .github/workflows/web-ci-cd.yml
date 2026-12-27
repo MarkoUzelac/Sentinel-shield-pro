@@ -11,6 +11,9 @@ on:
       - "firebase.json"
       - "firestore.rules"
       - "release/SHA256SUMS-*.txt"
+      - "release/*.apk"
+      - "README.md"
+      - "scripts/verify-debug-download.py"
       - ".github/workflows/web-ci-cd.yml"
   pull_request:
     branches: [main]
@@ -21,6 +24,9 @@ on:
       - "metadata.json"
       - "firebase.json"
       - "firestore.rules"
+      - "release/**"
+      - "README.md"
+      - "scripts/verify-debug-download.py"
       - ".github/workflows/web-ci-cd.yml"
   workflow_dispatch:
     inputs:
@@ -131,6 +137,14 @@ jobs:
                       raise SystemExit(f"Invalid SHA-256 entry in {sums_file}:{line_no}: {line}")
               print(f"Valid checksum manifest format: {sums_file}")
           PY
+
+      - name: Verify committed debug APK and download metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f release/SentinelShieldPRO-1.0.5-debug.apk ]]; then
+            python3 scripts/verify-debug-download.py
+          fi
 
       - name: Run basic secret exposure check on web files
         shell: bash

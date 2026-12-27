@@ -455,7 +455,7 @@ jobs:
             Version code: ${{ needs.build_test.outputs.version_code }}
             Android source commit: ${{ github.sha }}
             Source repository: https://github.com/MarkoUzelac/Sentinel-shield-pro
-            Public download catalogue: https://sentinel-shield-pro-download.pages.dev/download.html
+            Source and download documentation: https://github.com/MarkoUzelac/Sentinel-shield-pro#download
 
             APK and AAB signatures were checked against the protected PRODUCTION_CERT_SHA256 repository variable. SHA-256 checksums and signature reports are attached.
 
