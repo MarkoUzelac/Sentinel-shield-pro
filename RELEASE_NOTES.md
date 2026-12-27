@@ -2,6 +2,7 @@
 
 **Source version:** `1.0.6` (`10006`). No production build is published here.
 
+- Standard and round adaptive launcher icons show a high-contrast radar in dark mode and a centered shield in light mode. Android 13+ themed icons use the radar mask. Launchers may cache icons or override system themes.
 - Local and CI builds share the same default version. A tag from an older commit no longer overrides it.
 - Default builds use empty OpenCellID placeholders. Previously distributed credentials must be rotated by their owner.
 - The download pages now match the checksum, size and debug signer of the existing 1.0.5 APK.

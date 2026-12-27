@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep the sweep and ticks inside the 66 dp adaptive-icon safe circle.
+     Themed launchers use the alpha channel, so gaps separate the radar marks. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#65FF9A"
+        android:fillAlpha="0.22"
+        android:pathData="M54,54 L54,28 A26,26 0,0 1,72.38,35.62 Z" />
+    <path
+        android:strokeColor="#65FF9A"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:pathData="M54,28 A26,26 0,1 1,28,54 A26,26 0,0 1,54,28 M54,23.5 V31 M54,77 V84.5 M23.5,54 H31 M77,54 H84.5" />
+    <path
+        android:strokeColor="#00D7C8"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M68.49,50.12 A15,15 0,1 1,57.88,39.51" />
+    <path
+        android:strokeColor="#C3FFD7"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M54,54 L70,38" />
+    <path
+        android:fillColor="#C3FFD7"
+        android:pathData="M49,54 a5,5 0,1 0,10,0 a5,5 0,1 0,-10,0 Z M34,43 a3,3 0,1 0,6,0 a3,3 0,1 0,-6,0 Z M65,69 a3,3 0,1 0,6,0 a3,3 0,1 0,-6,0 Z" />
+</vector>
