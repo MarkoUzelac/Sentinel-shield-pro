@@ -1,4 +1,12 @@
-# Sentinel Shield PRO — v1.0.5
+# Sentinel Shield PRO — v1.0.6 candidate
+
+**Source version:** `1.0.6` (`10006`). No production build is published here.
+
+- Local and CI builds share the same default version. A tag from an older commit no longer overrides it.
+- Default builds use empty OpenCellID placeholders. Previously distributed credentials must be rotated by their owner.
+- The download pages now match the checksum, size and debug signer of the existing 1.0.5 APK.
+
+## Available download — v1.0.5
 
 **Publisher:** UZY LABS  
 **Package:** `com.uzylabs.sentinelshield.prosec`  

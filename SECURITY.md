@@ -9,7 +9,7 @@ Security fixes are applied to the current public release line of Sentinel Shield
 | 1.x     | :white_check_mark: |
 | < 1.0   | :x:                |
 
-`versionName` and `versionCode` are derived from the git tag `vX.Y.Z` (or from `VERSION_NAME` / `VERSION_CODE` supplied by CI). A local build with no tag falls back to `1.0.0` / `1`.
+`VERSION_NAME` and `VERSION_CODE` can be supplied by CI. Otherwise Gradle uses an exact `vX.Y.Z` tag on the current commit or `sentinelVersion` in `gradle.properties`, with code `X * 10000 + Y * 100 + Z`.
 
 ## Reporting a Vulnerability
 

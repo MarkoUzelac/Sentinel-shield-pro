@@ -11,16 +11,16 @@ plugins {
 }
 
 fun semverCode(versionName: String): Int {
-  val core = versionName.substringBefore("-").substringBefore("+")
-  val parts = core.split(".")
-  val major = parts.getOrNull(0)?.toIntOrNull() ?: return 1
-  val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
-  val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
-  return (major * 10_000 + minor * 100 + patch).coerceAtLeast(1)
+  val match = Regex("""(\d{1,6})\.(\d{1,2})\.(\d{1,2})(?:[.-][A-Za-z0-9.-]+)?""")
+    .matchEntire(versionName) ?: throw GradleException("Invalid semantic version: $versionName")
+  val (major, minor, patch) = match.destructured
+  val code = major.toLong() * 10_000 + minor.toInt() * 100 + patch.toInt()
+  require(code in 1L..2_100_000_000L) { "Version is outside the Android versionCode range" }
+  return code.toInt()
 }
 
 val gitVersionName = providers.exec {
-  commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*")
+  commandLine("git", "describe", "--tags", "--exact-match", "--match", "v[0-9]*.[0-9]*.[0-9]*")
   workingDir(rootDir)
   isIgnoreExitValue = true
 }.standardOutput.asText.map { raw ->
@@ -41,21 +41,12 @@ val versionCodeOverride = providers.gradleProperty("VERSION_CODE")
 
 val resolvedVersionName = versionNameOverride
   .orElse(gitVersionName.filter { it.isNotEmpty() })
-  .orElse("1.0.5")
+  .orElse(providers.gradleProperty("sentinelVersion"))
 
-val resolvedVersionCode = providers.provider {
-  val codeRaw = versionCodeOverride.orNull
-  if (!codeRaw.isNullOrBlank()) {
-    return@provider codeRaw.toIntOrNull()?.coerceAtLeast(1) ?: 1
-  }
-  val override = versionNameOverride.orNull
-  val git = gitVersionName.orNull.orEmpty()
-  if (!override.isNullOrBlank() || git.isNotEmpty()) {
-    semverCode(resolvedVersionName.get())
-  } else {
-    semverCode(resolvedVersionName.get())
-  }
-}
+val resolvedVersionCode = versionCodeOverride.map { raw ->
+  raw.toIntOrNull()?.takeIf { it in 1..2_100_000_000 }
+    ?: throw GradleException("VERSION_CODE must be between 1 and 2100000000")
+}.orElse(resolvedVersionName.map { semverCode(it) })
 
 val releaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH")
   .orElse(providers.gradleProperty("KEYSTORE_PATH"))
