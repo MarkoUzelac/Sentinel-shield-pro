@@ -1,5 +1,6 @@
 package com.uzylabs.sentinelshield.prosec
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -7,12 +8,15 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.uzylabs.sentinelshield.prosec.model.*
 import com.uzylabs.sentinelshield.prosec.ui.screens.*
 import com.uzylabs.sentinelshield.prosec.ui.theme.MyApplicationTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -345,6 +349,66 @@ class UiAccessibilityAndStateTest {
             .assertWidthIsAtLeast(48.dp)
         composeRule.onNodeWithTag("notifications_list").performScrollToNode(hasTestTag("notifications_empty_state"))
         composeRule.onNodeWithTag("notifications_empty_state").assertIsDisplayed()
+    }
+
+    @Test
+    fun privacyPolicyIsAvailableBeforeRequestingPermissions() {
+        composeRule.setContent {
+            MyApplicationTheme {
+                PermissionSetupWizard(
+                    permissionState = PermissionDashboardState(),
+                    vpnConsentIntent = null,
+                    onPermissionsUpdated = {},
+                    onContinue = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag("privacy_policy").performClick()
+        composeRule.onNodeWithTag("privacy_notice").assertIsDisplayed()
+        composeRule.onNodeWithText("Storage and deletion", substring = true).assertExists()
+        composeRule.onNodeWithTag("privacy_close").performClick()
+        composeRule.onNodeWithTag("privacy_notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun setupAndConnectionRequireSeparatePositiveActionsEvenWhenAndroidAlreadyAllowsVpn() {
+        val state = mutableStateOf(VpnTunnelState())
+        var registrations = 0
+        var connections = 0
+        composeRule.setContent {
+            MyApplicationTheme {
+                VpnCenterScreen(
+                    vpnState = state.value,
+                    getConsentIntent = { null },
+                    onSelectProtocol = {},
+                    onSaveWireGuardConfig = { Result.success(Unit) },
+                    onProvisionFreeWireGuard = { registrations++ },
+                    onClearConfig = {},
+                    onConnect = { connections++ },
+                    onDisconnect = {},
+                    onRefreshPermissionAndDns = {},
+                    onRunIpLeakCheck = {}
+                )
+            }
+        }
+        val connect = composeRule.onNodeWithTag("vpn_connect_toggle_button")
+        val cancel = composeRule.onNodeWithTag("vpn_disclosure_cancel")
+        val accept = composeRule.onNodeWithTag("vpn_disclosure_accept")
+        composeRule.onNodeWithTag("vpn_provision_warp_button").performScrollTo().performClick()
+        cancel.performClick()
+        assertEquals(0, registrations)
+        connect.performScrollTo().performClick()
+        accept.performClick()
+        assertEquals(1, registrations)
+        assertEquals(0, connections)
+        state.value = VpnTunnelState(configSummary = WireGuardConfigSummary(isConfigured = true))
+        connect.performScrollTo().performClick()
+        cancel.performClick()
+        assertEquals(0, connections)
+        connect.performScrollTo().performClick()
+        accept.performClick()
+        assertEquals(1, connections)
+        assertEquals(1, registrations)
     }
 
     @Test

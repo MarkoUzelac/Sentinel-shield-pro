@@ -791,7 +791,7 @@ fun SentinelMainApp(
                                 getConsentIntent = { viewModel.getVpnConsentIntent() },
                                 onSelectProtocol = { viewModel.selectVpnProtocol(it) },
                                 onSaveWireGuardConfig = { viewModel.saveWireGuardConfig(it) },
-                                onProvisionFreeWireGuard = { viewModel.provisionFreeWireGuard(autoConnect = false) },
+                                onProvisionFreeWireGuard = viewModel::provisionFreeWireGuard,
                                 onClearConfig = { viewModel.clearWireGuardConfig() },
                                 onConnect = { viewModel.connectVpn() },
                                 onDisconnect = { viewModel.disconnectVpn() },

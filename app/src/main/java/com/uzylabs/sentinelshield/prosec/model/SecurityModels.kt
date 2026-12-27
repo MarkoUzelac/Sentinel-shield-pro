@@ -207,7 +207,8 @@ data class WireGuardConfigSummary(
     val endpoint: String? = null,
     val allowedIps: List<String> = emptyList(),
     val hasPreSharedKey: Boolean = false,
-    val isConfigured: Boolean = false
+    val isConfigured: Boolean = false,
+    val isTemplate: Boolean = false
 )
 
 data class FreeOpenVpnServer(

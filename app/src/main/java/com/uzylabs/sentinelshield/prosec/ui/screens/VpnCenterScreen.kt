@@ -1,5 +1,6 @@
 package com.uzylabs.sentinelshield.prosec.ui.screens
 
+import android.app.Activity
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,14 +57,33 @@ fun VpnCenterScreen(
     var showPasteEditor by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
     var importFeedback by remember { mutableStateOf<String?>(null) }
+    val needsProfile = !vpnState.configSummary.isConfigured || vpnState.configSummary.isTemplate
+    val connected = vpnState.connectionStatus == VpnConnectionStatus.CONNECTED
+    var pendingAction by remember { mutableStateOf<VpnAction?>(null) }
 
     val consentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
-    ) {
+    ) { result ->
         onRefreshPermissionAndDns()
-        if (getConsentIntent() == null) {
+        if (result.resultCode == Activity.RESULT_OK && getConsentIntent() == null) {
             onConnect()
         }
+    }
+
+    pendingAction?.let { action ->
+        VpnDisclosure(
+            action = action,
+            onDismiss = { pendingAction = null },
+            onConfirm = {
+                pendingAction = null
+                if (action == VpnAction.REGISTER) {
+                    onProvisionFreeWireGuard()
+                } else {
+                    val consent = getConsentIntent()
+                    if (consent != null) consentLauncher.launch(consent) else onConnect()
+                }
+            }
+        )
     }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
@@ -320,17 +340,14 @@ fun VpnCenterScreen(
 
                     Button(
                         onClick = {
-                            if (vpnState.connectionStatus == VpnConnectionStatus.CONNECTED) {
-                                onDisconnect()
-                            } else {
-                                val consent = getConsentIntent()
-                                if (consent != null) {
-                                    consentLauncher.launch(consent)
-                                } else {
-                                    onConnect()
-                                }
+                            when {
+                                connected -> onDisconnect()
+                                needsProfile -> pendingAction = VpnAction.REGISTER
+                                else -> pendingAction = VpnAction.CONNECT
                             }
                         },
+                        enabled = connected || (vpnState.protocol == VpnProtocol.WIREGUARD &&
+                            !vpnState.isProvisioningWireGuard && vpnState.connectionStatus != VpnConnectionStatus.CONNECTING),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (vpnState.connectionStatus == VpnConnectionStatus.CONNECTED) PhosphorRed else PhosphorPrimary,
                             contentColor = PhosphorBgPrimary
@@ -341,7 +358,11 @@ fun VpnCenterScreen(
                             .testTag("vpn_connect_toggle_button")
                     ) {
                         Text(
-                            text = if (vpnState.connectionStatus == VpnConnectionStatus.CONNECTED) "DISCONNECT" else "CONNECT",
+                            text = when {
+                                connected -> "DISCONNECT"
+                                needsProfile -> "SET UP WARP"
+                                else -> "CONNECT"
+                            },
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold
                         )
@@ -396,7 +417,7 @@ fun VpnCenterScreen(
                 icon = Icons.Default.Key
             ) {
                 val cfg = vpnState.configSummary
-                if (cfg.isConfigured) {
+                if (!needsProfile) {
                     TelemetryRow("Endpoint", cfg.endpoint ?: "N/A", accentColor = PhosphorPrimary)
                     TelemetryRow("Interface Address", cfg.interfaceAddresses.joinToString(", ").ifBlank { "N/A" })
                     TelemetryRow("Allowed IPs", cfg.allowedIps.joinToString(", ").ifBlank { "N/A" })
@@ -405,7 +426,7 @@ fun VpnCenterScreen(
                     TelemetryRow("Private Key", "ENCRYPTED AT REST (REDACTED)", accentColor = PhosphorSecondaryGreen)
                 } else {
                     Text(
-                        text = "Vault empty. Tap AUTO-PROVISION FREE WARP (or CONNECT) for an instant WireGuard profile with 1.1.1.1 DNS, or import/paste your own .conf.",
+                        text = "Import your own WireGuard profile or set up Cloudflare WARP. Connecting requires a separate confirmation.",
                         style = MaterialTheme.typography.bodySmall,
                         color = PhosphorTextSecondary
                     )
@@ -418,8 +439,8 @@ fun VpnCenterScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
-                    onClick = onProvisionFreeWireGuard,
-                    enabled = !vpnState.isProvisioningWireGuard,
+                    onClick = { pendingAction = VpnAction.REGISTER },
+                    enabled = needsProfile && !vpnState.isProvisioningWireGuard,
                     colors = ButtonDefaults.buttonColors(containerColor = PhosphorPrimary, contentColor = PhosphorBgPrimary),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -438,7 +459,7 @@ fun VpnCenterScreen(
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (vpnState.isProvisioningWireGuard) "PROVISIONING CLOUDFLARE WARP..." else "AUTO-PROVISION FREE WIREGUARD (WARP)",
+                        text = if (vpnState.isProvisioningWireGuard) "SETTING UP CLOUDFLARE WARP..." else "SET UP CLOUDFLARE WARP",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,

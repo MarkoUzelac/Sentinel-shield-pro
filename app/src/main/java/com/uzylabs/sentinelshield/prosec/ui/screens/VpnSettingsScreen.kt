@@ -209,6 +209,8 @@ fun VpnSettingsScreen(
                 }
             }
 
+            PrivacyPolicyButton()
+
             // Secure Telephony Bridge Integrity Card
             BridgeIntegrityCard(
                 metrics = bridgeMetrics,
