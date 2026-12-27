@@ -1,0 +1,15 @@
+Sentinel Shield PRO helps you understand what your Android phone can observe about its wireless connections. Compare signal levels, see which readings are available and keep a record of changes.
+
+• Check cellular, Wi-Fi, Bluetooth and location status in one dashboard.
+• Filter observations in Radar and inspect individual readings.
+• Review signal history, GNSS information and cell observations on the map. Estimated tower positions are not surveyed locations.
+• Save local reports and check exported files using SHA-256.
+• Review permissions, notification preferences and monitoring settings.
+
+Android permissions, hardware and carrier support determine what the app can show. Optional continuous monitoring uses a foreground service and can keep recording cell observations when another app is open. You can stop it or use limited mode.
+
+The optional WireGuard feature uses Android VpnService to route selected traffic and DNS through an encrypted tunnel to your chosen VPN operator. Import your own profile or separately approve Cloudflare WARP setup. VPN service is not included in the app purchase. Connecting requires confirmation. A VPN does not guarantee anonymity.
+
+Core diagnostics do not require an account. Maps, network tests, third-party VPN services and optional tower lookups use the internet. OpenCellID requires your own access token. Reports can contain sensitive data; review them before sharing.
+
+Alerts are diagnostic indicators, not proof of surveillance or a guarantee that your device is safe.

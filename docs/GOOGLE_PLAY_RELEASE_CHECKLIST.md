@@ -2,6 +2,8 @@
 
 **Current status: NOT VERIFIED.** This checklist distinguishes source/build checks from Google Play Console and real-device checks.
 
+The [1.0.6 candidate folder](../release/1.0.6/) contains the listing drafts and explains the separate local signing and inspection paths. Public project pages must not host the paid APK or AAB.
+
 ## Repository/build checks
 
 - [x] Source declares `minSdk 24` and `targetSdk 36` in the current Gradle configuration.
@@ -13,10 +15,13 @@
 ## Google Play Console
 
 - [ ] Confirm developer account and app ownership.
+- [ ] Confirm the existing listing can be sold as a paid download, activate the merchant profile and confirm the base price, currency and target countries. Do not set a temporary free price.
+- [ ] Verify the Play upload certificate separately from Google's app signing certificate, and confirm that the proposed version code has not been used.
 - [ ] Complete store listing, app icon, feature graphic and screenshots captured from the final app.
 - [ ] Publish a privacy policy URL and complete the Data safety form based on actual collection, transmission, sharing, retention and deletion behavior.
 - [ ] Complete content rating, target audience and app access declarations.
 - [ ] Review policy declarations for location, phone state, Bluetooth, VPN and background/foreground service behavior.
+- [ ] Document VpnService eligibility, disclosures, consent and decline paths in the required videos. Verify permission to distribute any third-party integration commercially.
 - [ ] Upload the signed AAB to an internal testing track.
 - [ ] Review pre-launch report and resolve crashes, ANRs, accessibility issues and device compatibility findings.
 - [ ] Complete required testing track and rollout checks before production deployment.
