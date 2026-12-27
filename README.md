@@ -24,7 +24,7 @@ The current installable file in this repository is the **1.0.5 debug test APK**.
 |---|---|
 | [Download page](download.html) | Browser page with install steps and screenshots |
 | [Install guide](docs/DOWNLOAD.md) | Plain-text download and install instructions |
-| [SentinelShieldPRO-1.0.5-debug.apk](release/SentinelShieldPRO-1.0.5-debug.apk) | Debug APK, 89,752,206 bytes |
+| [SentinelShieldPRO-1.0.5-debug.apk](release/SentinelShieldPRO-1.0.5-debug.apk) | Debug APK, 91,028,673 bytes |
 | [SHA256SUMS-1.0.5-debug.txt](release/SHA256SUMS-1.0.5-debug.txt) | Checksum for that APK |
 | [Release notes](RELEASE_NOTES.md) | What changed in 1.0.5 |
 | [GitHub APK download](https://github.com/MarkoUzelac/Sentinel-shield-pro/raw/main/release/SentinelShieldPRO-1.0.5-debug.apk) | Direct download of the same debug APK |
@@ -35,9 +35,9 @@ The current installable file in this repository is the **1.0.5 debug test APK**.
 - Version code: `10005`
 - Minimum Android: 7.0 (API 24)
 - Target SDK: 36
-- SHA-256: `68193ba9e2cc170e6d0795f0168ccd0a71f522b20c67cd6260d20c8feda301e9`
+- SHA-256: `859d7e5e90748c6bc8fdbcf562a0d21d22b64505e7e22bcffebe1c04357a8a12`
 - Signer: `CN=Android Debug`
-- Signer certificate SHA-256: `ac9c951f05cc87c1959f2f8d4d790ff58517e0eb8bfb20ac7400099b83e058ea`
+- Signer certificate SHA-256: `8ee04b7a7bad02422e11b2a38e59b88036d5614f0de149fa2744d9a936ba671a`
 
 Verify the file before installing:
 
@@ -52,9 +52,11 @@ On Windows PowerShell:
 Get-FileHash .\SentinelShieldPRO-1.0.5-debug.apk -Algorithm SHA256
 ```
 
-The hash must be `68193ba9e2cc170e6d0795f0168ccd0a71f522b20c67cd6260d20c8feda301e9`.
+The hash must be `859d7e5e90748c6bc8fdbcf562a0d21d22b64505e7e22bcffebe1c04357a8a12`.
 
-The older catalogue site `https://sentinel-shield-pro-download.pages.dev/` currently returns HTTP 404. Use `download.html` in this repository.
+Use the [GitHub download](https://github.com/MarkoUzelac/Sentinel-shield-pro/raw/main/release/SentinelShieldPRO-1.0.5-debug.apk) or the [install guide](docs/DOWNLOAD.md) in this repository.
+
+See the [production release checklist](PRODUCTION_RELEASE_CHECKLIST.md) for the remaining release gates.
 
 A production download still requires the existing owner keystore, a reconciled certificate fingerprint, and install testing on a physical device. Those production artifacts are not the APK linked above. The 1.0.0 AAB in `release/` is a separate historical artifact and is not this 1.0.5 test build.
 

@@ -123,6 +123,8 @@ android {
 
   buildTypes {
     release {
+      isDebuggable = false
+      isJniDebuggable = false
       isCrunchPngs = false
       isMinifyEnabled = true
       isShrinkResources = true
