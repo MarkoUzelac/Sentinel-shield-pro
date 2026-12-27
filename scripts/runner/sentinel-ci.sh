@@ -31,14 +31,6 @@ sdkmanager_path(){
   command -v sdkmanager || true
 }
 
-version_code(){
-  local v="$1" core major minor patch
-  core="${v%%[-+]*}"
-  IFS='.' read -r major minor patch <<< "$core"
-  [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || die "Version must be semantic, e.g. 1.0.5"
-  printf '%d' "$((10#$major * 10000 + 10#$minor * 100 + 10#$patch))"
-}
-
 setup(){
   need java
   need git
@@ -91,8 +83,7 @@ check_features(){
 
 release_build(){
   local version="${1:-}"
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]] || die "Usage: $0 release <version>, e.g. 1.0.5"
-  local code; code="$(version_code "$version")"
+  local code; code="$(bash scripts/android-version-code.sh "$version")"
   need java; need git; need keytool; need sha256sum
   local root manager bt aapt apksigner zipalign
   root="$(sdk_root)"
@@ -114,7 +105,7 @@ release_build(){
   actual="$(keytool -exportcert -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" -storepass:env STORE_PASSWORD 2>/dev/null | sha256sum | awk '{print toupper($1)}')"
   [[ "$actual" == "$expected" ]] || die "Keystore certificate does not match EXPECTED_CERT_SHA256. Signing blocked."
 
-  log "Checking v1.0.5 release feature inventory."
+  log "Checking v$version release feature inventory."
   check_features
   chmod +x ./gradlew
   log "Running tests, lint, release signing validation, APK and AAB build."
@@ -156,7 +147,7 @@ release_build(){
 - Build host: $(uname -a)
 - Unit tests: passed
 - Debug and Release lint: passed
-- v1.0.5 feature inventory: passed
+- v$version feature inventory: passed
 - APK ZIP alignment: passed
 - APK signature: verified; signer matched pinned certificate
 - AAB signature: verified; signer matched pinned certificate
@@ -168,7 +159,7 @@ EOF
 
 deploy_portal(){
   local version="${1:-}"
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]] || die "Usage: $0 deploy <version>"
+  bash scripts/android-version-code.sh "$version" >/dev/null
   : "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN (Pages:Edit only)}"
   : "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID}"
   : "${PORTAL_DIR:?Set PORTAL_DIR to a clean checkout of $PORTAL_REPO}"
@@ -179,7 +170,8 @@ deploy_portal(){
   [[ -s "$src/SHA256SUMS.txt" && -s "$src/BUILD-REPORT.md" ]] || die "Release integrity files missing."
   [[ -s "$PORTAL_DIR/download.html" && -s "$PORTAL_DIR/index.html" ]] || die "PORTAL_DIR is not the expected download portal checkout."
   mkdir -p "$dest"
-  cp "$src/"* "$dest/"
+  cp "$src/$apk_name" "$src/$aab_name" "$src/SHA256SUMS.txt" "$src/BUILD-REPORT.md" \
+    "$src/APK-SIGNATURE.txt" "$src/AAB-SIGNATURE.txt" "$dest/"
   python3 - "$PORTAL_DIR/download.html" "$version" "$APP_ID" "$dest" <<'PY'
 import hashlib, pathlib, re, sys
 page = pathlib.Path(sys.argv[1])
@@ -250,9 +242,9 @@ Sentinel Shield PRO standalone release runner
 
   bash scripts/runner/sentinel-ci.sh setup
   bash scripts/runner/sentinel-ci.sh test
-  bash scripts/runner/sentinel-ci.sh release 1.0.5
-  bash scripts/runner/sentinel-ci.sh deploy 1.0.5
-  bash scripts/runner/sentinel-ci.sh all 1.0.5
+  bash scripts/runner/sentinel-ci.sh release 1.0.6
+  bash scripts/runner/sentinel-ci.sh deploy 1.0.6
+  bash scripts/runner/sentinel-ci.sh all 1.0.6
 
 Required release environment:
   KEYSTORE_PATH STORE_PASSWORD KEY_PASSWORD KEY_ALIAS EXPECTED_CERT_SHA256

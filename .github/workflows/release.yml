@@ -84,16 +84,7 @@ jobs:
             VERSION=$(sed -n 's/^sentinelVersion=//p' gradle.properties)
           fi
 
-          if [[ ! "$VERSION" =~ ^([0-9]{1,6})\.([0-9]{1,2})\.([0-9]{1,2})([.-][A-Za-z0-9.-]+)?$ ]]; then
-            echo "::error::Invalid semantic version: $VERSION"
-            exit 1
-          fi
-
-          CODE=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
-          if (( CODE < 1 || CODE > 2100000000 )); then
-            echo "::error::Version is outside the Android versionCode range."
-            exit 1
-          fi
+          CODE=$(bash scripts/android-version-code.sh "$VERSION")
 
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
@@ -128,7 +119,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :app:lintDebug --no-daemon --stacktrace \
+          ./gradlew :app:lintDebug :app:lintRelease --no-daemon --stacktrace \
             -PVERSION_NAME="${{ steps.version.outputs.value }}" \
             -PVERSION_CODE="${{ steps.version.outputs.code }}"
 
