@@ -27,16 +27,16 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools
 
@@ -55,12 +55,12 @@ jobs:
         run: scripts/ensure-debug-keystore.sh
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: "9.3.1"
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: java-kotlin
           # Debug assembly only. Release assembly is fail-closed and needs
@@ -74,7 +74,7 @@ jobs:
           ./gradlew --no-daemon :app:assembleDebug
 
       - name: Perform CodeQL analysis without GitHub Code Scanning upload
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           output: ${{ runner.temp }}/codeql-results
           upload: never
@@ -90,7 +90,7 @@ jobs:
           find "${RUNNER_TEMP}/codeql-results" -type f -name '*.sarif' -print
 
       - name: Preserve CodeQL SARIF results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sentinel-shield-codeql-sarif
           path: ${{ runner.temp }}/codeql-results

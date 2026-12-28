@@ -16,7 +16,7 @@ Sentinel Shield PRO is a Kotlin and Jetpack Compose app for reading what Android
 
 ## 1.0.6 · Google Play candidate
 
-[Project page](site/) · [Release folder](release/1.0.6/) · [Release notes](RELEASE_NOTES.md) · [Play checklist](docs/GOOGLE_PLAY_RELEASE_CHECKLIST.md)
+[Project page](site/) · [Release folder](release/1.0.6/) · [Release notes](RELEASE_NOTES.md) · [Play checklist](docs/GOOGLE_PLAY_RELEASE_CHECKLIST.md) · [Production release checklist](PRODUCTION_RELEASE_CHECKLIST.md)
 
 Version **1.0.6 (10006)** is intended for paid distribution through Google Play. It is not yet published. The candidate includes dark-mode and themed radar icons, an offline privacy policy, and separate controls for WARP setup and VPN connections. Signed and unsigned release outputs stay off the public site.
 
