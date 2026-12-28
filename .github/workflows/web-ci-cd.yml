@@ -172,6 +172,73 @@ jobs:
           for sums in release/SHA256SUMS*.txt; do
             [[ -f "$sums" ]] && cp "$sums" dist/web/release/
           done
+          # The 87 MB APK exceeds Cloudflare Pages' 25 MiB per-file limit.
+          # Point the packaged portal to the repository copy instead of a missing file.
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+          sha = os.environ["GITHUB_SHA"]
+          apk = "SentinelShieldPRO-1.0.5-debug.apk"
+          target = f"{server}/{repo}/raw/{sha}/release/{apk}"
+          for name, old in (
+              ("dist/web/index.html", f'href="release/{apk}"'),
+              ("dist/web/download.html", f'href="release/{apk}"'),
+              ("dist/web/docs/download.html", f'href="../release/{apk}"'),
+              ("dist/web/docs/DOWNLOAD.md", f'](../release/{apk})'),
+          ):
+              path = Path(name)
+              if path.is_file():
+                  text = path.read_text(encoding="utf-8")
+                  if old not in text:
+                      raise SystemExit(f"{name}: expected APK download link not found")
+                  new = f"]({target})" if old.startswith("]") else f'href="{target}"'
+                  path.write_text(text.replace(old, new), encoding="utf-8")
+          # Repository documents copied into the bundle may link to files that are not bundled.
+          import re
+          from urllib.parse import urlsplit, unquote
+
+          bundle = Path("dist/web").resolve()
+          pattern = re.compile(r'(\]\()([^)\s]+)(\))|((?:href|src)=")([^"]+)(")')
+
+          for name in ("README.md", "docs/DOWNLOAD.md", "index.html", "download.html", "docs/download.html"):
+              path = bundle / name
+              if not path.is_file():
+                  continue
+
+              def resolve(match):
+                  md = match.group(1) is not None
+                  prefix, ref, suffix = match.groups()[:3] if md else match.groups()[3:]
+                  url = urlsplit(ref)
+                  if url.scheme or url.netloc or not url.path or ref.startswith("/"):
+                      return match.group(0)
+                  local = (path.parent / unquote(url.path)).resolve()
+                  if local.is_relative_to(bundle) and local.is_file():
+                      return match.group(0)
+                  relative = path.parent.relative_to(bundle)
+                  source = (Path(".") / relative / unquote(url.path)).resolve()
+                  root = Path(".").resolve()
+                  if not source.is_relative_to(root) or not source.exists():
+                      raise SystemExit(f"{name}: unresolved link {ref}")
+                  repo_path = source.relative_to(root).as_posix()
+                  kind = "tree" if source.is_dir() else "blob"
+                  if prefix == 'src="' or source.suffix.lower() in (".apk", ".aab"):
+                      kind = "raw"
+                  elif md:
+                      opening = match.string.rfind("[", 0, match.start())
+                      if opening > 0 and match.string[opening - 1] == "!":
+                          kind = "raw"
+                  target = f"{server}/{repo}/{kind}/{sha}/{repo_path}"
+                  if url.query:
+                      target += "?" + url.query
+                  if url.fragment:
+                      target += "#" + url.fragment
+                  return prefix + target + suffix
+
+              path.write_text(pattern.sub(resolve, path.read_text(encoding="utf-8")), encoding="utf-8")
+          PY
           cat > dist/web/BUILD-INFO.txt <<EOF
           Sentinel Shield PRO Web Portal Bundle
           Commit: ${GITHUB_SHA}

@@ -27,7 +27,7 @@
 
 ## Installable artifact
 
-The repository download page offers the debug APK built from this version:
+The repository download page offers the historical 1.0.5 debug APK:
 
 - [Download guide](docs/DOWNLOAD.md)
 - [Download page](docs/download.html)

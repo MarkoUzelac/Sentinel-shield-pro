@@ -3,22 +3,34 @@
 </p>
 
 <h1 align="center">SENTINEL SHIELD PRO</h1>
-<p align="center"><strong>UZY LABS · Android security diagnostics for cellular, Wi-Fi, Bluetooth, GNSS, and VPN telemetry</strong></p>
+<p align="center"><strong>UZY LABS · UZIMAFiA. CORP · Android security diagnostics for cellular, Wi-Fi, Bluetooth, GNSS, and VPN telemetry</strong></p>
 
 <p align="center">
-  <a href="site/"><img alt="Project page" src="https://img.shields.io/badge/Project-Sentinel%20Shield%20PRO-65FF9A?style=for-the-badge&logo=android&logoColor=082012" /></a>
-  <a href="release/1.0.6/"><img alt="1.0.6 release candidate" src="https://img.shields.io/badge/1.0.6-release%20candidate-FFC66D?style=for-the-badge" /></a>
-  <img alt="Android API 24+" src="https://img.shields.io/badge/Android-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" />
-  <img alt="MIT License" src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" />
+  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/releases"><img alt="1.0.6 release candidate" src="https://img.shields.io/badge/1.0.6-release%20candidate-FFC66D?style=flat-square" /></a>
+  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/workflows/release.yml"><img alt="Android CI" src="https://img.shields.io/github/actions/workflow/status/MarkoUzelac/Sentinel-shield-pro/release.yml?branch=main&amp;label=Android%20CI&amp;style=flat-square" /></a>
+  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://img.shields.io/github/actions/workflow/status/MarkoUzelac/Sentinel-shield-pro/codeql.yml?branch=main&amp;label=CodeQL&amp;style=flat-square" /></a>
+  <img alt="Android API 24+" src="https://img.shields.io/badge/Android-API%2024%2B-3DDC84?style=flat-square" />
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" /></a>
+</p>
+
+<p align="center">
+  <a href="site/">Project page</a> ·
+  <a href="https://markouzelacuzy.com">markouzelacuzy.com</a> ·
+  <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/releases">GitHub Releases</a> ·
+  <a href="SECURITY.md">Security</a>
 </p>
 
 Sentinel Shield PRO is a Kotlin and Jetpack Compose app for reading what Android exposes about the phone’s radio, location, network, and privacy posture. It is a diagnostic and security-awareness tool. A finding is an observation or a heuristic indicator. It is not proof of spyware, an IMSI catcher, or another person watching the phone.
 
+Sentinel Shield PRO supports defensive research into suspicious spyware-related and telemetry indicators: changes in cellular networks, nearby Wi-Fi and Bluetooth devices, location signals, and device security settings. These observations can help decide what to investigate further. The app does not guarantee spyware detection, and the absence of an alert does not mean a device is free of spyware.
+
+[Current version](#106--google-play-candidate) · [Using the app](#install-on-a-phone) · [Architecture](#architecture) · [Build from source](#build-from-source) · [Privacy](#privacy) · [Security](#security)
+
 ## 1.0.6 · Google Play candidate
 
-[Project page](site/) · [Release folder](release/1.0.6/) · [Release notes](RELEASE_NOTES.md) · [Play checklist](docs/GOOGLE_PLAY_RELEASE_CHECKLIST.md) · [Production release checklist](PRODUCTION_RELEASE_CHECKLIST.md)
+[Project page](site/) · [Release folder](release/1.0.6/) · [All release files](release/README.md) · [GitHub Releases](https://github.com/MarkoUzelac/Sentinel-shield-pro/releases) · [Release notes](RELEASE_NOTES.md) · [Play checklist](docs/GOOGLE_PLAY_RELEASE_CHECKLIST.md) · [Production release checklist](PRODUCTION_RELEASE_CHECKLIST.md)
 
-Version **1.0.6 (10006)** is intended for paid distribution through Google Play. It is not yet published. The candidate includes dark-mode and themed radar icons, an offline privacy policy, and separate controls for WARP setup and VPN connections. Signed and unsigned release outputs stay off the public site.
+Version **1.0.6 (10006)** is intended for paid distribution through Google Play. It is not yet published, and there is currently no published GitHub Release. The candidate includes dark-mode and themed radar icons, an offline privacy policy, and separate controls for WARP setup and VPN connections. Signed and unsigned release outputs stay off the public site.
 
 The responsive site lives in [`site/`](site/). For hosting, select **GitHub Actions** under [Settings → Pages](https://github.com/MarkoUzelac/Sentinel-shield-pro/settings/pages). The [Pages workflow](.github/workflows/pages.yml) publishes static assets only from `main`. Use the verified Pages deployment URL plus `legal/privacy.html` for the policy once live.
 
@@ -32,7 +44,7 @@ The following links are for the **1.0.5 debug test APK** only. It is not a produ
 | [Install guide](docs/DOWNLOAD.md) | Plain-text download and install instructions |
 | [SentinelShieldPRO-1.0.5-debug.apk](release/SentinelShieldPRO-1.0.5-debug.apk) | Debug APK, 91,028,673 bytes |
 | [SHA256SUMS-1.0.5-debug.txt](release/SHA256SUMS-1.0.5-debug.txt) | Checksum for that APK |
-| [Release notes](RELEASE_NOTES.md) | What changed in 1.0.5 |
+| [Release notes](RELEASE_NOTES.md#what-changed-in-105) | What changed in 1.0.5 |
 | [GitHub APK download](https://github.com/MarkoUzelac/Sentinel-shield-pro/raw/main/release/SentinelShieldPRO-1.0.5-debug.apk) | Direct download of the same debug APK |
 | [GitHub download page source](https://github.com/MarkoUzelac/Sentinel-shield-pro/blob/main/download.html) | Download page in the repository |
 
@@ -60,7 +72,7 @@ Get-FileHash .\SentinelShieldPRO-1.0.5-debug.apk -Algorithm SHA256
 
 The hash must be `859d7e5e90748c6bc8fdbcf562a0d21d22b64505e7e22bcffebe1c04357a8a12`.
 
-A production download still requires the existing owner keystore, a reconciled certificate fingerprint, and install testing on a physical device. Those production artifacts are not the APK linked above. The 1.0.0 AAB in `release/` is a separate historical artifact and is not this 1.0.5 test build.
+A production download still requires the existing owner keystore, a reconciled certificate fingerprint, and install testing on a physical device. Those production artifacts are not the APK linked above. The [1.0.0 archive](release/README.md#historical-100-records) is a separate historical artifact and is not this 1.0.5 test build.
 
 ## Install on a phone
 
@@ -147,9 +159,31 @@ Use the evidence state, not the color alone:
 | No detected anomaly | No configured rule matched the observations available during that check |
 | Insufficient evidence | There was not enough telemetry to judge the condition |
 
-In 1.0.5, mobile country code **901** is treated as a shared international assignment. It is not classified as a reserved test network. Codes `001`, `000`, and `999` remain test-network indicators. Even those findings are heuristics.
+Mobile country code **901** is treated as a shared international assignment. It is not classified as a reserved test network. Codes `001`, `000`, and `999` remain test-network indicators. Even those findings are heuristics.
 
 Missing telemetry is not a clean result. A positive heuristic is not a confirmed attack.
+
+## Architecture
+
+The Android application code is under `app/src/main/java/com/uzylabs/sentinelshield/prosec/`.
+
+| Component | Responsibility |
+| --- | --- |
+| `ui/` | Jetpack Compose screens and themes |
+| `viewmodel/` | `SentinelViewModel`, which coordinates UI state and user actions |
+| `telemetry/` | Cellular, Wi-Fi, Bluetooth LE, GNSS, and network telemetry and monitoring |
+| `repositories/` and `data/local/` | Application data access, on-device Room storage, and evidence exports |
+| `data/cloud/` | Optional Firebase authentication and Firestore synchronization |
+| `ai/` | Optional user-initiated Firebase AI analysis |
+| `vpn/` | WireGuard tunnel management and connection status |
+
+Related project files:
+
+- [`site/`](site/) contains the static project page and privacy policy; [`download.html`](download.html) is the historical download portal.
+- [`release/`](release/README.md) contains release-candidate records and historical test artifacts.
+- [`scripts/`](scripts/) contains build, verification, and test scripts.
+- [`.github/workflows/`](.github/workflows/) contains Android builds, CodeQL, MobSF, and web validation and deployment.
+- [Historical development notes](docs/archive/README.md) preserve earlier session reports.
 
 ## Privacy
 
@@ -167,7 +201,7 @@ Read [docs/ABOUT.md](docs/ABOUT.md), [docs/PERMISSION_PRIVACY_AUDIT.md](docs/PER
 
 ## Build from source
 
-Requirements: JDK 17 or 21, Android SDK with platforms 36 and 36.1 and Build Tools 36.0.0, and the repository Gradle wrapper.
+Requirements: JDK 21 (required for the Android 16 Robolectric tests), Android SDK with platforms 36 and 36.1 and Build Tools 36.0.0, and the repository Gradle wrapper.
 
 ```bash
 git clone https://github.com/MarkoUzelac/Sentinel-shield-pro.git
@@ -212,6 +246,12 @@ Set `PRODUCTION_CERT_SHA256` only after comparing the keystore with the approved
 - Do not publish an APK URL, checksum, or signing identity before verifying that exact artifact.
 - Test installation on a physical Android device before declaring production readiness.
 
+## Security
+
+Report vulnerabilities as described in the [security policy](SECURITY.md). Do not include private keys, access tokens, or personal telemetry in public issues.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Developed by **Marko Uzelac** · **UZY LABS** · **UZIMAFiA. CORP** — [markouzelacuzy.com](https://markouzelacuzy.com).

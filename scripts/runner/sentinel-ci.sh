@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Standalone Sentinel Shield PRO release runner.
-# Runs on Linux with JDK 17 + Android SDK; no GitHub Actions runner required.
+# Runs on Linux with JDK 21 + Android SDK; no GitHub Actions runner required.
 set -Eeuo pipefail
 IFS=$'\n\t'
 

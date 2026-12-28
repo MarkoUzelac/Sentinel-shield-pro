@@ -11,6 +11,7 @@ import android.speech.tts.TextToSpeech
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -258,12 +259,27 @@ class SentinelAudioManager(
      * Clean release of SoundPool and TTS resources.
      */
     fun release() {
+        synchronized(Companion) {
+            if (INSTANCE === this) {
+                INSTANCE = null
+            }
+        }
         try {
-            soundPool?.release()
-            soundPool = null
             tts?.stop()
             tts?.shutdown()
         } catch (_: Throwable) {
+        } finally {
+            tts = null
+            isTtsReady = false
         }
+        try {
+            soundPool?.release()
+        } catch (_: Throwable) {
+        } finally {
+            soundPool = null
+            soundIdMap.clear()
+            loadedSounds.clear()
+        }
+        scope.cancel()
     }
 }

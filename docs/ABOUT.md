@@ -24,9 +24,9 @@ Sentinel Shield PRO provides diagnostic observations and heuristic indicators. I
 - **Debug builds:** test artifacts only; never production downloads.
 
 ## Verification references
-- [Android CI](.github/workflows/android-ci.yml)
-- [Release workflow](.github/workflows/release.yml)
-- [Security audit](docs/SECURITY_AUDIT.md)
-- [Production readiness checklist](docs/PRODUCTION_READINESS.md)
-- [Google Play release checklist](docs/GOOGLE_PLAY_RELEASE_CHECKLIST.md)
-- [Threat landscape and limitations](docs/SECURITY_THREAT_LANDSCAPE.md)
+- [Android CI](../.github/workflows/android-ci.yml)
+- [Release workflow](../.github/workflows/release.yml)
+- [Security audit](SECURITY_AUDIT.md)
+- [Production readiness checklist](PRODUCTION_READINESS.md)
+- [Google Play release checklist](GOOGLE_PLAY_RELEASE_CHECKLIST.md)
+- [Threat landscape and limitations](SECURITY_THREAT_LANDSCAPE.md)

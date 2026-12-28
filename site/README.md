@@ -32,3 +32,7 @@ Cell locations can be estimates. Alerts are indicators, not proof of surveillanc
 Read the privacy policy offline from Settings or the permission wizard. You can decline access and continue with limited readings. Maps, online checks, VPN services and optional tower lookups contact third parties. Registering a WARP profile and connecting a VPN require separate actions. Review reports for sensitive data before sharing.
 
 [Policy source](legal/privacy.html) · [Permission guide](../docs/PERMISSION_PRIVACY_AUDIT.md) · [Build and verification](../scripts/runner/)
+
+## Developer
+
+[UZY LABS · UZIMAFiA. CORP](https://markouzelacuzy.com)

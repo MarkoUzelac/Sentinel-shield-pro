@@ -11,8 +11,9 @@
   "artifacts": [
     {
       "type": "apk",
-      "path": "release/SentinelShieldPRO-1.0.0-release.apk",
-      "sha256": "2bc39cf999c1dfa5028c63303d1fd7acc67d2b4cf5e5bc5c9cc675c68dc55c46"
+      "path": null,
+      "sha256": "2bc39cf999c1dfa5028c63303d1fd7acc67d2b4cf5e5bc5c9cc675c68dc55c46",
+      "availability": "Not present in the repository; historical hash retained."
     },
     {
       "type": "aab",
