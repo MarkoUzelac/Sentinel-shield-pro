@@ -73,6 +73,11 @@ class CellTelemetryWorkerTest {
     }
 
     @Test
+    fun idleSync_isOffUntilTheUserTurnsItOn() {
+        assertFalse(CellTelemetryWorker.isIdleSyncEnabled(context))
+    }
+
+    @Test
     fun scheduleAndCancelPeriodicSync_updatesWorkManagerAndPreferences() {
         CellTelemetryService.scheduleBackgroundWorker(context)
         assertTrue(CellTelemetryWorker.isIdleSyncEnabled(context))

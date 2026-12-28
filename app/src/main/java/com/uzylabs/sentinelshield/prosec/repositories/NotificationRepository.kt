@@ -154,8 +154,8 @@ class NotificationRepository(
                             isRead = false,
                             sourceModule = event.source,
                             verificationStatus = when (event.severity) {
-                                SecuritySeverity.CRITICAL -> "Critical Security Indicator — Verification Required"
-                                SecuritySeverity.HIGH -> "Suspicious Indicator — Not Confirmed Surveillance"
+                                SecuritySeverity.CRITICAL -> "Heuristic Indicator — Not Confirmed"
+                                SecuritySeverity.HIGH -> "Heuristic Indicator — Not Confirmed"
                                 else -> "Informational Diagnostic Observation"
                             },
                             disclaimer = getDisclaimerForEvent(event)
@@ -267,13 +267,13 @@ class NotificationRepository(
 
     private fun getDisclaimerForEvent(event: SecurityEvent): String = when {
         event.category.contains("CELL", ignoreCase = true) ->
-            "An unusual cellular network observation was detected. This indicator alone does not confirm the presence of an IMSI catcher, interception device or surveillance activity."
+            "A cellular reading matched a rule. Normal network behaviour can cause this. It is not proof that anyone is monitoring this phone."
         event.category.contains("WIFI", ignoreCase = true) || event.category.contains("NET", ignoreCase = true) ->
             "An unusual network event was detected. The available evidence does not necessarily indicate unauthorized access or interception."
         event.category.contains("BLE", ignoreCase = true) || event.category.contains("BLUETOOTH", ignoreCase = true) ->
-            "A Bluetooth beacon pattern matching known tracking-device characteristics was observed. This does not establish the identity of the device owner or confirm that you are being tracked."
+            "A Bluetooth signal that looks like a finder tag was seen. This does not show who owns it or whether it is following you."
         event.severity == SecuritySeverity.CRITICAL ->
-            "Critical security indicator detected. Review the available evidence immediately. This alert reflects the detected condition and should not be interpreted as proof of surveillance or compromise unless independently verified."
+            "A reading matched a high severity rule. It is not proof of surveillance or compromise."
         else ->
             "A security or privacy indicator was identified. Additional investigation is required to determine whether the device is affected."
     }
@@ -320,7 +320,7 @@ class NotificationRepository(
 
     private fun mapCategory(event: SecurityEvent): NotificationCategory = when {
         event.severity == SecuritySeverity.CRITICAL -> NotificationCategory.CRITICAL_SECURITY
-        event.category == "ROGUE_CELL" || event.category == "CELLULAR" -> NotificationCategory.CELLULAR_CHANGES
+        event.category == "CELLULAR" -> NotificationCategory.CELLULAR_CHANGES
         event.category == "WIFI" || event.category == "NETWORK" -> NotificationCategory.NETWORK_ANOMALIES
         event.category == "DEVICE" || event.category == "LINK" -> NotificationCategory.DEVICE_SECURITY
         else -> NotificationCategory.SYSTEM_STATUS

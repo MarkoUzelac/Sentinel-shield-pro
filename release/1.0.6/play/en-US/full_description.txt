@@ -6,7 +6,7 @@ Sentinel Shield PRO helps you understand what your Android phone can observe abo
 • Save local reports and check exported files using SHA-256.
 • Review permissions, notification preferences and monitoring settings.
 
-Android permissions, hardware and carrier support determine what the app can show. Optional continuous monitoring uses a foreground service and can keep recording cell observations when another app is open. You can stop it or use limited mode.
+Android permissions, hardware and carrier support determine what the app can show. Optional continuous monitoring uses a foreground service and can keep recording cell observations when another app is open. You can stop it or use limited mode. A separate idle logging option is off by default.
 
 The optional WireGuard feature uses Android VpnService to route selected traffic and DNS through an encrypted tunnel to your chosen VPN operator. Import your own profile or separately approve Cloudflare WARP setup. VPN service is not included in the app purchase. Connecting requires confirmation. A VPN does not guarantee anonymity.
 

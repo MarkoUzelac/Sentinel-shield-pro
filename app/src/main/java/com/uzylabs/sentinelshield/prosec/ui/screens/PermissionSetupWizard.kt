@@ -425,7 +425,7 @@ fun PermissionSetupWizard(
                     icon = Icons.Default.NotificationsActive,
                     feedbackState = notificationsFeedback,
                     explanation = "Displays persistent Foreground Telemetry status and high-priority cellular or Wi-Fi security anomaly alerts.",
-                    rationaleText = "Allowing notifications ensures immediate alerts if your device steps down to unencrypted 2G GSM or connects to an open Wi-Fi network.",
+                    rationaleText = "Allowing notifications ensures immediate alerts if your device moves to 2G or connects to an open Wi-Fi network.",
                     permanentlyDeniedText = "Notifications are blocked in Android Settings. Alerts still log in Evidence Archive, or enable notifications in App Settings for live banners.",
                     impactText = "Affects: 5-Channel Security Alerts & Foreground Service Status Bar",
                     requestTestTag = "perm_enable_notifications",

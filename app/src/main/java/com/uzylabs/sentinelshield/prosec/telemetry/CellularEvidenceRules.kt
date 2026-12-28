@@ -110,3 +110,10 @@ fun evaluateSignalQuality(technology: String, signalDbm: Int?): String {
         }
     }
 }
+
+/**
+ * Android does not expose the serving cell's cipher to ordinary apps, so a missing value is
+ * reported as missing instead of being inferred from the radio technology.
+ */
+fun cipherDisplayLabel(cipheringAlgorithm: String?): String =
+    cipheringAlgorithm?.takeIf { it.isNotBlank() } ?: "NOT REPORTED BY ANDROID"

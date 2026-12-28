@@ -23,10 +23,6 @@ data class CloudUserProfile(
 data class CloudAppPreferences(
     @DocumentId val id: String = "",
     val userId: String = "",
-    val dnsSpywareC2Enabled: Boolean = true,
-    val dnsMalwareEnabled: Boolean = true,
-    val dnsTrackersEnabled: Boolean = true,
-    val dnsIncludeUnverified: Boolean = false,
     val notifEnabledCategories: List<String> = emptyList(),
     val notifMinSeverity: String = "LOW",
     val notifQuietHoursActive: Boolean = false,

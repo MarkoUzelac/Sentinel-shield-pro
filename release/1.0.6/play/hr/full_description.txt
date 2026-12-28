@@ -6,7 +6,7 @@ Sentinel Shield PRO prikazuje podatke o bežičnim vezama koje Android čini dos
 • Spremite izvještaje na uređaj i provjerite izvezene datoteke pomoću kontrolnog zbroja SHA-256.
 • Upravljajte dozvolama, obavijestima i postavkama praćenja.
 
-Dostupnost očitanja ovisi o uređaju, operatoru i dozvolama. Ako uključite kontinuirano praćenje, Androidova usluga u prvom planu može bilježiti podatke o mobilnoj mreži i dok koristite druge aplikacije. Praćenje možete zaustaviti ili nastaviti raditi s ograničenim dozvolama.
+Dostupnost očitanja ovisi o uređaju, operatoru i dozvolama. Ako uključite kontinuirano praćenje, Androidova usluga u prvom planu može bilježiti podatke o mobilnoj mreži i dok koristite druge aplikacije. Praćenje možete zaustaviti ili nastaviti raditi s ograničenim dozvolama. Zasebno bilježenje u mirovanju isključeno je dok ga sami ne uključite.
 
 Neobavezni WireGuard koristi Androidov VpnService za usmjeravanje odabranog prometa i DNS upita kroz šifrirani tunel do odabranog pružatelja VPN-a. Možete uvesti vlastiti profil ili zasebno odobriti registraciju za Cloudflare WARP. Povezivanje se dodatno potvrđuje. Kupnja aplikacije ne uključuje VPN uslugu. VPN ne jamči anonimnost.
 

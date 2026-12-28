@@ -33,9 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.uzylabs.sentinelshield.prosec.data.cloud.CloudAuthState
 import com.uzylabs.sentinelshield.prosec.data.cloud.CloudSyncStatus
 import com.uzylabs.sentinelshield.prosec.data.cloud.CloudSyncSummary
-import com.uzylabs.sentinelshield.prosec.model.DnsBlockerConfig
 import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
-import com.uzylabs.sentinelshield.prosec.model.IocCategory
 import com.uzylabs.sentinelshield.prosec.model.OpenCellIdConfig
 import com.uzylabs.sentinelshield.prosec.model.PermissionDashboardState
 import com.uzylabs.sentinelshield.prosec.model.SentinelSystemState
@@ -65,8 +63,6 @@ fun VpnSettingsScreen(
     onStopService: () -> Unit,
     onToggleWorkManager: (Boolean) -> Unit,
     onClearHistory: () -> Unit = {},
-    onToggleDnsCategory: (IocCategory, Boolean) -> Unit,
-    onUpdateDnsBlockerConfig: (DnsBlockerConfig) -> Unit,
     onOpenPermissionWizard: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenEvidenceArchive: () -> Unit,
@@ -342,145 +338,147 @@ fun VpnSettingsScreen(
             }
 
             // Optional Cloud Account & Firestore Sync Card
-            TacticalCard(
-                title = "Cloud Account & Firestore Sync",
-                icon = Icons.Default.CloudSync,
-                status = when {
-                    cloudAuthState.isSignedIn && cloudSyncSummary.status == CloudSyncStatus.SYNCED -> EvidenceStatus.ACTIVE
-                    cloudAuthState.isSignedIn -> EvidenceStatus.ACTIVE_UNVERIFIED
-                    else -> EvidenceStatus.UNAVAILABLE
-                },
-                modifier = Modifier.testTag("cloud_sync_card")
-            ) {
-                if (!cloudAuthState.isSignedIn) {
-                    TelemetryRow(
-                        "Cloud Status",
-                        if (cloudAuthState.firebaseConfigured) "OFFLINE / LOCAL ONLY" else "FIREBASE NOT CONFIGURED",
-                        accentColor = PhosphorAmber
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "RF, cellular, GNSS, BLE, and WireGuard tools stay functional offline. Sign in with Google to sync evidence logs, detected cell anomalies, security events, and non-secret DNS/alert settings across devices.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PhosphorTextSecondary
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = onGoogleSignIn,
-                        enabled = !cloudAuthState.isBusy && cloudAuthState.firebaseConfigured,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PhosphorPrimary,
-                            contentColor = PhosphorBgPrimary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .heightIn(min = 48.dp)
-                            .testTag("google_sign_in_button")
-                    ) {
-                        if (cloudAuthState.isBusy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = PhosphorBgPrimary,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("CONNECTING GOOGLE...", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("SIGN IN WITH GOOGLE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                } else {
-                    TelemetryRow(
-                        "Operator Account",
-                        cloudAuthState.displayName ?: "Sentinel Operator",
-                        accentColor = PhosphorPrimary
-                    )
-                    if (!cloudAuthState.email.isNullOrBlank()) {
-                        TelemetryRow("Account Email", cloudAuthState.email, accentColor = PhosphorCyan)
-                    }
-                    TelemetryRow(
-                        "Sync State",
-                        cloudSyncSummary.lastSyncLabel,
-                        accentColor = when (cloudSyncSummary.status) {
-                            CloudSyncStatus.SYNCED -> PhosphorSecondaryGreen
-                            CloudSyncStatus.SYNCING -> PhosphorCyan
-                            CloudSyncStatus.ERROR -> PhosphorRed
-                            else -> PhosphorAmber
-                        }
-                    )
-                    TelemetryRow("Synced Evidence Logs", "${cloudSyncSummary.syncedEvidenceCount} records")
-                    TelemetryRow("Synced Findings", "${cloudSyncSummary.syncedFindingsCount} items")
-                    TelemetryRow(
-                        "DNS & Alert Prefs",
-                        if (cloudSyncSummary.preferencesSynced) "SYNCED" else "PENDING",
-                        accentColor = if (cloudSyncSummary.preferencesSynced) PhosphorSecondaryGreen else PhosphorAmber
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (cloudAuthState.firebaseConfigured) {
+                TacticalCard(
+                    title = "Cloud Account & Firestore Sync",
+                    icon = Icons.Default.CloudSync,
+                    status = when {
+                        cloudAuthState.isSignedIn && cloudSyncSummary.status == CloudSyncStatus.SYNCED -> EvidenceStatus.ACTIVE
+                        cloudAuthState.isSignedIn -> EvidenceStatus.ACTIVE_UNVERIFIED
+                        else -> EvidenceStatus.UNAVAILABLE
+                    },
+                    modifier = Modifier.testTag("cloud_sync_card")
+                ) {
+                    if (!cloudAuthState.isSignedIn) {
+                        TelemetryRow(
+                            "Cloud Status",
+                            if (cloudAuthState.firebaseConfigured) "OFFLINE / LOCAL ONLY" else "FIREBASE NOT CONFIGURED",
+                            accentColor = PhosphorAmber
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "RF, cellular, GNSS, BLE, and WireGuard tools stay functional offline. Sign in with Google to sync evidence logs, detected cell anomalies, security events, and alert settings across devices.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PhosphorTextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
                         Button(
-                            onClick = onCloudSyncNow,
-                            enabled = !cloudAuthState.isBusy && cloudSyncSummary.status != CloudSyncStatus.SYNCING,
+                            onClick = onGoogleSignIn,
+                            enabled = !cloudAuthState.isBusy && cloudAuthState.firebaseConfigured,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = PhosphorPrimary,
                                 contentColor = PhosphorBgPrimary
                             ),
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                                 .heightIn(min = 48.dp)
-                                .testTag("cloud_sync_now_button")
+                                .testTag("google_sign_in_button")
                         ) {
-                            if (cloudSyncSummary.status == CloudSyncStatus.SYNCING) {
+                            if (cloudAuthState.isBusy) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(18.dp),
                                     color = PhosphorBgPrimary,
                                     strokeWidth = 2.dp
                                 )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("CONNECTING GOOGLE...", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             } else {
-                                Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("SIGN IN WITH GOOGLE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("SYNC NOW", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
-                        OutlinedButton(
-                            onClick = onGoogleSignOut,
-                            enabled = !cloudAuthState.isBusy,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorAmber),
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .heightIn(min = 48.dp)
-                                .testTag("google_sign_out_button")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("SIGN OUT", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        TelemetryRow(
+                            "Operator Account",
+                            cloudAuthState.displayName ?: "Sentinel Operator",
+                            accentColor = PhosphorPrimary
+                        )
+                        if (!cloudAuthState.email.isNullOrBlank()) {
+                            TelemetryRow("Account Email", cloudAuthState.email, accentColor = PhosphorCyan)
+                        }
+                        TelemetryRow(
+                            "Sync State",
+                            cloudSyncSummary.lastSyncLabel,
+                            accentColor = when (cloudSyncSummary.status) {
+                                CloudSyncStatus.SYNCED -> PhosphorSecondaryGreen
+                                CloudSyncStatus.SYNCING -> PhosphorCyan
+                                CloudSyncStatus.ERROR -> PhosphorRed
+                                else -> PhosphorAmber
+                            }
+                        )
+                        TelemetryRow("Synced Evidence Logs", "${cloudSyncSummary.syncedEvidenceCount} records")
+                        TelemetryRow("Synced Findings", "${cloudSyncSummary.syncedFindingsCount} items")
+                        TelemetryRow(
+                            "Alert Preferences",
+                            if (cloudSyncSummary.preferencesSynced) "SYNCED" else "PENDING",
+                            accentColor = if (cloudSyncSummary.preferencesSynced) PhosphorSecondaryGreen else PhosphorAmber
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onCloudSyncNow,
+                                enabled = !cloudAuthState.isBusy && cloudSyncSummary.status != CloudSyncStatus.SYNCING,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PhosphorPrimary,
+                                    contentColor = PhosphorBgPrimary
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("cloud_sync_now_button")
+                            ) {
+                                if (cloudSyncSummary.status == CloudSyncStatus.SYNCING) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = PhosphorBgPrimary,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("SYNC NOW", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = onGoogleSignOut,
+                                enabled = !cloudAuthState.isBusy,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PhosphorAmber),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("google_sign_out_button")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("SIGN OUT", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
-                }
 
-                val activeCloudError = cloudAuthState.errorMessage ?: cloudSyncSummary.errorMessage
-                AnimatedVisibility(visible = !activeCloudError.isNullOrBlank()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .testTag("cloud_auth_error_banner")
-                    ) {
-                        Text(
-                            text = activeCloudError.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PhosphorRed
-                        )
-                        if (cloudAuthState.errorMessage != null) {
-                            TextButton(
-                                onClick = onDismissCloudError,
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                Text("DISMISS", fontSize = 10.sp, color = PhosphorCyan)
+                    val activeCloudError = cloudAuthState.errorMessage ?: cloudSyncSummary.errorMessage
+                    AnimatedVisibility(visible = !activeCloudError.isNullOrBlank()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .testTag("cloud_auth_error_banner")
+                        ) {
+                            Text(
+                                text = activeCloudError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PhosphorRed
+                            )
+                            if (cloudAuthState.errorMessage != null) {
+                                TextButton(
+                                    onClick = onDismissCloudError,
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Text("DISMISS", fontSize = 10.sp, color = PhosphorCyan)
+                                }
                             }
                         }
                     }
@@ -710,97 +708,6 @@ fun VpnSettingsScreen(
                 )
             }
 
-            // Local DNS Blocker & IOC Feed Categories Card
-            TacticalCard(
-                title = "Local DNS Blocker & IOC Categories",
-                icon = Icons.Default.Security,
-                status = EvidenceStatus.ACTIVE
-            ) {
-                Text(
-                    text = "Selectively toggle threat intelligence and IOC feed categories for the local DNS privacy firewall.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PhosphorTextSecondary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                val blockerConfig = vpnState.dnsBlockerConfig
-
-                // Spyware C2 Toggle
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(text = "Spyware C2", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
-                        Text(text = "Citizen Lab & Amnesty Tech IOCs (Verified)", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
-                    }
-                    Switch(
-                        checked = blockerConfig.spywareC2Enabled,
-                        onCheckedChange = { onToggleDnsCategory(IocCategory.SPYWARE_C2, it) },
-                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_spyware_c2")
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Malware Toggle
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(text = "Malware", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
-                        Text(text = "URLhaus & ThreatFox Feed IOCs", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
-                    }
-                    Switch(
-                        checked = blockerConfig.malwareEnabled,
-                        onCheckedChange = { onToggleDnsCategory(IocCategory.MALWARE, it) },
-                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_malware")
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Trackers Toggle
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(text = "Trackers", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
-                        Text(text = "Ad-tech & telemetry analytics domains", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
-                    }
-                    Switch(
-                        checked = blockerConfig.trackersEnabled,
-                        onCheckedChange = { onToggleDnsCategory(IocCategory.TRACKERS, it) },
-                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_trackers")
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Include Unverified Toggle
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(text = "Include Unverified Feeds", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = PhosphorTextPrimary)
-                        Text(text = "Opt-in to unverified automated feeds", style = MaterialTheme.typography.labelSmall, color = PhosphorTextSecondary)
-                    }
-                    Switch(
-                        checked = blockerConfig.includeUnverified,
-                        onCheckedChange = { onUpdateDnsBlockerConfig(blockerConfig.copy(includeUnverified = it)) },
-                        modifier = Modifier.minimumInteractiveComponentSize().testTag("dns_toggle_unverified")
-                    )
-                }
-            }
-
-
             // MapLibre Built-In Satellite Imagery Presets (zero manual URL entry)
             TacticalCard(
                 title = "MapLibre Satellite Tile Provider",
@@ -891,13 +798,13 @@ fun VpnSettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            text = "WorkManager Idle Sync (15m)",
+                            text = "Idle Cell Logging (15 min)",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = PhosphorTextPrimary
                         )
                         Text(
-                            text = "Minimal battery impact: syncs cellular telemetry only during device idle, battery not low, and network connected.",
+                            text = "Off by default. Records cell readings about every 15 minutes while the phone is idle, where Android permits it.",
                             style = MaterialTheme.typography.labelSmall,
                             color = PhosphorTextSecondary
                         )

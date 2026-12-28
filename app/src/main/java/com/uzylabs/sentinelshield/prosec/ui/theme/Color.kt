@@ -107,7 +107,7 @@ fun SentinelSkin.toPalette(): SentinelSkinPalette = when (this) {
 val LocalSentinelPalette = staticCompositionLocalOf { SentinelSkin.PHOSPHOR_MATRIX.toPalette() }
 val LocalReducedMotion = staticCompositionLocalOf { false }
 
-// Fixed high-contrast semantic threat & warning colors (invariant across skins for IMSI / anomaly safety)
+// Fixed high-contrast semantic warning colors (invariant across skins)
 val PhosphorAmber = Color(0xFFFFB533)
 val PhosphorOrange = Color(0xFFFF8C00)
 val PhosphorRed = Color(0xFFFF4757)

@@ -20,7 +20,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.uzylabs.sentinelshield.prosec.data.local.ForensicExportArtifact
 import com.uzylabs.sentinelshield.prosec.model.BleEvidence
 import com.uzylabs.sentinelshield.prosec.model.CellularSnapshot
-import com.uzylabs.sentinelshield.prosec.model.DnsBlockerConfig
 import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
 import com.uzylabs.sentinelshield.prosec.model.GpsEvidence
 import com.uzylabs.sentinelshield.prosec.model.NetworkEvidence
@@ -116,8 +115,6 @@ class ThemeAndForensicUiTest {
                     onStartService = {},
                     onStopService = {},
                     onToggleWorkManager = {},
-                    onToggleDnsCategory = { _, _ -> },
-                    onUpdateDnsBlockerConfig = { _: DnsBlockerConfig -> },
                     onOpenPermissionWizard = {},
                     onOpenNotifications = {},
                     onOpenEvidenceArchive = {},

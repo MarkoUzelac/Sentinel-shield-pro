@@ -293,7 +293,8 @@ class UiAccessibilityAndStateTest {
                     lastLinkInspection = null,
                     onInspectUrl = {},
                     onRefresh = {},
-                    isRefreshing = true
+                    isRefreshing = true,
+                    aiAnalysisAvailable = true
                 )
             }
         }
@@ -306,6 +307,24 @@ class UiAccessibilityAndStateTest {
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
         composeRule.onNodeWithTag("threat_center_empty_state").assertIsDisplayed()
+    }
+
+    @Test
+    fun threatCenterScreen_hidesAiAnalysisWhenTheBuildCannotRunIt() {
+        composeRule.setContent {
+            MyApplicationTheme {
+                ThreatCenterScreen(
+                    securityEvents = emptyList(),
+                    deviceSecurity = emptyDeviceSecurity(),
+                    lastLinkInspection = null,
+                    onInspectUrl = {},
+                    onRefresh = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("threat_center_empty_state").assertIsDisplayed()
+        composeRule.onNodeWithTag("gemini_analyze_button").assertDoesNotExist()
     }
 
     @Test

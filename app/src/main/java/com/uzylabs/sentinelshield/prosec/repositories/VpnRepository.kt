@@ -17,9 +17,7 @@ import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogDao
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
 import com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeEvidence
 import com.uzylabs.sentinelshield.prosec.model.CryptographicHandshakeStatus
-import com.uzylabs.sentinelshield.prosec.model.DnsBlockerConfig
 import com.uzylabs.sentinelshield.prosec.model.FreeOpenVpnServer
-import com.uzylabs.sentinelshield.prosec.model.IocCategory
 import com.uzylabs.sentinelshield.prosec.model.VpnConnectionStatus
 import com.uzylabs.sentinelshield.prosec.model.VpnProtocol
 import com.uzylabs.sentinelshield.prosec.model.VpnTunnelState
@@ -166,60 +164,11 @@ class VpnRepository(
     private val _vpnState = MutableStateFlow(VpnTunnelState())
     val vpnState: StateFlow<VpnTunnelState> = _vpnState.asStateFlow()
 
-    private val prefKeyBlockerSpyware = "dns_block_spyware_c2"
-    private val prefKeyBlockerMalware = "dns_block_malware"
-    private val prefKeyBlockerTrackers = "dns_block_trackers"
-    private val prefKeyBlockerUnverified = "dns_block_unverified"
-
     init {
         loadSavedConfigSummary()
-        val loadedBlockerConfig = loadSavedDnsBlockerConfig()
-        _vpnState.update { it.copy(dnsBlockerConfig = loadedBlockerConfig) }
         refreshSystemPermissionAndDns()
         if (readStoredConfig().isNullOrBlank()) {
             loadBundledWireGuardTemplate()
-        }
-    }
-
-    fun updateDnsBlockerConfig(config: DnsBlockerConfig) {
-        val prefs = obtainEncryptedPrefs()
-        if (prefs != null) {
-            try {
-                prefs.edit {
-                    putBoolean(prefKeyBlockerSpyware, config.spywareC2Enabled)
-                    putBoolean(prefKeyBlockerMalware, config.malwareEnabled)
-                    putBoolean(prefKeyBlockerTrackers, config.trackersEnabled)
-                    putBoolean(prefKeyBlockerUnverified, config.includeUnverified)
-                }
-            } catch (e: Exception) {
-                handleVaultKeyInvalidation(e)
-            }
-        }
-        _vpnState.update { it.copy(dnsBlockerConfig = config) }
-        recordVpnAudit("DNS_BLOCKER_UPDATED", "SpywareC2=${config.spywareC2Enabled}, Malware=${config.malwareEnabled}, Trackers=${config.trackersEnabled}, Unverified=${config.includeUnverified}")
-    }
-
-    fun toggleDnsCategory(category: IocCategory, enabled: Boolean) {
-        val current = _vpnState.value.dnsBlockerConfig
-        val updated = when (category) {
-            IocCategory.SPYWARE_C2 -> current.copy(spywareC2Enabled = enabled)
-            IocCategory.MALWARE -> current.copy(malwareEnabled = enabled)
-            IocCategory.TRACKERS -> current.copy(trackersEnabled = enabled)
-        }
-        updateDnsBlockerConfig(updated)
-    }
-
-    private fun loadSavedDnsBlockerConfig(): DnsBlockerConfig {
-        val prefs = obtainEncryptedPrefs() ?: return DnsBlockerConfig()
-        return try {
-            DnsBlockerConfig(
-                spywareC2Enabled = prefs.getBoolean(prefKeyBlockerSpyware, true),
-                malwareEnabled = prefs.getBoolean(prefKeyBlockerMalware, true),
-                trackersEnabled = prefs.getBoolean(prefKeyBlockerTrackers, true),
-                includeUnverified = prefs.getBoolean(prefKeyBlockerUnverified, false)
-            )
-        } catch (_: Exception) {
-            DnsBlockerConfig()
         }
     }
 

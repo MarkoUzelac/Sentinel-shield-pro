@@ -26,6 +26,6 @@ data class NotificationLogEntity(
     val capturedAt: String,
     val isRead: Boolean = false,
     val sourceModule: String = "Sentinel Telemetry",
-    val verificationStatus: String = "Suspicious Indicator — Not Confirmed Surveillance",
+    val verificationStatus: String = "Heuristic Indicator — Not Confirmed",
     val disclaimer: String = "An unusual event was detected. This indicator alone does not confirm active surveillance."
 )

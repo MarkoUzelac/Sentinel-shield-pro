@@ -24,10 +24,10 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Evidence-first Security Intelligence, Rogue-Cell Indicator Engine,
+ * Evidence-first Security Intelligence, Cellular Indicator Engine,
  * Device Security Posture Monitor, and User-Initiated Link Safety Inspector.
  *
- * Strictly distinguishes circumstantial RF anomalies from verified interception;
+ * Strictly distinguishes circumstantial RF readings from confirmed facts;
  * never claims certainty without independent verification.
  */
 class SecurityRepository(
@@ -83,7 +83,7 @@ class SecurityRepository(
                     title = "Cellular Radio Downgrade Observed ($prevTech -> ${serving.technology})",
                     explanation = "Your radio stepped down from modern $prevTech to legacy ${serving.technology}. Legacy 2G/3G protocols have weaker mutual authentication, though normal coverage gaps can also trigger fallback.",
                     recommendedAction = "Verify whether you entered a low-coverage area; disable 2G in Android SIM settings if your carrier permits.",
-                    category = "ROGUE_CELL",
+                    category = "CELLULAR",
                     targetScreen = "THREAT_CENTER"
                 )
             } else if (serving.technology == "GSM") {
@@ -98,7 +98,7 @@ class SecurityRepository(
                     title = "Active 2G (GSM) Cellular Connection",
                     explanation = "Connected to a 2G GSM base station. GSM lacks mutual network-to-UE authentication and uses weaker stream ciphers.",
                     recommendedAction = "Enable 'Allow 2G' off in Android Network Settings when voice fallback is unnecessary.",
-                    category = "ROGUE_CELL",
+                    category = "CELLULAR",
                     targetScreen = "THREAT_CENTER"
                 )
             }
@@ -118,7 +118,7 @@ class SecurityRepository(
                     title = "Unexpected Tracking Area Code (TAC) Shift",
                     explanation = "The tracking area code changed for the same reported Cell ID. Could indicate carrier re-homing or irregular cell configuration.",
                     recommendedAction = "Monitor cellular timeline in Evidence Reports for repeated TAC oscillations.",
-                    category = "ROGUE_CELL",
+                    category = "CELLULAR",
                     targetScreen = "THREAT_CENTER"
                 )
             }
@@ -180,7 +180,7 @@ class SecurityRepository(
             )
         }
 
-        // 4. Wi-Fi BSSID, encryption & Evil Twin detection
+        // 4. Wi-Fi BSSID, encryption & same-name network checks
         if (wifi.security == "OPEN" || wifi.security == "WEP" || wifi.security == "WPA") {
             val isOpenOrWep = wifi.security == "OPEN" || wifi.security == "WEP"
             events += SecurityEvent(
@@ -207,7 +207,7 @@ class SecurityRepository(
                 severity = SecuritySeverity.HIGH,
                 classification = SecurityClassification.SUSPICIOUS,
                 confidence = "CIRCUMSTANTIAL",
-                title = "Potential Evil Twin AP Detected (${wifi.connectedSsid ?: "SSID"})",
+                title = "Same Wi-Fi Name, Different Security (${wifi.connectedSsid ?: "SSID"})",
                 explanation = "A neighboring BSSID is broadcasting the same SSID using unencrypted OPEN or WEP security while you are connected to an encrypted AP.",
                 recommendedAction = "Verify BSSID in Wi-Fi Spectrum Audit and route traffic through WireGuard VPN.",
                 category = "WIFI",
@@ -250,8 +250,8 @@ class SecurityRepository(
                 severity = SecuritySeverity.MEDIUM,
                 classification = SecurityClassification.UNUSUAL,
                 confidence = "DIRECT_MEASUREMENT",
-                title = "Close-Range BLE Tracker Beacon (${lead.beaconProtocol ?: "Tracker"})",
-                explanation = "Observed ${closeTrackers.size} BLE tracker frame(s) at close range (${lead.rssi} dBm). Verify whether this tag belongs to your belongings.",
+                title = "Bluetooth Tag Nearby (${lead.beaconProtocol ?: "Unknown type"})",
+                explanation = "Observed ${closeTrackers.size} Bluetooth tag signal(s) nearby (${lead.rssi} dBm). This does not show who owns a tag or whether it is following you.",
                 recommendedAction = "Inspect beacon identifier and RSSI sparkline in BLE Discovery.",
                 category = "BLUETOOTH",
                 targetScreen = "BLE_DISCOVERY"
@@ -269,7 +269,7 @@ class SecurityRepository(
                 confidence = "DIRECT_MEASUREMENT",
                 title = "High Nearby BLE Beacon Density",
                 explanation = "$randomizedCount of ${activeBle.size} nearby Bluetooth LE devices advertise privacy-randomized MAC addresses.",
-                recommendedAction = "Inspect service UUIDs and RSSI trends in BLE Discovery if checking for unknown trackers.",
+                recommendedAction = "Inspect service UUIDs and RSSI trends in BLE Discovery to compare nearby devices.",
                 category = "BLUETOOTH",
                 targetScreen = "BLE_DISCOVERY"
             )

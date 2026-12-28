@@ -205,7 +205,7 @@ fun AudioSettingsScreen(
                         )
                         AudioToggleRow(
                             title = "Security Detection Alerts",
-                            subtitle = "Malware, spyware, and suspicious indicator alerts",
+                            subtitle = "Alerts for unusual observations",
                             icon = Icons.Default.Security,
                             checked = prefs.detectionSoundsEnabled,
                             onCheckedChange = { onUpdatePrefs(prefs.copy(detectionSoundsEnabled = it)) },
@@ -213,15 +213,15 @@ fun AudioSettingsScreen(
                         )
                         AudioToggleRow(
                             title = "Cellular Radio Alerts",
-                            subtitle = "Tower anomalies, TAC mutation, and IMSI catcher warnings",
+                            subtitle = "Unusual cell, signal and tracking area readings",
                             icon = Icons.Default.CellTower,
                             checked = prefs.cellularAlertsEnabled,
                             onCheckedChange = { onUpdatePrefs(prefs.copy(cellularAlertsEnabled = it)) },
                             testTag = "audio_cellular_switch"
                         )
                         AudioToggleRow(
-                            title = "Network & DNS Threat Alerts",
-                            subtitle = "Firewall egress blocks and malicious DNS interception",
+                            title = "Network Alerts",
+                            subtitle = "Changes in network and routing state",
                             icon = Icons.Default.WifiTethering,
                             checked = prefs.networkAlertsEnabled,
                             onCheckedChange = { onUpdatePrefs(prefs.copy(networkAlertsEnabled = it)) },
@@ -330,8 +330,8 @@ private fun SoundPreviewGrid(onTestSound: (SentinelSoundEffect) -> Unit) {
         SentinelSoundEffect.UI_CLICK to Icons.Default.TouchApp,
         SentinelSoundEffect.SCAN_COMPLETE to Icons.Default.Radar,
         SentinelSoundEffect.CELLULAR_ANOMALY to Icons.Default.CellTower,
-        SentinelSoundEffect.IMSI_WARNING to Icons.Default.Warning,
-        SentinelSoundEffect.DNS_THREAT to Icons.Default.Dns,
+        SentinelSoundEffect.TRACKING_AREA_NOTICE to Icons.Default.Warning,
+        SentinelSoundEffect.NETWORK_ANOMALY to Icons.Default.Dns,
         SentinelSoundEffect.TRACKER_WARNING to Icons.Default.BluetoothSearching,
         SentinelSoundEffect.INTEGRITY_VERIFIED to Icons.Default.VerifiedUser,
         SentinelSoundEffect.DETECTION_CRITICAL to Icons.Default.CrisisAlert
