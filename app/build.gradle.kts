@@ -1,4 +1,4 @@
-import com.android.build.api.variant.BuildConfigField
+import com.android.build.api.artifact.SingleArtifact
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 import java.io.File
 
@@ -6,21 +6,20 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
 }
 
 fun semverCode(versionName: String): Int {
-  val core = versionName.substringBefore("-").substringBefore("+")
-  val parts = core.split(".")
-  val major = parts.getOrNull(0)?.toIntOrNull() ?: return 1
-  val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
-  val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
-  return (major * 10_000 + minor * 100 + patch).coerceAtLeast(1)
+  val match = Regex("""(\d{1,6})\.(\d{1,2})\.(\d{1,2})(?:[.-][A-Za-z0-9.-]+)?""")
+    .matchEntire(versionName) ?: throw GradleException("Invalid semantic version: $versionName")
+  val (major, minor, patch) = match.destructured
+  val code = major.toLong() * 10_000 + minor.toInt() * 100 + patch.toInt()
+  require(code in 1L..2_100_000_000L) { "Version is outside the Android versionCode range" }
+  return code.toInt()
 }
 
 val gitVersionName = providers.exec {
-  commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*")
+  commandLine("git", "describe", "--tags", "--exact-match", "--match", "v[0-9]*.[0-9]*.[0-9]*")
   workingDir(rootDir)
   isIgnoreExitValue = true
 }.standardOutput.asText.map { raw ->
@@ -41,21 +40,12 @@ val versionCodeOverride = providers.gradleProperty("VERSION_CODE")
 
 val resolvedVersionName = versionNameOverride
   .orElse(gitVersionName.filter { it.isNotEmpty() })
-  .orElse("1.0.5")
+  .orElse(providers.gradleProperty("sentinelVersion"))
 
-val resolvedVersionCode = providers.provider {
-  val codeRaw = versionCodeOverride.orNull
-  if (!codeRaw.isNullOrBlank()) {
-    return@provider codeRaw.toIntOrNull()?.coerceAtLeast(1) ?: 1
-  }
-  val override = versionNameOverride.orNull
-  val git = gitVersionName.orNull.orEmpty()
-  if (!override.isNullOrBlank() || git.isNotEmpty()) {
-    semverCode(resolvedVersionName.get())
-  } else {
-    semverCode(resolvedVersionName.get())
-  }
-}
+val resolvedVersionCode = versionCodeOverride.map { raw ->
+  raw.toIntOrNull()?.takeIf { it in 1..2_100_000_000 }
+    ?: throw GradleException("VERSION_CODE must be between 1 and 2100000000")
+}.orElse(resolvedVersionName.map { semverCode(it) })
 
 val releaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH")
   .orElse(providers.gradleProperty("KEYSTORE_PATH"))
@@ -83,10 +73,14 @@ val releaseKeyPassword = providers.environmentVariable("KEY_PASSWORD")
   .filter { it.isNotEmpty() }
 
 val aiStudioDebugKeystore = rootProject.file("debug.keystore")
+// Local inspection only. The regular release entry points always require signing.
+val unsignedCandidate = providers.gradleProperty("unsignedCandidate")
+  .map { it.toBooleanStrict() }.orElse(false).get()
 
 android {
   namespace = "com.uzylabs.sentinelshield.prosec"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
+  sourceSets.getByName("main").assets.directories.add("../site/legal")
 
   defaultConfig {
     applicationId = "com.uzylabs.sentinelshield.prosec"
@@ -123,11 +117,13 @@ android {
 
   buildTypes {
     release {
+      isDebuggable = false
+      isJniDebuggable = false
       isCrunchPngs = false
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
+      if (!unsignedCandidate) signingConfig = signingConfigs.getByName("release")
     }
     debug {
       signingConfig = if (aiStudioDebugKeystore.exists()) {
@@ -136,6 +132,17 @@ android {
         signingConfigs.getByName("debug")
       }
     }
+  }
+
+  // Release users supply their own optional lookup keys in Settings. Do not copy
+  // arbitrary .env entries (or developer tokens) into distributable binaries.
+  val debugEnv = rootProject.file(".env").takeIf { it.isFile }?.readLines().orEmpty()
+  for (name in listOf("OPENCELLID_API_KEY_PRIMARY", "OPENCELLID_API_KEY_SECONDARY", "OPENCELLID_API_KEY")) {
+    val value = debugEnv.firstOrNull { it.trimStart().startsWith("$name=") }
+      ?.substringAfter('=')?.trim()?.removeSurrounding("\"").orEmpty()
+      .replace("\\", "\\\\").replace("\"", "\\\"")
+    buildTypes.getByName("debug").buildConfigField("String", name, "\"$value\"")
+    buildTypes.getByName("release").buildConfigField("String", name, "\"\"")
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -171,11 +178,13 @@ android {
 }
 
 tasks.register("validateReleaseSigning") {
+  val inspectionOnly = unsignedCandidate
   val keystorePath = releaseKeystorePath.orNull
   val storePassword = releaseStorePassword.orNull
   val alias = releaseKeyAlias.orNull
   val keyPassword = releaseKeyPassword.orNull
   doLast {
+    check(!inspectionOnly) { "Unsigned inspection cannot be used for a signed release." }
     val missing = buildList {
       if (keystorePath.isNullOrBlank() || !File(keystorePath).exists()) add("KEYSTORE_PATH (existing keystore file)")
       if (storePassword.isNullOrBlank()) add("STORE_PASSWORD")
@@ -211,47 +220,23 @@ tasks.matching {
   dependsOn("validateReleaseSigning")
 }
 
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-}
-
 // Firebase is optional. Without app/google-services.json the plugin warns and the
-// Android build continues. Copy app/google-services.json.example to enable AI Logic.
+// Android build continues.
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
-// secrets-gradle-plugin 2.0.1 copies a blank property straight into BuildConfig.
-// OpenCellID keys may be empty in .env.example, which otherwise generates
-// `public static final String OPENCELLID_API_KEY = ;`. Quote them as empty strings
-// without editing .env.example. A non-empty .env value is left for the plugin.
-androidComponents {
-  onVariants { variant ->
-    listOf("OPENCELLID_API_KEY_PRIMARY", "OPENCELLID_API_KEY_SECONDARY", "OPENCELLID_API_KEY").forEach { secretName ->
-      val key = readOptionalSecret(secretName)
-      if (key.isEmpty()) {
-        variant.buildConfigFields!!.put(
-          secretName,
-          BuildConfigField("String", "\"\"", "Optional OpenCellID token $secretName")
-        )
+if (unsignedCandidate) {
+  androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    tasks.register<Sync>("stageUnsignedRelease") {
+      description = "Stage optimized, unsigned APK and bundle for local inspection only"
+      from(variant.artifacts.get(SingleArtifact.APK)) {
+        include("*.apk")
       }
+      from(variant.artifacts.get(SingleArtifact.BUNDLE)) {
+        rename { "app-release-unsigned.aab" }
+      }
+      into(layout.buildDirectory.dir("outputs/unsignedCandidate"))
     }
   }
-}
-
-fun readOptionalSecret(name: String): String {
-  val files = listOf(rootProject.file(".env"), rootProject.file(".env.example"))
-  for (file in files) {
-    if (!file.exists()) continue
-    val line = file.readLines().firstOrNull { raw ->
-      val trimmed = raw.trim()
-      trimmed.startsWith("$name=") && !trimmed.startsWith("#")
-    } ?: continue
-    return line.substringAfter("=").trim().removeSurrounding("\"")
-  }
-  return ""
 }
 
 // Some unused dependencies are commented out below instead of being removed.
@@ -262,7 +247,7 @@ dependencies {
   implementation(libs.firebase.ai)
   implementation(libs.firebase.appcheck.playintegrity)
   // implementation(libs.firebase.appcheck.recaptcha)
-  implementation(libs.firebase.appcheck.debug)
+  debugImplementation(libs.firebase.appcheck.debug)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)
   implementation(libs.androidx.credentials)

@@ -66,8 +66,7 @@ class VpnRepository(
     private val encryptedPrefsProvider: (() -> SharedPreferences?)? = null,
     private val tunnelConnectExecutor: ((Tunnel, Config) -> Tunnel.State)? = null,
     private val vpnConsentIntentProvider: (() -> Intent?)? = null,
-    private val assetTemplateReader: ((String) -> String)? = null,
-    private val autoProvisionInInit: Boolean = true
+    private val assetTemplateReader: ((String) -> String)? = null
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         // Log or handle uncaught coroutine exceptions to avoid silent failures
@@ -180,9 +179,6 @@ class VpnRepository(
         if (readStoredConfig().isNullOrBlank()) {
             loadBundledWireGuardTemplate()
         }
-        if (autoProvisionInInit && (readStoredConfig().isNullOrBlank() || readProfileOrigin() == ORIGIN_ASSET_TEMPLATE)) {
-            provisionFreeWireGuardProfile(autoConnectAfter = false)
-        }
     }
 
     fun updateDnsBlockerConfig(config: DnsBlockerConfig) {
@@ -229,23 +225,19 @@ class VpnRepository(
 
     fun selectProtocol(protocol: VpnProtocol) {
         _vpnState.update { it.copy(protocol = protocol, errorMessage = null) }
-        if (protocol == VpnProtocol.OPENVPN && _vpnState.value.freeOpenVpnServers.isEmpty()) {
-            fetchFreeOpenVpnDirectory()
-        }
     }
 
-    fun getVpnConsentIntent(): Intent? = try {
-        if (vpnConsentIntentProvider != null) {
-            vpnConsentIntentProvider.invoke()
-        } else {
-            VpnService.prepare(context)
-        }
-    } catch (_: Exception) {
-        null
+    // Android's null result means granted; a failed permission query does not.
+    private fun prepareVpn() = runCatching {
+        if (vpnConsentIntentProvider != null) vpnConsentIntentProvider.invoke() else VpnService.prepare(context)
     }
+
+    fun getVpnConsentIntent(): Intent? = prepareVpn().getOrNull()
+
+    private fun isVpnAuthorized() = prepareVpn().fold({ it == null }, { false })
 
     fun refreshSystemPermissionAndDns() {
-        val authorized = getVpnConsentIntent() == null
+        val authorized = isVpnAuthorized()
         val activeDns = readActiveDnsServers()
         _vpnState.update {
             it.copy(
@@ -291,7 +283,7 @@ class VpnRepository(
     ): Result<WireGuardConfigSummary> {
         val summary = try {
             val parsed = Config.parse(BufferedReader(StringReader(rawConfig)))
-            summarizeConfig(parsed)
+            summarizeConfig(parsed, origin)
         } catch (e: Exception) {
             val msg = "Invalid WireGuard config: ${e.message ?: e.javaClass.simpleName}"
             _vpnState.update { it.copy(errorMessage = msg) }
@@ -373,7 +365,7 @@ class VpnRepository(
             return
         }
 
-        if (getVpnConsentIntent() != null) {
+        if (!isVpnAuthorized()) {
             _vpnState.update {
                 it.copy(
                     isSystemPermissionGranted = false,
@@ -384,37 +376,21 @@ class VpnRepository(
             return
         }
 
-        var rawConfig = readStoredConfig()
-        if (rawConfig.isNullOrBlank()) {
-            loadBundledWireGuardTemplate()
-            rawConfig = readStoredConfig()
-        }
-        if (rawConfig.isNullOrBlank()) {
-            provisionFreeWireGuardProfile(autoConnectAfter = true)
+        val rawConfig = readStoredConfig()
+        if (rawConfig.isNullOrBlank() || readProfileOrigin() == ORIGIN_ASSET_TEMPLATE) {
+            _vpnState.update {
+                it.copy(
+                    connectionStatus = VpnConnectionStatus.ERROR,
+                    errorMessage = "Import a WireGuard profile or set up Cloudflare WARP before connecting."
+                )
+            }
             return
         }
 
         _vpnState.update { it.copy(connectionStatus = VpnConnectionStatus.CONNECTING, errorMessage = null) }
         scope.launch {
             try {
-                // Upgrade bundled asset template with live Cloudflare WARP credentials when online;
-                // seamlessly fall back to the loaded asset template if offline.
-                var effectiveConfig = rawConfig
-                if (readProfileOrigin() == ORIGIN_ASSET_TEMPLATE) {
-                    val registered = withContext(Dispatchers.IO) {
-                        registerWarpProfileBlocking(timeoutMs = 4_000)
-                    }
-                    registered.getOrNull()?.let { warpConf ->
-                        if (saveAndValidateWireGuardConfig(warpConf, origin = ORIGIN_WARP_REGISTERED).isSuccess) {
-                            effectiveConfig = warpConf
-                            recordVpnAudit(
-                                "WARP_PROVISIONED",
-                                "Upgraded bundled WireGuard template with registered Cloudflare WARP credentials."
-                            )
-                        }
-                    }
-                }
-                val parsed = Config.parse(BufferedReader(StringReader(effectiveConfig)))
+                val parsed = Config.parse(BufferedReader(StringReader(rawConfig)))
                 val resultState = if (tunnelConnectExecutor != null) {
                     tunnelConnectExecutor.invoke(wireGuardTunnelManager, parsed)
                 } else {
@@ -528,12 +504,12 @@ class VpnRepository(
      * Cloudflare WARP's public registration endpoint (`api.cloudflareclient.com`)
      * so users can establish a working WireGuard tunnel + 1.1.1.1 DNS with zero manual import.
      */
-    fun provisionFreeWireGuardProfile(autoConnectAfter: Boolean = false) {
+    fun provisionFreeWireGuardProfile() {
         if (_vpnState.value.isProvisioningWireGuard) return
+        if (!readStoredConfig().isNullOrBlank() && readProfileOrigin() != ORIGIN_ASSET_TEMPLATE) return
         _vpnState.update {
             it.copy(
                 isProvisioningWireGuard = true,
-                connectionStatus = if (autoConnectAfter) VpnConnectionStatus.CONNECTING else it.connectionStatus,
                 errorMessage = null
             )
         }
@@ -549,7 +525,7 @@ class VpnRepository(
                     // upgrade empty or asset-template profiles to WARP_REGISTERED.
                     val existing = readStoredConfig()
                     val origin = readProfileOrigin()
-                    if (!autoConnectAfter && !existing.isNullOrBlank() && origin != ORIGIN_ASSET_TEMPLATE) {
+                    if (!existing.isNullOrBlank() && origin != ORIGIN_ASSET_TEMPLATE) {
                         _vpnState.update { it.copy(isProvisioningWireGuard = false) }
                         return@fold
                     }
@@ -560,26 +536,16 @@ class VpnRepository(
                             "WARP_PROVISIONED",
                             "Zero-import WireGuard profile generated via Cloudflare WARP registration."
                         )
-                        if (autoConnectAfter) {
-                            connect()
-                        }
-                    } else if (autoConnectAfter) {
-                        _vpnState.update { it.copy(connectionStatus = VpnConnectionStatus.ERROR) }
                     }
                 },
                 onFailure = { err ->
                     _vpnState.update {
                         it.copy(
                             isProvisioningWireGuard = false,
-                            connectionStatus = if (autoConnectAfter) VpnConnectionStatus.ERROR else it.connectionStatus,
-                            errorMessage = if (autoConnectAfter) {
-                                "Auto-provisioning WireGuard failed: ${err.message ?: err.javaClass.simpleName}. Check internet connectivity or import a .conf manually."
-                            } else {
-                                it.errorMessage
-                            }
+                            errorMessage = "WARP setup failed. Check connectivity or import a WireGuard profile."
                         )
                     }
-                    recordVpnAudit("WARP_PROVISION_ERROR", err.message ?: "Registration failed")
+                    recordVpnAudit("WARP_PROVISION_ERROR", err.javaClass.simpleName)
                 }
             )
         }
@@ -768,14 +734,16 @@ class VpnRepository(
         val raw = readStoredConfig() ?: return
         try {
             val parsed = Config.parse(BufferedReader(StringReader(raw)))
-            _vpnState.update { it.copy(configSummary = summarizeConfig(parsed)) }
+            val summary = summarizeConfig(parsed, readProfileOrigin())
+            _vpnState.update { it.copy(configSummary = summary) }
         } catch (e: Exception) {
             _vpnState.update { it.copy(errorMessage = "Stored WireGuard config invalid: ${e.message ?: e.javaClass.simpleName}") }
         }
     }
 
-    private fun summarizeConfig(parsed: Config): WireGuardConfigSummary =
+    private fun summarizeConfig(parsed: Config, origin: String?): WireGuardConfigSummary =
         WireGuardTunnelManager.summarizeConfig(parsed, "sentinel-wg0")
+            .copy(isTemplate = origin == ORIGIN_ASSET_TEMPLATE)
 
     private fun readActiveDnsServers(): List<String> {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return emptyList()

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060e0d">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Explore cellular, Wi-Fi, Bluetooth and GPS readings with Sentinel Shield PRO, an Android diagnostics app by UZY LABS.">
+  <title>Sentinel Shield PRO · Android signal diagnostics</title>
+  <link rel="icon" href="assets/shield.png">
+  <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#overview">Skip to content</a>
+  <header>
+    <div class="wrap topbar">
+      <a class="brand" href="#overview"><img src="assets/shield.png" width="36" height="42" alt="">Sentinel Shield <span>PRO</span></a>
+      <nav aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#release">Release notes</a>
+        <a href="legal/privacy.html">Privacy</a>
+      </nav>
+      <a class="github" href="https://github.com/MarkoUzelac/Sentinel-shield-pro">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor" stroke="none"><path d="M12 .8a11.5 11.5 0 0 0-3.63 22.4c.57.1.79-.25.79-.56v-2.16c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.56-.29-5.25-1.28-5.25-5.7 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.96 10.96 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.64 1.58.24 2.75.12 3.04.74.8 1.19 1.83 1.19 3.08 0 4.43-2.7 5.4-5.27 5.69.42.36.79 1.07.79 2.15v3.14c0 .31.21.66.8.55A11.5 11.5 0 0 0 12 .8Z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </header>
+  <main id="overview">
+    <section class="hero" aria-labelledby="intro">
+      <div class="wrap hero-grid">
+        <div class="intro">
+          <p class="eyebrow">
+            <svg width="29" height="20" viewBox="0 0 29 20" aria-hidden="true"><path d="M1 9v2m4-5v8m4-12v16m4-11v6m4-10v14m4-12v10m4-7v4m3-3v2"/></svg>
+            Android diagnostics
+          </p>
+          <h1 id="intro">See the signals<br><em>around you.</em></h1>
+          <p class="description">Explore cellular, Wi-Fi, Bluetooth and GPS readings on your Android phone. Track changes over time and export your own reports.</p>
+          <div class="actions">
+            <a class="button" href="#features">Explore the app
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>
+            </a>
+            <a class="notes" href="#release">Release notes
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </a>
+          </div>
+          <p class="version">Android 7.0+ <span>·</span> v1.0.6 release candidate</p>
+        </div>
+        <div class="scope">
+          <img src="assets/scope.webp" alt="Illustration of a radar sweep and signal points" width="1400" height="1400" fetchpriority="high">
+        </div>
+      </div>
+    </section>
+
+    <ul class="signals wrap" aria-label="Supported diagnostics">
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-3m5 3v-8m5 8V7m5 13V3" stroke-width="3"/></svg>Cellular</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h.01"/></svg>Wi-Fi</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 11-6 5V2l6 5L6 18"/></svg>Bluetooth LE</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>GNSS / GPS</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 6 4 9 8 11 4-2 8-5 8-11V5L12 2Z"/><path d="m9 12 2 2 4-5"/></svg>WireGuard</li>
+    </ul>
+
+    <section class="wrap tour" id="features" aria-labelledby="tour-title">
+      <div class="tour-copy">
+        <p class="eyebrow">Interface preview</p>
+        <h2 id="tour-title">Inside the app</h2>
+        <fieldset>
+          <legend>Choose a screen to preview</legend>
+          <input type="radio" name="screen" id="radar" checked>
+          <label for="radar">
+            <span>01</span><strong>Radar</strong>
+            <small>Filter nearby signals by type. Select a point to inspect its strength and source.</small>
+          </label>
+          <input type="radio" name="screen" id="dashboard">
+          <label for="dashboard">
+            <span>02</span><strong>Dashboard</strong>
+            <small>See which sensors are active, which permissions are missing and when the readings changed.</small>
+          </label>
+          <input type="radio" name="screen" id="towers">
+          <label for="towers">
+            <span>03</span><strong>Cell intelligence</strong>
+            <small>Compare serving and neighboring cells, network bands and signal quality.</small>
+          </label>
+        </fieldset>
+      </div>
+      <figure>
+        <div class="device">
+          <img class="radar" src="assets/radar.webp" alt="Radar preview with two observations and a signal detail list" width="648" height="1440">
+          <img class="dashboard" src="assets/dashboard.webp" alt="Dashboard preview with sensor availability and cellular status" width="648" height="1440">
+          <img class="towers" src="assets/towers.webp" alt="Cell intelligence preview showing a serving LTE cell" width="648" height="1440">
+        </div>
+        <figcaption>Example readings from an earlier test build</figcaption>
+      </figure>
+    </section>
+
+    <section class="release" id="release" aria-labelledby="release-title">
+      <div class="wrap release-grid">
+        <div>
+          <p class="eyebrow">Release notes</p>
+          <h2 id="release-title">Version 1.0.6</h2>
+          <p class="version">Build 10006 <span>·</span> Android 7.0 and later</p>
+        </div>
+        <div>
+          <h3>What changed</h3>
+          <ul>
+            <li>A high-contrast radar icon for dark mode and a centered shield for light mode.</li>
+            <li>Separate confirmation for Cloudflare WARP registration and VPN connections.</li>
+            <li>An offline privacy policy in Settings and the permission wizard.</li>
+          </ul>
+          <h3>Availability</h3>
+          <p>Planned as a paid Google Play download. This release candidate is not yet available for purchase.</p>
+          <p>Readings depend on your phone, carrier and permissions. An alert is a diagnostic clue, not proof of surveillance.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <span>Sentinel Shield PRO · UZY LABS</span>
+    <a href="legal/privacy.html">Privacy policy</a>
+    <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/issues">Project support</a>
+  </footer>
+</body>
+</html>

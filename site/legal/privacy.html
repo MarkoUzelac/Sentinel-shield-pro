@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Privacy policy · Sentinel Shield PRO</title>
+  <style>
+    :root { color-scheme: dark; font: 17px/1.65 system-ui, sans-serif; background: #091412; color: #c8d8d2; }
+    body { margin: 0; }
+    main, nav { max-width: 44rem; margin: auto; padding: 2rem 6%; }
+    nav { border-bottom: 1px solid #28403b; }
+    h1, h2 { line-height: 1.18; color: #f4faf7; letter-spacing: -.03em; }
+    h1 { font-size: clamp(2rem, 7vw, 3.5rem); margin: 0 0 .5rem; }
+    h2 { margin: 2rem 0 .6rem; font-size: 1.35rem; }
+    a { color: #8af1bc; text-underline-offset: .2em; overflow-wrap: anywhere; }
+    p { margin: .4rem 0 1rem; }
+  </style>
+</head>
+<body>
+  <nav><a href="../index.html">← Sentinel Shield PRO</a></nav>
+  <main>
+    <h1>Privacy policy</h1>
+    <p>Sentinel Shield PRO · UZY LABS · 27 December 2026</p>
+    <p>This notice describes the Android 1.0.6 release candidate with no cloud account configured. You can use local diagnostics without signing in. Google Play handles purchases and payment details separately.</p>
+
+    <h2>What the app reads</h2>
+    <p>With your permission, location and radio diagnostics use precise or approximate position, GNSS readings, nearby cell identities and signal levels, Wi-Fi network names and access point identifiers, and nearby Bluetooth identifiers and advertisements. Phone access provides SIM slot, carrier and service information. Android controls which readings are available.</p>
+    <p>Device checks can inspect battery, network and security settings, visible app names and package information. The app uses these readings to display status, map observations, keep a history, and report possible anomalies. Alerts are indicators, not proof of an attack.</p>
+    <p>When you start continuous monitoring, a foreground service can keep recording location-related cell observations while you use other apps. Stop it from the app. Notifications may show results on the lock screen. You can decline or revoke permissions in Android Settings.</p>
+
+    <h2>When information leaves your phone</h2>
+    <p>Online services receive your IP address and request metadata. Maps request tiles for the visible area from OpenStreetMap, EOX, Esri or your selected tile provider. Tile coordinates can reveal the area you are viewing. Enabling OpenCellID lookups sends cell and network identifiers and your access token to OpenCellID to estimate tower positions.</p>
+    <p>Connectivity and speed tests contact Google, Cloudflare and HTTPBin using test traffic. IP checks contact ipify. Fetching the OpenVPN directory contacts VPN Gate. An exported profile runs in a separate client under that client's policy.</p>
+    <p>VPN is optional. Android VpnService routes the traffic and DNS selected by your WireGuard profile through an encrypted tunnel to its operator. That operator can see your IP address, connection metadata, and traffic that has no additional encryption. If you choose WARP setup, Cloudflare receives a generated public key, a random installation identifier, device model, platform, locale and terms acceptance time. Importing your own profile does not require WARP registration.</p>
+    <p>Reports can contain precise location, network and device identifiers, timestamps and diagnostic history. Sharing or exporting a report gives the selected recipient or app access to that copy. Review the contents first. This build does not include a configured Firebase project for cloud sync, authentication or AI analysis.</p>
+
+    <h2>Storage and deletion</h2>
+    <p>App-private storage holds settings, cached observations, local evidence, connection details, notification history and reports. WireGuard profiles use Android Keystore-backed encryption when available and otherwise remain in memory for the session. The app disables Android backup. Online lookups use HTTPS.</p>
+    <p>Cell history is pruned as new observations are saved. Other local data may remain until cleared. Use Command to clear cell logs, tower cache, credentials and reports, or clear the app's storage in Android Settings to remove all local app data. Uninstalling does not erase exported copies or data already sent to other services. Delete shared files separately and contact the relevant provider about its retention or deletion process.</p>
+
+    <h2>Privacy questions</h2>
+    <p>Contact UZY LABS through the <a href="https://github.com/MarkoUzelac/Sentinel-shield-pro/issues/new">Sentinel Shield PRO project inquiry form</a>. It is public: ask for a private contact channel without including personal information, locations, keys, credentials or logs.</p>
+  </main>
+</body>
+</html>

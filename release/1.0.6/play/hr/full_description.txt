@@ -1,0 +1,15 @@
+Sentinel Shield PRO prikazuje podatke o bežičnim vezama koje Android čini dostupnima na vašem telefonu. Usporedite jačinu signala, provjerite koje su informacije dostupne i pratite promjene. Sučelje aplikacije je na engleskom jeziku.
+
+• Na nadzornoj ploči provjerite mobilnu mrežu, Wi-Fi, Bluetooth i lokaciju.
+• Filtrirajte opažanja na radaru i otvorite detalje pojedinog očitanja.
+• Pregledajte povijest signala, podatke o satelitima i prikaz baznih stanica na karti. Procijenjena lokacija nije potvrđena lokacija antene.
+• Spremite izvještaje na uređaj i provjerite izvezene datoteke pomoću kontrolnog zbroja SHA-256.
+• Upravljajte dozvolama, obavijestima i postavkama praćenja.
+
+Dostupnost očitanja ovisi o uređaju, operatoru i dozvolama. Ako uključite kontinuirano praćenje, Androidova usluga u prvom planu može bilježiti podatke o mobilnoj mreži i dok koristite druge aplikacije. Praćenje možete zaustaviti ili nastaviti raditi s ograničenim dozvolama.
+
+Neobavezni WireGuard koristi Androidov VpnService za usmjeravanje odabranog prometa i DNS upita kroz šifrirani tunel do odabranog pružatelja VPN-a. Možete uvesti vlastiti profil ili zasebno odobriti registraciju za Cloudflare WARP. Povezivanje se dodatno potvrđuje. Kupnja aplikacije ne uključuje VPN uslugu. VPN ne jamči anonimnost.
+
+Za osnovnu dijagnostiku nije potreban račun. Karte, mrežni testovi, vanjske VPN usluge i neobavezno određivanje lokacija baznih stanica koriste internet. Za OpenCellID potreban je vaš pristupni token. Izvještaji mogu sadržavati osjetljive podatke pa provjerite sadržaj prije dijeljenja.
+
+Upozorenja su pokazatelji mogućih nepravilnosti, a ne dokaz nadzora ili jamstvo sigurnosti uređaja.

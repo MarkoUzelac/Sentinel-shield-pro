@@ -1,0 +1,1 @@
+Track cellular, Wi-Fi, Bluetooth and GPS readings and export local reports.

@@ -6,25 +6,31 @@
 <p align="center"><strong>UZY LABS · Android security diagnostics for cellular, Wi-Fi, Bluetooth, GNSS, and VPN telemetry</strong></p>
 
 <p align="center">
-  <a href="download.html"><img alt="Download 1.0.5 debug APK" src="https://img.shields.io/badge/Download-1.0.5%20debug%20APK-65FF9A?style=for-the-badge&logo=android&logoColor=082012" /></a>
-  <img alt="Version 1.0.5" src="https://img.shields.io/badge/Version-1.0.5-65FF9A?style=for-the-badge" />
-  <img alt="Debug test build" src="https://img.shields.io/badge/Build-debug%20test%20APK-FFC66D?style=for-the-badge" />
+  <a href="site/"><img alt="Project page" src="https://img.shields.io/badge/Project-Sentinel%20Shield%20PRO-65FF9A?style=for-the-badge&logo=android&logoColor=082012" /></a>
+  <a href="release/1.0.6/"><img alt="1.0.6 release candidate" src="https://img.shields.io/badge/1.0.6-release%20candidate-FFC66D?style=for-the-badge" /></a>
   <img alt="Android API 24+" src="https://img.shields.io/badge/Android-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" />
-  <img alt="107 unit tests passed" src="https://img.shields.io/badge/Unit%20tests-107%20passed-2EA44F?style=for-the-badge" />
   <img alt="MIT License" src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" />
 </p>
 
 Sentinel Shield PRO is a Kotlin and Jetpack Compose app for reading what Android exposes about the phone’s radio, location, network, and privacy posture. It is a diagnostic and security-awareness tool. A finding is an observation or a heuristic indicator. It is not proof of spyware, an IMSI catcher, or another person watching the phone.
 
-## Download
+## 1.0.6 · Google Play candidate
 
-The current installable file in this repository is the **1.0.5 debug test APK**. It is signed with the Android debug certificate. It is not a production release.
+[Project page](site/) · [Release folder](release/1.0.6/) · [Release notes](RELEASE_NOTES.md) · [Play checklist](docs/GOOGLE_PLAY_RELEASE_CHECKLIST.md)
+
+Version **1.0.6 (10006)** is intended for paid distribution through Google Play. It is not yet published. The candidate includes dark-mode and themed radar icons, an offline privacy policy, and separate controls for WARP setup and VPN connections. Signed and unsigned release outputs stay off the public site.
+
+The responsive site lives in [`site/`](site/). For hosting, select **GitHub Actions** under [Settings → Pages](https://github.com/MarkoUzelac/Sentinel-shield-pro/settings/pages). The [Pages workflow](.github/workflows/pages.yml) publishes static assets only from `main`. Use the verified Pages deployment URL plus `legal/privacy.html` for the policy once live.
+
+## Historical 1.0.5 debug download
+
+The following links are for the **1.0.5 debug test APK** only. It is not a production release or a Google Play update.
 
 | Link | What it is |
 |---|---|
 | [Download page](download.html) | Browser page with install steps and screenshots |
 | [Install guide](docs/DOWNLOAD.md) | Plain-text download and install instructions |
-| [SentinelShieldPRO-1.0.5-debug.apk](release/SentinelShieldPRO-1.0.5-debug.apk) | Debug APK, 89,752,206 bytes |
+| [SentinelShieldPRO-1.0.5-debug.apk](release/SentinelShieldPRO-1.0.5-debug.apk) | Debug APK, 91,028,673 bytes |
 | [SHA256SUMS-1.0.5-debug.txt](release/SHA256SUMS-1.0.5-debug.txt) | Checksum for that APK |
 | [Release notes](RELEASE_NOTES.md) | What changed in 1.0.5 |
 | [GitHub APK download](https://github.com/MarkoUzelac/Sentinel-shield-pro/raw/main/release/SentinelShieldPRO-1.0.5-debug.apk) | Direct download of the same debug APK |
@@ -35,9 +41,9 @@ The current installable file in this repository is the **1.0.5 debug test APK**.
 - Version code: `10005`
 - Minimum Android: 7.0 (API 24)
 - Target SDK: 36
-- SHA-256: `68193ba9e2cc170e6d0795f0168ccd0a71f522b20c67cd6260d20c8feda301e9`
+- SHA-256: `859d7e5e90748c6bc8fdbcf562a0d21d22b64505e7e22bcffebe1c04357a8a12`
 - Signer: `CN=Android Debug`
-- Signer certificate SHA-256: `ac9c951f05cc87c1959f2f8d4d790ff58517e0eb8bfb20ac7400099b83e058ea`
+- Signer certificate SHA-256: `8ee04b7a7bad02422e11b2a38e59b88036d5614f0de149fa2744d9a936ba671a`
 
 Verify the file before installing:
 
@@ -52,9 +58,7 @@ On Windows PowerShell:
 Get-FileHash .\SentinelShieldPRO-1.0.5-debug.apk -Algorithm SHA256
 ```
 
-The hash must be `68193ba9e2cc170e6d0795f0168ccd0a71f522b20c67cd6260d20c8feda301e9`.
-
-The older catalogue site `https://sentinel-shield-pro-download.pages.dev/` currently returns HTTP 404. Use `download.html` in this repository.
+The hash must be `859d7e5e90748c6bc8fdbcf562a0d21d22b64505e7e22bcffebe1c04357a8a12`.
 
 A production download still requires the existing owner keystore, a reconciled certificate fingerprint, and install testing on a physical device. Those production artifacts are not the APK linked above. The 1.0.0 AAB in `release/` is a separate historical artifact and is not this 1.0.5 test build.
 
@@ -123,7 +127,7 @@ What appears depends on hardware, SIM, carrier, Android version, and permissions
 Command holds the controls that are not live scanners:
 
 - **SYSTEM** — app settings.
-- **VPN** — WireGuard and OpenVPN profile controls, connection state, and an IP leak check. Import or provision a profile, grant the Android VPN prompt, then connect. Disconnect when you are done. A connected VPN protects eligible traffic in transit. It does not make the phone anonymous.
+- **VPN** — import a WireGuard profile or explicitly approve WARP registration. Confirm VPN routing and grant the Android VPN prompt to connect. OpenVPN profiles require an external client. A connected VPN protects eligible traffic in transit. It does not make the phone anonymous.
 - **EVIDENCE** — CSV and JSON export of recorded observations, with a SHA-256 digest for the exported file. Check that digest before sharing the file.
 - **ALERTS** — notification center and alert settings.
 - **AUDIO** — scan and alert sounds.
@@ -149,7 +153,7 @@ Missing telemetry is not a clean result. A positive heuristic is not a confirmed
 
 ## Privacy
 
-Core scans and local logs stay on the device unless you export a report or start an optional online lookup. This repository build does not include `google-services.json`, so Firebase AI analysis and cloud sync stay unavailable until a build is provisioned with that file. Do not commit `google-services.json`, keystores, or passwords.
+Core diagnostics keep local records. Maps, lookups, network tests, VPN features and report sharing may send information off the device. The [privacy policy](site/legal/privacy.html) is included offline in the permission wizard and Settings. The default build has no `google-services.json`, so Firebase AI analysis and cloud sync are unavailable. Do not commit `google-services.json`, keystores, or passwords.
 
 Read [docs/ABOUT.md](docs/ABOUT.md), [docs/PERMISSION_PRIVACY_AUDIT.md](docs/PERMISSION_PRIVACY_AUDIT.md), and [docs/SECURITY_THREAT_LANDSCAPE.md](docs/SECURITY_THREAT_LANDSCAPE.md) for scope and limitations.
 
@@ -161,11 +165,9 @@ Read [docs/ABOUT.md](docs/ABOUT.md), [docs/PERMISSION_PRIVACY_AUDIT.md](docs/PER
 - Cellular test-network findings are worded as heuristic indicators.
 - Version advances from 1.0.4 / 10004 to 1.0.5 / 10005.
 
-Local verification for this tree: `:app:testDebugUnitTest` reported 107 tests, 0 failures; `:app:lintDebug` finished with warnings and no errors; `:app:assembleDebug` produced the APK linked above.
-
 ## Build from source
 
-Requirements: JDK 17 or newer, Android SDK with platform 36, and the repository Gradle wrapper.
+Requirements: JDK 17 or 21, Android SDK with platforms 36 and 36.1 and Build Tools 36.0.0, and the repository Gradle wrapper.
 
 ```bash
 git clone https://github.com/MarkoUzelac/Sentinel-shield-pro.git
@@ -176,19 +178,20 @@ printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. `local.properties` is machine-specific and must stay untracked.
 
-A release build needs the existing signing secrets. Do not create a replacement production key.
+A signed release build needs the existing approved upload key. Do not create a replacement production key. See the [runner instructions](scripts/runner/) for prerequisites, including bundletool.
 
 ```bash
-./gradlew :app:assembleRelease
+bash scripts/runner/sentinel-ci.sh candidate 1.0.6
+bash scripts/runner/sentinel-ci.sh release 1.0.6
 ```
 
-That command fails closed when `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` are missing.
+The first command produces unsigned verification files. The second requires the keystore, alias, passwords and pinned certificate, then verifies the APK and AAB. Neither command publishes an app.
 
 ## Android CI
 
 Workflow: [Android CI & Signed Release](https://github.com/MarkoUzelac/Sentinel-shield-pro/actions/workflows/release.yml)
 
-The workflow is written to run unit tests and lint, build a debug APK, and produce a signed release only when signing secrets and `PRODUCTION_CERT_SHA256` are present. Recent runs on `main` have failed at startup, so do not treat Actions as the source of the APK on this page. The file linked above is the locally verified debug build.
+Pull requests and version tags run checks. Only an explicit manual run on `main` with signing enabled can enter the `google-play` environment. CI archives verification records, not the paid binaries. The old debug APK above is a separate local test build.
 
 Required repository secrets for a future production build:
 
@@ -198,9 +201,8 @@ Required repository secrets for a future production build:
 | `STORE_PASSWORD` | Keystore password |
 | `KEY_PASSWORD` | Private-key password |
 | `KEY_ALIAS` | Existing production key alias |
-| `PUBLIC_DOWNLOAD_REPO_TOKEN` | Token limited to the public download repository, used only for optional publication |
 
-Set `PRODUCTION_CERT_SHA256` only after the existing keystore certificate is compared with the original production signing lineage. Existing release records contain conflicting fingerprints. Do not invent a fingerprint.
+Set `PRODUCTION_CERT_SHA256` only after comparing the keystore with the approved Play **upload** certificate. Google's app signing certificate may differ. Do not infer a pin from a historical release record or debug APK.
 
 ## Version and signing policy
 

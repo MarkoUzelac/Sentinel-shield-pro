@@ -1,6 +1,6 @@
 # Set up production signing from a phone browser
 
-Sentinel Shield PRO can build a debug TEST APK without any secrets. A signed production APK and AAB is different. The release workflow runs only when you push a `v*` tag, or when you start it by hand with **Run workflow**. It does not run on ordinary pushes or pull requests. If the secrets or the certificate variable below are missing, that release run stops and does not publish anything.
+Pull requests and version tags run checks without production signing. Signing is a manual workflow dispatch on `main` with **Build and verify a production-signed APK/AAB** enabled. Use the `google-play` environment with required reviewers. If the secrets or certificate pin are missing, the signed job stops. CI keeps verification records only; build the actual upload files on a [controlled host](../scripts/runner/README.md).
 
 The private keystore stays with you. It is not in this repository, and it must not be committed.
 
@@ -15,15 +15,15 @@ Create these four **repository secrets**:
 | `KEYSTORE_BASE64` | The production `.jks` file, encoded as one line of base64 text. No spaces and no line breaks. |
 | `STORE_PASSWORD` | The keystore password. |
 | `KEY_PASSWORD` | The key password. For a PKCS12 keystore this is usually the same as `STORE_PASSWORD`. |
-| `KEY_ALIAS` | The alias inside the keystore. The key generated for this UZY LABS identity uses `sentinelshieldpro-release`. |
+| `KEY_ALIAS` | The alias of the owner's approved upload key within the keystore. |
 
 Then open the **Variables** tab on that same page and create one **repository variable**:
 
 | Name | What to paste |
 | --- | --- |
-| `PRODUCTION_CERT_SHA256` | The production certificate SHA-256, with or without colons. The recorded fingerprint for the UZY LABS key is `AEC65B73CD4065461A934C17C43F588776F129300FE0AE4309D530C6C4C9B4D5`. |
+| `PRODUCTION_CERT_SHA256` | The SHA-256 of the approved Google Play upload certificate, with or without colons. |
 
-Use that alias and fingerprint only if you still have the keystore that was created for them. If you use a different keystore, set `KEY_ALIAS` and `PRODUCTION_CERT_SHA256` from that file instead. The release workflow rejects a build whose signer does not match `PRODUCTION_CERT_SHA256`.
+Check the certificate in Play Console against your existing upload key, not a debug APK or a historical document. With Play App Signing, the certificate Google uses to sign installed APKs can be different. A mismatch must be resolved by the owner before signing.
 
 To print the alias and fingerprint from a computer that has the keystore:
 
@@ -58,7 +58,7 @@ After you save a secret, GitHub never shows the value again. You can replace a s
 
 ## After the values are saved
 
-Do not create a tag until you intend to sign a release. Pushing a tag such as `v1.0.0` starts the release workflow. You can also open **Actions → Sentinel Shield PRO - Signed Production Release → Run workflow** from the same phone browser, choose the tag name, and leave **Publish the verified signed release** off until the signed artifacts have been checked.
+Open **Actions → Sentinel Shield PRO — Android CI & Signed Release → Run workflow** and select `main`. This does not submit to Play or publish binaries. Configure app pricing and country availability in Play Console before production submission.
 
 The workflow decodes `KEYSTORE_BASE64` into a temporary file on the runner, signs the release APK and AAB, checks that both signers match `PRODUCTION_CERT_SHA256`, and then deletes the temporary keystore. It does not fall back to the debug key.
 

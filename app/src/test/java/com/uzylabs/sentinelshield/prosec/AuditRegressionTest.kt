@@ -76,8 +76,7 @@ class AuditRegressionTest {
         // 3. OpenVPN export sanitizes untrusted countryShort/ip fields and confines output inside cache/exports
         val repo = VpnRepository(
             context = context,
-            encryptedPrefsProvider = { NoopSharedPreferences() },
-            autoProvisionInInit = false
+            encryptedPrefsProvider = { NoopSharedPreferences() }
         )
         val craftedServer = FreeOpenVpnServer(
             hostName = "relay-test",

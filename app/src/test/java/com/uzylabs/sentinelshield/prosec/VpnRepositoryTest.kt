@@ -77,8 +77,7 @@ class VpnRepositoryTest {
         val repo = VpnRepository(
             context = context,
             evidenceLogDao = database.evidenceLogDao(),
-            encryptedPrefsProvider = { fakeEncryptedPrefs },
-            autoProvisionInInit = false
+            encryptedPrefsProvider = { fakeEncryptedPrefs }
         )
 
         assertTrue(repo.vaultStorageEncrypted)
@@ -112,8 +111,7 @@ class VpnRepositoryTest {
         val firstRepo = VpnRepository(
             context = context,
             evidenceLogDao = database.evidenceLogDao(),
-            encryptedPrefsProvider = { fakeEncryptedPrefs },
-            autoProvisionInInit = false
+            encryptedPrefsProvider = { fakeEncryptedPrefs }
         )
         assertTrue(firstRepo.saveAndValidateWireGuardConfig(sampleUserConfig).isSuccess)
 
@@ -121,8 +119,7 @@ class VpnRepositoryTest {
         val secondRepo = VpnRepository(
             context = context,
             evidenceLogDao = database.evidenceLogDao(),
-            encryptedPrefsProvider = { fakeEncryptedPrefs },
-            autoProvisionInInit = false
+            encryptedPrefsProvider = { fakeEncryptedPrefs }
         )
         val restored = secondRepo.vpnState.value.configSummary
         assertTrue(restored.isConfigured)
@@ -135,8 +132,7 @@ class VpnRepositoryTest {
         val repo = VpnRepository(
             context = context,
             evidenceLogDao = database.evidenceLogDao(),
-            encryptedPrefsProvider = { throw GeneralSecurityException("Android Keystore key permanently invalidated") },
-            autoProvisionInInit = false
+            encryptedPrefsProvider = { throw GeneralSecurityException("Android Keystore key permanently invalidated") }
         )
 
         assertFalse(repo.vaultStorageEncrypted)
@@ -162,8 +158,7 @@ class VpnRepositoryTest {
         val repo = VpnRepository(
             context = context,
             evidenceLogDao = database.evidenceLogDao(),
-            encryptedPrefsProvider = { failingPrefs },
-            autoProvisionInInit = false
+            encryptedPrefsProvider = { failingPrefs }
         )
 
         // Read failure on init quarantines vault and loads default_vpn.conf cleanly in memory
@@ -176,8 +171,7 @@ class VpnRepositoryTest {
         val repoWriteFail = VpnRepository(
             context = context,
             evidenceLogDao = database.evidenceLogDao(),
-            encryptedPrefsProvider = { writeFailPrefs },
-            autoProvisionInInit = false
+            encryptedPrefsProvider = { writeFailPrefs }
         )
         // Arm write key invalidation after initial bundled template bootstrap completes
         writeFailPrefs.failOnWrite = { GeneralSecurityException("Keystore write key invalidated") }
@@ -197,8 +191,7 @@ class VpnRepositoryTest {
         val repo = VpnRepository(
             context = context,
             evidenceLogDao = database.evidenceLogDao(),
-            encryptedPrefsProvider = { fakeEncryptedPrefs },
-            autoProvisionInInit = false
+            encryptedPrefsProvider = { fakeEncryptedPrefs }
         )
         assertTrue(repo.saveAndValidateWireGuardConfig(sampleUserConfig).isSuccess)
 
@@ -217,8 +210,7 @@ class VpnRepositoryTest {
             context = context,
             evidenceLogDao = database.evidenceLogDao(),
             encryptedPrefsProvider = { fakeEncryptedPrefs },
-            assetTemplateReader = { name -> throw FileNotFoundException("Missing asset: $name") },
-            autoProvisionInInit = false
+            assetTemplateReader = { name -> throw FileNotFoundException("Missing asset: $name") }
         )
 
         assertFalse(repo.vpnState.value.configSummary.isConfigured)
@@ -236,8 +228,7 @@ class VpnRepositoryTest {
             tunnelConnectExecutor = { _, _ ->
                 backendInvocations++
                 Tunnel.State.UP
-            },
-            autoProvisionInInit = false
+            }
         )
 
         repo.connect()
@@ -249,7 +240,19 @@ class VpnRepositoryTest {
     }
 
     @Test
-    fun tunnelInitialization_loadsDefaultVpnAssetWhenClearedAndConnectsToGoBackend() = runBlocking {
+    fun failedAndroidPermissionQueryDoesNotAuthorizeVpn() {
+        val repo = VpnRepository(
+            context = context,
+            encryptedPrefsProvider = { InMemorySharedPreferences() },
+            vpnConsentIntentProvider = { throw SecurityException("VPN unavailable") }
+        )
+        assertFalse(repo.vpnState.value.isSystemPermissionGranted)
+        repo.connect()
+        assertEquals(VpnConnectionStatus.AUTHORIZATION_REQUIRED, repo.vpnState.value.connectionStatus)
+    }
+
+    @Test
+    fun tunnelInitialization_requiresAnExplicitProfileAndDoesNotRegisterOnConnect() = runBlocking {
         var capturedEndpoint: String? = null
         var capturedDns: List<String> = emptyList()
         val repo = VpnRepository(
@@ -261,19 +264,31 @@ class VpnRepositoryTest {
                 capturedEndpoint = parsedConfig.peers.firstOrNull()?.endpoint?.get()?.toString()
                 capturedDns = parsedConfig.`interface`.dnsServers.mapNotNull { it.hostAddress }
                 Tunnel.State.UP
-            },
-            autoProvisionInInit = false
+            }
         )
+
+        assertTrue(repo.vpnState.value.configSummary.isTemplate)
+        assertFalse(repo.vpnState.value.isProvisioningWireGuard)
+        repo.connect()
+        assertEquals(VpnConnectionStatus.ERROR, repo.vpnState.value.connectionStatus)
+        assertFalse(repo.vpnState.value.isProvisioningWireGuard)
+        assertNull(capturedEndpoint)
 
         repo.clearSavedConfig()
         assertFalse(repo.vpnState.value.configSummary.isConfigured)
+        repo.connect()
+        assertEquals(VpnConnectionStatus.ERROR, repo.vpnState.value.connectionStatus)
+        assertFalse(repo.vpnState.value.isProvisioningWireGuard)
+        assertNull(capturedEndpoint)
 
+        assertTrue(repo.saveAndValidateWireGuardConfig(sampleUserConfig).isSuccess)
+        assertFalse(repo.vpnState.value.configSummary.isTemplate)
         repo.connect()
 
         val connected = waitForVpnStatus(repo, VpnConnectionStatus.CONNECTED)
         assertTrue("Expected CONNECTED but got ${repo.vpnState.value.connectionStatus}", connected)
-        assertEquals("engage.cloudflareclient.com:2408", capturedEndpoint)
-        assertEquals(listOf("1.1.1.1", "1.0.0.1"), capturedDns)
+        assertEquals("203.0.113.77:51820", capturedEndpoint)
+        assertEquals(listOf("9.9.9.9", "149.112.112.112"), capturedDns)
         assertNull(repo.vpnState.value.errorMessage)
         repo.disconnect()
     }
@@ -287,8 +302,7 @@ class VpnRepositoryTest {
             vpnConsentIntentProvider = { null },
             tunnelConnectExecutor = { _, _ ->
                 throw IllegalStateException("tun0 interface allocation denied")
-            },
-            autoProvisionInInit = false
+            }
         )
         assertTrue(repo.saveAndValidateWireGuardConfig(sampleUserConfig).isSuccess)
 
@@ -311,8 +325,7 @@ class VpnRepositoryTest {
             context = context,
             evidenceLogDao = database.evidenceLogDao(),
             encryptedPrefsProvider = { InMemorySharedPreferences() },
-            vpnConsentIntentProvider = { null },
-            autoProvisionInInit = false
+            vpnConsentIntentProvider = { null }
         )
         repo.selectProtocol(VpnProtocol.OPENVPN)
         repo.connect()

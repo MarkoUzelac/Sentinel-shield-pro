@@ -744,7 +744,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
 
     fun selectVpnProtocol(protocol: VpnProtocol) = vpnRepository.selectProtocol(protocol)
     fun saveWireGuardConfig(raw: String) = vpnRepository.saveAndValidateWireGuardConfig(raw)
-    fun provisionFreeWireGuard(autoConnect: Boolean = false) = vpnRepository.provisionFreeWireGuardProfile(autoConnect)
+    fun provisionFreeWireGuard() = vpnRepository.provisionFreeWireGuardProfile()
     fun clearWireGuardConfig() = vpnRepository.clearSavedConfig()
     fun connectVpn() = vpnRepository.connect()
     fun disconnectVpn() = vpnRepository.disconnect()

@@ -6,6 +6,13 @@ local.properties
 .DS_Store
 /build/
 /app/build/
+/dist/
+/release/*/unsigned/
+/release/*/signed/
+*.apk
+*.apks
+*.aab
+/release/**/mapping.txt
 /captures/
 .externalNativeBuild/
 .cxx/
@@ -19,6 +26,8 @@ google-services.json
 *.jks
 *.keystore
 *.p12
+*.jks.b64
+*service-account*.json
 
 # Never publish signing payloads or credentials as web assets
 /public/assets/aistudio/KEYSTORE_BASE64_*.txt

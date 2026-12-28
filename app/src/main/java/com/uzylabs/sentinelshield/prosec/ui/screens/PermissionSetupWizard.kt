@@ -187,6 +187,17 @@ fun PermissionSetupWizard(
     ) {
         onPermissionsUpdated()
     }
+    var showVpnDisclosure by rememberSaveable { mutableStateOf(false) }
+    if (showVpnDisclosure) {
+        VpnDisclosure(
+            action = VpnAction.AUTHORIZE,
+            onDismiss = { showVpnDisclosure = false },
+            onConfirm = {
+                showVpnDisclosure = false
+                vpnConsentIntent?.let { vpnLauncher.launch(it) } ?: onPermissionsUpdated()
+            }
+        )
+    }
 
     val openAppSettings = {
         context.startActivity(
@@ -257,6 +268,7 @@ fun PermissionSetupWizard(
                     color = PhosphorPrimary
                 )
             }
+            PrivacyPolicyButton()
             IconButton(
                 onClick = openAppSettings,
                 modifier = Modifier
@@ -334,7 +346,7 @@ fun PermissionSetupWizard(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Requests Location and Notifications for GPS, Radar, CellInfo, and Foreground Services.",
+                            text = "Location lets Radar read position and nearby networks. Monitoring can log cell data while other apps are open. Notifications show monitoring status and alerts.",
                             style = MaterialTheme.typography.bodySmall,
                             color = PhosphorTextSecondary
                         )
@@ -367,7 +379,7 @@ fun PermissionSetupWizard(
                     title = "Precise & Coarse Location",
                     icon = Icons.Default.MyLocation,
                     feedbackState = locationFeedback,
-                    explanation = "Used by Android to read live GNSS satellite fixes, nearby cell tower IDs, and Wi-Fi BSSID scans. Data stays local on-device unless you manually configure an OpenCellID lookup.",
+                    explanation = "Used for GNSS, cell IDs and Wi-Fi access points. Continuous monitoring can log cells while other apps are open. Map providers see the viewed area. Optional OpenCellID lookups share cell IDs.",
                     rationaleText = "Without Location access, Android blocks TelephonyManager cell identities and GPS fixes. Please allow Location to enable Radar, Map, and GNSS Sky-Plot.",
                     permanentlyDeniedText = "Location permission was denied permanently. Open Android App Settings -> Permissions -> Location and select 'Allow only while using the app'.",
                     impactText = "Affects: GPS/GNSS Sky-Plot, Cell Tower IDs, Wi-Fi Scan, Distance Calculation",
@@ -455,9 +467,7 @@ fun PermissionSetupWizard(
                     disabledText = "System VPN consent will be requested when connecting WireGuard, or pre-authorize now.",
                     actionLabel = "AUTHORIZE VPN",
                     testTag = "perm_enable_vpn_auth",
-                    onAction = {
-                        vpnConsentIntent?.let { vpnLauncher.launch(it) } ?: onPermissionsUpdated()
-                    }
+                    onAction = { showVpnDisclosure = true }
                 )
             }
         }
