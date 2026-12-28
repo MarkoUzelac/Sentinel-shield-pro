@@ -49,6 +49,7 @@ import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyFinding
 import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel
 import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyType
 import com.uzylabs.sentinelshield.prosec.telemetry.GeospatialEngine
+import com.uzylabs.sentinelshield.prosec.telemetry.cipherDisplayLabel
 import com.uzylabs.sentinelshield.prosec.telemetry.getBandDescription
 import com.uzylabs.sentinelshield.prosec.ui.components.*
 import com.uzylabs.sentinelshield.prosec.ui.theme.*
@@ -59,11 +60,11 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val TEST_IMSI_MCCS = setOf("001", "000", "999")
+private val TEST_NETWORK_MCCS = setOf("001", "000", "999")
 private val UNENCRYPTED_CIPHERS = setOf("A5/0", "NULL", "NONE", "UNENCRYPTED")
 
 /**
- * Maps live Cellular, Wi-Fi, and BLE observations for Radar IQ, correlating IMSI-catcher / cell
+ * Maps live Cellular, Wi-Fi, and BLE observations for Radar IQ, correlating cell
  * anomaly heuristics and real capture geolocation without ever synthesizing target bearings.
  */
 fun buildRadarObservations(
@@ -99,7 +100,7 @@ fun buildRadarObservations(
         val correlated = correlateAnomaliesForCell(cell, anomalies)
         val cipherUpper = cell.cipheringAlgorithm?.trim()?.uppercase(Locale.US)
         val isUnencrypted = !cell.isCipheringEncrypted || (cipherUpper != null && UNENCRYPTED_CIPHERS.contains(cipherUpper))
-        val isTestMcc = cell.registered && cell.mcc?.trim() in TEST_IMSI_MCCS
+        val isTestMcc = cell.registered && cell.mcc?.trim() in TEST_NETWORK_MCCS
         val isLegacy2g = cell.registered && (cell.technology == "GSM" || cell.technology == "CDMA")
 
         val intrinsicRisk = when {
@@ -112,7 +113,7 @@ fun buildRadarObservations(
 
         val findingNotes = buildList {
             if (isUnencrypted) {
-                add("Unencrypted Air-Interface (${cell.cipheringAlgorithm ?: "A5/0 Null Cipher"})")
+                add("Radio encryption reported as off (${cipherDisplayLabel(cell.cipheringAlgorithm)})")
             }
             if (isTestMcc) {
                 add("Reserved / Test MCC Broadcast (${cell.mcc})")
@@ -123,8 +124,7 @@ fun buildRadarObservations(
             correlated.forEach { add("${it.title} [${it.riskLevel.displayName}]") }
         }.distinct()
 
-        val cipherLabel = cell.cipheringAlgorithm?.takeIf { it.isNotBlank() }
-            ?: if (cell.isCipheringEncrypted) "ENCRYPTED (NAS/AS)" else "A5/0 UNENCRYPTED"
+        val cipherLabel = cipherDisplayLabel(cell.cipheringAlgorithm)
 
         list += RadarObservation(
             id = "cell_${cell.id}",
@@ -503,7 +503,7 @@ fun RadarScreen(
                 }
             }
 
-            // Live IMSI-Catcher / Cell Anomaly Alert HUD Banner on Radar
+            // Cell anomaly banner
             if (highestRadarRisk.severityOrder >= CellAnomalyRiskLevel.HIGH_ANOMALY.severityOrder) {
                 val primaryAnomalyTarget = anomalousObservations.maxByOrNull { it.anomalyRisk?.severityOrder ?: 0 }
                 RadarAnomalyAlertBanner(
@@ -548,7 +548,7 @@ fun RadarScreen(
                         onClick = { onSetFilter(filterKey) },
                         label = {
                             Text(
-                                text = "$filterKey ($count)",
+                                text = "${if (filterKey == "THREATS") "ALERTS" else filterKey} ($count)",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -674,9 +674,9 @@ fun RadarScreen(
                             )
                             Text(
                                 text = if (targetRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) {
-                                    "IMSI CRITICAL · ${selectedCellEntity.cipheringAlgorithm ?: "Suspicious Base Station"}"
+                                    "UNUSUAL CELL READING · ${matchedObs?.anomalyFindings?.firstOrNull() ?: "See details"}"
                                 } else {
-                                    "HIGH IMSI RISK · ${matchedObs?.details ?: "Anomalous Tower Behavior"}"
+                                    "CELL READING TO REVIEW · ${matchedObs?.details ?: "See details"}"
                                 },
                                 fontSize = 10.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
@@ -758,7 +758,7 @@ fun RadarScreen(
                                     .background(obsRiskAccent.copy(alpha = pulseAlpha))
                             )
                             Text(
-                                text = if (obsRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) "IMSI CRITICAL INDICATOR" else "HIGH ANOMALY RISK",
+                                text = if (obsRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) "UNUSUAL CELL READING" else "READING TO REVIEW",
                                 fontSize = 10.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
@@ -793,7 +793,7 @@ fun RadarScreen(
                 Box(modifier = Modifier.weight(1f)) {
                     TacticalEmptyState(
                         title = when {
-                            activeFilter == "THREATS" -> "No Threats Observed"
+                            activeFilter == "THREATS" -> "No Alerts"
                             !scanReadiness.hasLocationPermission -> "Location Permission Required"
                             !scanReadiness.isLocationServicesEnabled -> "Location Services Disabled"
                             activeFilter == "ALL" -> "No RF Targets Observed"
@@ -801,7 +801,7 @@ fun RadarScreen(
                         },
                         description = when {
                             activeFilter == "THREATS" ->
-                                "No active IMSI-catcher or cellular anomaly signatures flagged in current RF captures."
+                                "No configured rule matched the current readings. This does not certify that the device or network is safe."
                             !scanReadiness.hasLocationPermission ->
                                 "Grant ACCESS_FINE_LOCATION in Command > Permissions to populate live cellular, Wi-Fi, and BLE radar targets."
                             !scanReadiness.isLocationServicesEnabled ->
@@ -1038,7 +1038,7 @@ fun RadarScreen(
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
-                                            text = if (lockedRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) "IMSI CRITICAL" else "HIGH RISK",
+                                            text = if (lockedRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) "UNUSUAL" else "REVIEW",
                                             fontSize = 9.sp,
                                             fontFamily = JetBrainsMonoFontFamily,
                                             fontWeight = FontWeight.Black,
@@ -1135,9 +1135,9 @@ private fun RadarAnomalyAlertBanner(
     val isCritical = riskLevel == CellAnomalyRiskLevel.CRITICAL_ANOMALY
     val accentColor = if (isCritical) PhosphorRed else PhosphorOrange
     val badgeTitle = if (isCritical) {
-        "IMSI CATCHER / CRITICAL CELL ANOMALY"
+        "UNUSUAL CELL READING"
     } else {
-        "HIGH CELLULAR ANOMALY RISK"
+        "CELL READING TO REVIEW"
     }
 
     Surface(
@@ -1147,7 +1147,7 @@ private fun RadarAnomalyAlertBanner(
         modifier = Modifier
             .fillMaxWidth()
             .border(1.2.dp, accentColor.copy(alpha = 0.72f), RoundedCornerShape(14.dp))
-            .testTag("radar_imsi_alert_banner")
+            .testTag("radar_cell_alert_banner")
     ) {
         Row(
             modifier = Modifier
@@ -1187,7 +1187,7 @@ private fun RadarAnomalyAlertBanner(
                     )
                     Text(
                         text = buildString {
-                            append(finding?.title ?: "$anomalousCount suspicious radio observation(s)")
+                            append(finding?.title ?: "$anomalousCount radio reading(s) to review")
                             if (hasUnlocatedAnomaly) append(" · UNLOCATED TARGET")
                         },
                         fontSize = 10.sp,
@@ -1278,7 +1278,7 @@ private fun RadarObservationFeedRow(
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = if (risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) "IMSI RISK" else "HIGH RISK",
+                            text = if (risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) "UNUSUAL" else "REVIEW",
                             fontSize = 8.sp,
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Black,
@@ -1550,7 +1550,7 @@ private fun RadarScopeCanvas(
                     else -> PhosphorAmber
                 }
 
-                // Always-on pulsing anomaly halo for Orange (High) / Red (Critical) IMSI-catcher risks
+                // Always-on pulsing anomaly halo for orange (high) and red (critical) cell readings
                 if (risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY || risk == CellAnomalyRiskLevel.HIGH_ANOMALY) {
                     val baseHaloRadius = if (risk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) 16.dp.toPx() else 13.dp.toPx()
                     drawCircle(
@@ -1661,8 +1661,8 @@ private fun RadarScopeCanvas(
         ) {
             RadarLegendDot("5G", PhosphorPrimary)
             RadarLegendDot("LTE", PhosphorSecondaryGreen)
-            RadarLegendDot("RISK", PhosphorOrange)
-            RadarLegendDot("IMSI", PhosphorRed)
+            RadarLegendDot("REVIEW", PhosphorOrange)
+            RadarLegendDot("UNUSUAL", PhosphorRed)
         }
     }
 }
@@ -1743,9 +1743,9 @@ private fun RadarTargetDetailSheetContent(
                     )
                     Text(
                         text = if (obsRisk == CellAnomalyRiskLevel.CRITICAL_ANOMALY) {
-                            "CRITICAL IMSI-CATCHER / CELL ANOMALY"
+                            "UNUSUAL CELL READING · HEURISTIC"
                         } else {
-                            "HIGH RISK CELLULAR ANOMALY"
+                            "CELL READING TO REVIEW · HEURISTIC"
                         },
                         fontSize = 11.sp,
                         fontFamily = JetBrainsMonoFontFamily,
@@ -1754,7 +1754,7 @@ private fun RadarTargetDetailSheetContent(
                     )
                 }
                 val findingsText = observation?.anomalyFindings?.takeIf { it.isNotEmpty() }?.joinToString("\n• ", prefix = "• ")
-                    ?: "Unencrypted air interface or anomalous tracking area signature."
+                    ?: "A configured rule matched. This can have a normal network explanation."
                 Text(
                     text = findingsText,
                     fontSize = 11.sp,
@@ -1894,8 +1894,8 @@ private fun RadarTargetDetailSheetContent(
                 )
                 TelemetryRow(
                     "Air Ciphering",
-                    observation?.cipheringStatus ?: if (cellEntity.isCipheringEncrypted) "ENCRYPTED (NAS/AS)" else "A5/0 UNENCRYPTED",
-                    accentColor = if (!cellEntity.isCipheringEncrypted || cellEntity.technology == "GSM") PhosphorRed else PhosphorSecondaryGreen
+                    cipherDisplayLabel(cellEntity.cipheringAlgorithm),
+                    accentColor = if (!cellEntity.isCipheringEncrypted) PhosphorRed else PhosphorTextSecondary
                 )
                 TelemetryRow("Observed / Provenance", "${cellEntity.lastObservationTimestamp} · ${cellEntity.confidenceLabel}")
             }

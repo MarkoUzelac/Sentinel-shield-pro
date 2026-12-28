@@ -43,7 +43,7 @@ import com.uzylabs.sentinelshield.prosec.model.WifiScanItem
 import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyFinding
 import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel
 import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyType
-import com.uzylabs.sentinelshield.prosec.telemetry.ImsiScannerTileService
+import com.uzylabs.sentinelshield.prosec.telemetry.CellWatchTileService
 import com.uzylabs.sentinelshield.prosec.telemetry.SentinelTelemetryRepository
 import com.uzylabs.sentinelshield.prosec.ui.screens.CellTowersScreen
 import com.uzylabs.sentinelshield.prosec.ui.screens.RadarScreen
@@ -146,9 +146,9 @@ class Release104FeaturesTest {
     }
 
     @Test
-    fun imsiScannerTileService_isRegisteredWithQuickSettingsPermissionAndHandlesLifecycleSafely() {
+    fun cellWatchTileService_isRegisteredWithQuickSettingsPermissionAndHandlesLifecycleSafely() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val component = ComponentName(context, ImsiScannerTileService::class.java)
+        val component = ComponentName(context, CellWatchTileService::class.java)
         val serviceInfo = context.packageManager.getServiceInfo(component, PackageManager.GET_META_DATA)
         assertEquals(Manifest.permission.BIND_QUICK_SETTINGS_TILE, serviceInfo.permission)
         assertTrue(serviceInfo.exported)
@@ -157,9 +157,9 @@ class Release104FeaturesTest {
             setPackage(context.packageName)
         }
         val resolved = context.packageManager.queryIntentServices(qsIntent, 0)
-        assertTrue(resolved.any { it.serviceInfo.name == ImsiScannerTileService::class.java.name })
+        assertTrue(resolved.any { it.serviceInfo.name == CellWatchTileService::class.java.name })
 
-        val tileService = Robolectric.buildService(ImsiScannerTileService::class.java).create().get()
+        val tileService = Robolectric.buildService(CellWatchTileService::class.java).create().get()
         tileService.onStartListening()
         tileService.onStopListening()
 
@@ -170,7 +170,7 @@ class Release104FeaturesTest {
     }
 
     @Test
-    fun radarObservations_correlateImsiAnomalyRisksAndPreserveRealGeolocationOnDotTap() {
+    fun radarObservations_correlateCellAnomalyRisksAndPreserveRealGeolocationOnDotTap() {
         val ts = "2026-12-16T01:00:00Z"
         val gps = GpsEvidence(
             capturedAt = ts,
@@ -313,12 +313,12 @@ class Release104FeaturesTest {
         }
         composeRule.waitForIdle()
 
-        // IMSI-catcher alert HUD & THREATS filter must be displayed
-        composeRule.onNodeWithTag("radar_imsi_alert_banner").assertIsDisplayed()
+        // Cell alert banner & THREATS filter must be displayed
+        composeRule.onNodeWithTag("radar_cell_alert_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("radar_filter_threats").performClick()
         composeRule.waitForIdle()
 
-        // Tap plotted Red critical dot -> must open sheet with IMSI anomaly warning & geolocation coords
+        // Tap plotted Red critical dot -> must open sheet with the cell anomaly notice & geolocation coords
         composeRule.onNodeWithTag("radar_canvas").performTouchInput {
             val marginPx = 20.dp.toPx()
             val maxRadius = (minOf(width, height) / 2f) - marginPx
@@ -344,7 +344,7 @@ class Release104FeaturesTest {
     }
 
     @Test
-    fun cellTowersScreen_displaysImsiCatcherIndicatorsAndExpandsNeighborTowerDetails() {
+    fun cellTowersScreen_displaysReadingLabelsAndExpandsNeighborTowerDetails() {
         val ts = "2026-12-16T01:00:00Z"
         val rogueServingEntity = CellEntity(
             id = "GSM_001_01_999_776655",
@@ -421,22 +421,22 @@ class Release104FeaturesTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("towers_imsi_alert_banner").assertIsDisplayed()
-        composeRule.onNodeWithTag("towers_imsi_inspect_button")
+        composeRule.onNodeWithTag("towers_cell_alert_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("towers_alert_inspect_button")
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
         composeRule.onNodeWithTag("towers_copy_serving_button")
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
-        assertTrue(composeRule.onAllNodesWithText("IMSI CRITICAL", substring = true).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(composeRule.onAllNodesWithText("HIGH IMSI RISK", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("UNUSUAL READING", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("REVIEW READING", substring = true).fetchSemanticsNodes().isNotEmpty())
 
         composeRule.onNodeWithTag("towers_neighbor_card_0").performClick()
         composeRule.waitForIdle()
         assertTrue(composeRule.onAllNodesWithText("TOWER RF DETAILS", substring = true).fetchSemanticsNodes().isNotEmpty())
         assertTrue(composeRule.onAllNodesWithText("Air Ciphering", substring = true).fetchSemanticsNodes().isNotEmpty())
 
-        composeRule.onNodeWithTag("towers_imsi_inspect_button").performClick()
+        composeRule.onNodeWithTag("towers_alert_inspect_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, navigatedToAnomalies)
     }

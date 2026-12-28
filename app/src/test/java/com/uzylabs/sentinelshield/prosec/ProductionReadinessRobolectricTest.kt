@@ -473,8 +473,6 @@ class ProductionReadinessRobolectricTest {
                     onStartService = {},
                     onStopService = {},
                     onToggleWorkManager = {},
-                    onToggleDnsCategory = { _, _ -> },
-                    onUpdateDnsBlockerConfig = {},
                     onOpenPermissionWizard = {},
                     onOpenNotifications = {},
                     onOpenEvidenceArchive = {},
@@ -486,6 +484,9 @@ class ProductionReadinessRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(0, composeRule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("settings_opencellid_consent_switch").performScrollTo().assertIsDisplayed()
+        // This build has no Firebase project and no DNS filter, so neither may be offered.
+        composeRule.onNodeWithTag("cloud_sync_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("dns_toggle_malware").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_sat_eox_chip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_sat_esri_chip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_battery_optimization_button").performScrollTo().assertIsDisplayed()

@@ -8,7 +8,7 @@ The supplied SDK installation log failed while requesting `platforms;android-37`
 
 ## Host requirements
 
-- Ubuntu/Debian x86_64 (recommended), JDK 17 or 21, Git, curl, unzip, Python 3.11 or newer.
+- Ubuntu/Debian x86_64 (recommended), JDK 21, Git, curl, unzip, Python 3.11 or newer.
 - Android SDK command-line tools with `sdkmanager`.
 - Android platform 36.1, platform 36 and Build Tools 36.0.0 (the `setup` command installs these).
 - Enough disk space for Gradle, Android SDK and release artifacts.

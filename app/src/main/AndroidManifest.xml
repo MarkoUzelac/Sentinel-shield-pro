@@ -79,11 +79,11 @@
             android:foregroundServiceType="location" />
 
         <service
-            android:name=".telemetry.ImsiScannerTileService"
+            android:name=".telemetry.CellWatchTileService"
             android:enabled="true"
             android:exported="true"
             android:icon="@drawable/ic_sentinel_notification"
-            android:label="@string/qs_tile_imsi_scanner_label"
+            android:label="@string/qs_tile_cell_watch_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

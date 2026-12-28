@@ -48,16 +48,17 @@ import com.uzylabs.sentinelshield.prosec.model.SentinelSystemState
 import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyFinding
 import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel
 import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyType
+import com.uzylabs.sentinelshield.prosec.telemetry.cipherDisplayLabel
 import com.uzylabs.sentinelshield.prosec.telemetry.evaluateSignalQuality
 import com.uzylabs.sentinelshield.prosec.telemetry.getBandDescription
 import com.uzylabs.sentinelshield.prosec.ui.components.*
 import com.uzylabs.sentinelshield.prosec.ui.theme.*
 import java.util.Locale
 
-private val TOWER_TEST_IMSI_MCCS = setOf("001", "000", "999")
+private val TOWER_TEST_MCCS = setOf("001", "000", "999")
 private val TOWER_UNENCRYPTED_CIPHERS = setOf("A5/0", "NULL", "NONE", "UNENCRYPTED")
 
-private data class TowerImsiAssessment(
+private data class TowerAssessment(
     val riskLevel: CellAnomalyRiskLevel,
     val accentColor: Color?,
     val badgeLabel: String?,
@@ -65,16 +66,16 @@ private data class TowerImsiAssessment(
     val cipherLabel: String
 )
 
-private fun assessTowerImsiRisk(
+private fun assessTowerReading(
     cell: CellEvidence,
     entity: CellEntity?,
     anomalies: List<CellAnomalyFinding>
-): TowerImsiAssessment {
+): TowerAssessment {
     val cipherUpper = entity?.cipheringAlgorithm?.trim()?.uppercase(Locale.US)
     val isUnencrypted = entity?.let {
         !it.isCipheringEncrypted || (cipherUpper != null && TOWER_UNENCRYPTED_CIPHERS.contains(cipherUpper))
     } ?: false
-    val isTestMcc = cell.mcc?.trim() in TOWER_TEST_IMSI_MCCS
+    val isTestMcc = cell.mcc?.trim() in TOWER_TEST_MCCS
     val isLegacy2g = cell.registered && (cell.technology == "GSM" || cell.technology == "CDMA")
 
     val cellIdStr = cell.cellId?.toString()
@@ -102,9 +103,9 @@ private fun assessTowerImsiRisk(
     val finalRisk = if (intrinsicRisk.severityOrder >= heuristicRisk.severityOrder) intrinsicRisk else heuristicRisk
 
     val notes = buildList {
-        if (isUnencrypted) add("Unencrypted air-interface (${entity?.cipheringAlgorithm ?: "A5/0 Null Cipher"})")
+        if (isUnencrypted) add("Radio encryption reported as off (${cipherDisplayLabel(entity?.cipheringAlgorithm)})")
         if (isTestMcc) add("Reserved / Test MCC broadcast (${cell.mcc})")
-        if (isLegacy2g && !isUnencrypted) add("Legacy 2G ${cell.technology} downgrade / weak ciphering")
+        if (isLegacy2g && !isUnencrypted) add("Legacy 2G ${cell.technology} connection")
         correlated.forEach { add("${it.title} [${it.riskLevel.displayName}]") }
     }.distinct()
 
@@ -115,15 +116,14 @@ private fun assessTowerImsiRisk(
         CellAnomalyRiskLevel.LOW_RISK, CellAnomalyRiskLevel.NORMAL -> null
     }
     val badge = when (finalRisk) {
-        CellAnomalyRiskLevel.CRITICAL_ANOMALY -> "IMSI CRITICAL"
-        CellAnomalyRiskLevel.HIGH_ANOMALY -> "HIGH IMSI RISK"
+        CellAnomalyRiskLevel.CRITICAL_ANOMALY -> "UNUSUAL READING"
+        CellAnomalyRiskLevel.HIGH_ANOMALY -> "REVIEW READING"
         CellAnomalyRiskLevel.ELEVATED_RISK -> "ELEVATED"
         CellAnomalyRiskLevel.LOW_RISK, CellAnomalyRiskLevel.NORMAL -> null
     }
-    val cipherLabel = entity?.cipheringAlgorithm?.takeIf { it.isNotBlank() }
-        ?: if (entity?.isCipheringEncrypted != false && !isLegacy2g) "ENCRYPTED (NAS/AS)" else "A5/0 / LEGACY 2G"
+    val cipherLabel = cipherDisplayLabel(entity?.cipheringAlgorithm)
 
-    return TowerImsiAssessment(
+    return TowerAssessment(
         riskLevel = finalRisk,
         accentColor = accent,
         badgeLabel = badge,
@@ -153,13 +153,13 @@ fun CellTowersScreen(
         val matchedEntity = state.cellEntities.firstOrNull {
             (cell.cellId != null && it.cellId == cell.cellId) || (it.registered && it.technology == cell.technology)
         }
-        assessTowerImsiRisk(cell, matchedEntity, cellAnomalies)
+        assessTowerReading(cell, matchedEntity, cellAnomalies)
     }
     val neighborAssessments = neighborCells.map { cell ->
         val matchedEntity = state.cellEntities.firstOrNull {
             cell.cellId != null && it.cellId == cell.cellId && it.technology == cell.technology
         }
-        assessTowerImsiRisk(cell, matchedEntity, cellAnomalies)
+        assessTowerReading(cell, matchedEntity, cellAnomalies)
     }
     val highestTowerRisk = listOfNotNull(
         cellAnomalyRisk,
@@ -280,7 +280,7 @@ fun CellTowersScreen(
                     val alertAccent = if (isCritical) PhosphorRed else PhosphorOrange
                     val primaryHeadline = cellAnomalies.maxByOrNull { it.riskLevel.severityOrder }?.title
                         ?: servingAssessment?.findings?.firstOrNull()
-                        ?: "Suspicious cell broadcast or legacy downgrade detected"
+                        ?: "A configured rule matched. This can have a normal network explanation."
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = alertAccent.copy(alpha = 0.12f + (pulseAlpha * 0.06f)),
@@ -288,7 +288,7 @@ fun CellTowersScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(1.2.dp, alertAccent.copy(alpha = 0.62f + (pulseAlpha * 0.28f)), RoundedCornerShape(16.dp))
-                            .testTag("towers_imsi_alert_banner")
+                            .testTag("towers_cell_alert_banner")
                     ) {
                         Row(
                             modifier = Modifier
@@ -311,14 +311,14 @@ fun CellTowersScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (isCritical) Icons.Default.CrisisAlert else Icons.Default.Warning,
-                                        contentDescription = if (isCritical) "Critical IMSI-Catcher Indicator" else "High Risk Cell Anomaly Indicator",
+                                        contentDescription = if (isCritical) "Unusual cell reading" else "Cell reading to review",
                                         tint = alertAccent,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (isCritical) "CRITICAL IMSI-CATCHER INDICATOR" else "HIGH CELLULAR ANOMALY RISK",
+                                        text = if (isCritical) "UNUSUAL CELL READING" else "CELL READING TO REVIEW",
                                         fontSize = 11.sp,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Black,
@@ -340,7 +340,7 @@ fun CellTowersScreen(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .heightIn(min = 48.dp)
-                                    .testTag("towers_imsi_inspect_button")
+                                    .testTag("towers_alert_inspect_button")
                             ) {
                                 Text(
                                     text = "ANOMALIES",
@@ -609,7 +609,7 @@ fun CellTowersScreen(
                                 TelemetryRow(
                                     "Air Ciphering",
                                     assessment.cipherLabel,
-                                    accentColor = assessment.accentColor ?: PhosphorSecondaryGreen
+                                    accentColor = assessment.accentColor ?: PhosphorTextSecondary
                                 )
                             }
                             servingCell.rsrp?.let { TelemetryRow("RSRP (Reference Power)", "$it dBm") }
@@ -901,7 +901,7 @@ fun CellTowersScreen(
                                         TelemetryRow(
                                             "Air Ciphering",
                                             it.cipherLabel,
-                                            accentColor = it.accentColor ?: PhosphorSecondaryGreen
+                                            accentColor = it.accentColor ?: PhosphorTextSecondary
                                         )
                                     }
                                     cell.rsrp?.let { TelemetryRow("RSRP", "$it dBm") }

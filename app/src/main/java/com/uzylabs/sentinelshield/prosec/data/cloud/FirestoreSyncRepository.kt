@@ -14,7 +14,6 @@ import com.google.firebase.firestore.snapshots
 import com.uzylabs.sentinelshield.prosec.R
 import com.uzylabs.sentinelshield.prosec.audio.AudioPreferences
 import com.uzylabs.sentinelshield.prosec.data.local.EvidenceLogEntity
-import com.uzylabs.sentinelshield.prosec.model.DnsBlockerConfig
 import com.uzylabs.sentinelshield.prosec.model.NotificationPreferences
 import com.uzylabs.sentinelshield.prosec.model.SecurityEvent
 import com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyFinding
@@ -228,7 +227,6 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncPreferences(
-        dnsConfig: DnsBlockerConfig,
         notificationPrefs: NotificationPreferences,
         audioPrefs: AudioPreferences,
         telemetryRefreshSeconds: Int,
@@ -250,10 +248,11 @@ class FirestoreSyncRepository(
             val safeVolume = audioPrefs.volumeLevel.toDouble().coerceIn(0.0, 1.0)
 
             val mutableFields = mapOf<String, Any>(
-                "dnsSpywareC2Enabled" to dnsConfig.spywareC2Enabled,
-                "dnsMalwareEnabled" to dnsConfig.malwareEnabled,
-                "dnsTrackersEnabled" to dnsConfig.trackersEnabled,
-                "dnsIncludeUnverified" to dnsConfig.includeUnverified,
+                // firestore.rules still requires these fields. The app has no DNS blocker.
+                "dnsSpywareC2Enabled" to false,
+                "dnsMalwareEnabled" to false,
+                "dnsTrackersEnabled" to false,
+                "dnsIncludeUnverified" to false,
                 "notifEnabledCategories" to safeCategories,
                 "notifMinSeverity" to notificationPrefs.minimumSeverity.name,
                 "notifQuietHoursActive" to notificationPrefs.quietHoursEnabled,

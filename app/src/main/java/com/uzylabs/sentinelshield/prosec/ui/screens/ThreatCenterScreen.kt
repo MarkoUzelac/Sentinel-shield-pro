@@ -41,6 +41,7 @@ fun ThreatCenterScreen(
     onInspectUrl: (String) -> Unit,
     onRefresh: () -> Unit,
     isRefreshing: Boolean = false,
+    aiAnalysisAvailable: Boolean = false,
     geminiAnalysisState: GeminiAnalysisState = GeminiAnalysisState.Idle,
     onAnalyzeWithGemini: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -71,7 +72,7 @@ fun ThreatCenterScreen(
                             .padding(end = 8.dp)
                     ) {
                         Text(
-                            text = "THREAT & MOBILE PROTECTION",
+                            text = "DEVICE & NETWORK REVIEW",
                             style = MaterialTheme.typography.titleLarge,
                             color = PhosphorTextPrimary,
                             fontWeight = FontWeight.Bold,
@@ -79,7 +80,7 @@ fun ThreatCenterScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "ROGUE-CELL INDICATORS · PATCH AUDIT · LINK INSPECTOR",
+                            text = "CELL READINGS · PATCH LEVEL · LINK CHECKS",
                             style = MaterialTheme.typography.labelSmall,
                             color = PhosphorPrimary,
                             maxLines = 2,
@@ -108,76 +109,78 @@ fun ThreatCenterScreen(
             }
 
             // On-Demand Gemini Security Intelligence Brief (Firebase AI Logic)
-            item {
-                TacticalCard(
-                    title = "AI Security Intelligence Brief",
-                    icon = Icons.Default.Security
-                ) {
-                    Text(
-                        text = "Generate an evidence-grounded threat assessment of currently observed radio and device posture events via Firebase AI Logic.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PhosphorTextSecondary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = onAnalyzeWithGemini,
-                        enabled = geminiAnalysisState !is GeminiAnalysisState.Loading &&
-                            geminiAnalysisState !is GeminiAnalysisState.Streaming,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PhosphorPrimary,
-                            contentColor = PhosphorBgPrimary
-                        ),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .heightIn(min = 48.dp)
-                            .testTag("gemini_analyze_button")
+            if (aiAnalysisAvailable) {
+                item {
+                    TacticalCard(
+                        title = "AI Security Intelligence Brief",
+                        icon = Icons.Default.Security
                     ) {
-                        Text("ANALYZE OBSERVED EVIDENCE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
+                        Text(
+                            text = "Generate an evidence-grounded threat assessment of currently observed radio and device posture events via Firebase AI Logic.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PhosphorTextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = onAnalyzeWithGemini,
+                            enabled = geminiAnalysisState !is GeminiAnalysisState.Loading &&
+                                geminiAnalysisState !is GeminiAnalysisState.Streaming,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PhosphorPrimary,
+                                contentColor = PhosphorBgPrimary
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("gemini_analyze_button")
+                        ) {
+                            Text("ANALYZE OBSERVED EVIDENCE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
 
-                    when (geminiAnalysisState) {
-                        is GeminiAnalysisState.Idle -> Unit
-                        is GeminiAnalysisState.Loading -> {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = PhosphorPrimary, strokeWidth = 2.dp)
-                                Text("Requesting Firebase AI Logic brief...", style = MaterialTheme.typography.bodySmall, color = PhosphorCyan)
+                        when (geminiAnalysisState) {
+                            is GeminiAnalysisState.Idle -> Unit
+                            is GeminiAnalysisState.Loading -> {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = PhosphorPrimary, strokeWidth = 2.dp)
+                                    Text("Requesting Firebase AI Logic brief...", style = MaterialTheme.typography.bodySmall, color = PhosphorCyan)
+                                }
                             }
-                        }
-                        is GeminiAnalysisState.Streaming -> {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = geminiAnalysisState.brief,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = PhosphorTextPrimary
-                            )
-                        }
-                        is GeminiAnalysisState.Success -> {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = geminiAnalysisState.brief,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = PhosphorTextPrimary,
-                                modifier = Modifier.testTag("gemini_brief_success")
-                            )
-                        }
-                        is GeminiAnalysisState.Error -> {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Analysis unavailable: ${geminiAnalysisState.message}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = PhosphorRed,
-                                modifier = Modifier.testTag("gemini_brief_error")
-                            )
+                            is GeminiAnalysisState.Streaming -> {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = geminiAnalysisState.brief,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PhosphorTextPrimary
+                                )
+                            }
+                            is GeminiAnalysisState.Success -> {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = geminiAnalysisState.brief,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PhosphorTextPrimary,
+                                    modifier = Modifier.testTag("gemini_brief_success")
+                                )
+                            }
+                            is GeminiAnalysisState.Error -> {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "Analysis unavailable: ${geminiAnalysisState.message}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PhosphorRed,
+                                    modifier = Modifier.testTag("gemini_brief_error")
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Evidence-First Rogue Cell & RF Intelligence Feed
+            // Radio and transport observations
             item {
                 Text(
                     text = "RADIO & TRANSPORT ANOMALY AUDIT (EVIDENCE-FIRST)",

@@ -114,7 +114,7 @@ fun DashboardScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Live cellular, RF spectrum & device protection",
+                        text = "Live cellular, radio & device readings",
                         style = MaterialTheme.typography.labelMedium,
                         color = PhosphorPrimary,
                         maxLines = 1,
@@ -323,7 +323,7 @@ fun DashboardScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 TelemetryRow("Power Profile", state.serviceState.batteryMode, accentColor = PhosphorCyan)
                 TelemetryRow("Service Callbacks", state.serviceState.callbackCount.toString())
-                TelemetryRow("WorkManager Idle Sync", if (state.serviceState.workManagerScheduled) "SCHEDULED (15m · IDLE)" else "PAUSED")
+                TelemetryRow("Idle Cell Logging", if (state.serviceState.workManagerScheduled) "ON (15 MIN · IDLE)" else "OFF")
             }
 
             // Live Multi-SIM Subscription Telemetry Tiles (TelephonyManager + SubscriptionManager)
@@ -437,12 +437,6 @@ fun DashboardScreen(
                     val freshnessLabel = state.cellular.freshnessMs?.let { "${it / 1000}s ago" } ?: "UNVERIFIED"
                     val confidence = servingEntity?.confidenceLabel ?: state.cellular.status.name
 
-                    val isEncrypted = servingEntity?.isCipheringEncrypted ?: (servingCell.technology != "GSM")
-                    val cipheringLabel = when {
-                        servingCell.technology == "GSM" -> "INSECURE / 2G A5/0"
-                        !isEncrypted -> "UNENCRYPTED RISK"
-                        else -> "ENCRYPTED (NAS/AS)"
-                    }
                     val metrics = listOf(
                         LiveMetricSpec("MCC", servingCell.mcc ?: "N/A", "code", "Mobile Country Code", freshnessLabel, confidence),
                         LiveMetricSpec("MNC", servingCell.mnc ?: "N/A", "code", "Mobile Network Code", freshnessLabel, confidence),
@@ -456,7 +450,7 @@ fun DashboardScreen(
                         LiveMetricSpec("RSRQ", servingCell.rsrq?.let { "$it" } ?: "N/A", "dB", "Reference Signal Quality", freshnessLabel, confidence),
                         LiveMetricSpec("RSSI", (servingCell.rssi ?: servingCell.signalDbm)?.let { "$it" } ?: "N/A", "dBm", "Received Signal Strength", freshnessLabel, confidence),
                         LiveMetricSpec("SINR", servingCell.sinr?.let { "$it" } ?: "N/A", "dB", "Signal-to-Interference-Noise", freshnessLabel, confidence),
-                        LiveMetricSpec("CIPHER", cipheringLabel, if (!isEncrypted || servingCell.technology == "GSM") "ALERT" else "SECURE", "Air-Interface Encryption Status", freshnessLabel, confidence)
+                        LiveMetricSpec("CIPHER", servingEntity?.cipheringAlgorithm?.takeIf { it.isNotBlank() } ?: "N/A", "", "Radio encryption is not reported to apps", freshnessLabel, confidence)
                     )
 
                     metrics.chunked(2).forEach { pair ->

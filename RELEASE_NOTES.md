@@ -7,6 +7,11 @@
 - Release builds exclude the debug App Check provider and developer OpenCellID tokens. Owners should rotate any previously distributed credentials.
 - Read the privacy policy offline from the permission wizard or Settings. Opening the app no longer registers a WARP profile. VPN registration and connection require separate approval. Opening the OpenVPN tab no longer fetches a directory automatically.
 - Release checks verify APK/AAB identity, signatures for signed builds, native library alignment and the bundled notice. Signing is separate from inspection; the paid binaries are not attached to public releases.
+- Cell, Wi-Fi and Bluetooth alerts describe the reading and its possible normal causes. They no longer name an attacker or a surveillance device.
+- The cipher field says that Android does not report it. Earlier builds showed "encrypted" without a measurement.
+- Removed the DNS blocker card. Its switches were saved but never blocked anything. AI analysis and cloud sync are hidden in builds without a Firebase project.
+- Idle cell logging is off until the user turns it on. Earlier builds scheduled it at first launch.
+- Stopping the monitoring service now always unregisters its telephony listeners.
 - The download pages now match the checksum, size and debug signer of the existing 1.0.5 APK.
 
 ## Available download — v1.0.5

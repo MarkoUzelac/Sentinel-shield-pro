@@ -2,7 +2,7 @@
   "package": "com.uzylabs.sentinelshield.prosec",
   "versionName": "1.0.6",
   "versionCode": 10006,
-  "sourceRevision": "30398d01bd1ed1dd56e9644742870b0484d42c48",
+  "sourceRevision": "2b536ae05990d30cf6a764afcdd007054df8667f",
   "signing": "UNSIGNED - inspection only",
   "minSdk": 24,
   "targetSdk": 36,
@@ -45,7 +45,7 @@
     "lib/x86_64/libwg.so": 16384
   },
   "sha256": {
-    "SentinelShieldPRO-1.0.6-release-unsigned.apk": "c8951b674481c314f601c5a794c66ce0c3647eb107b8a608b1e9f57965a9a917",
-    "SentinelShieldPRO-1.0.6-release-unsigned.aab": "d447c8de88cd5a47be60be955306d8d78e07ee0b21bec3603c7826260e94c524"
+    "SentinelShieldPRO-1.0.6-release-unsigned.apk": "544ea257df648ca607a479630fd17f2c69737e7c624b035eea0922512c17d3cf",
+    "SentinelShieldPRO-1.0.6-release-unsigned.aab": "3e01ac1ea33f8e9578ebf7c4a8d258fd84ac1665fb4eaf1a5372cada99654b5c"
   }
 }

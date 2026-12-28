@@ -509,14 +509,14 @@ fun SentinelMainApp(
                             Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(20.dp))
                             Column {
                                 Text(
-                                    text = if (cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.CRITICAL_ANOMALY) "CRITICAL CELLULAR ANOMALY DETECTED" else "HIGH CELLULAR RISK DETECTED",
+                                    text = if (cellAnomalyRisk == com.uzylabs.sentinelshield.prosec.telemetry.CellAnomalyRiskLevel.CRITICAL_ANOMALY) "UNUSUAL CELL READING" else "CELL READING TO REVIEW",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = cellAnomalies.firstOrNull()?.title ?: "Unencrypted base station or TAC mutation detected.",
+                                    text = cellAnomalies.firstOrNull()?.title ?: "A configured rule matched. Open for details.",
                                     fontSize = 10.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -707,6 +707,7 @@ fun SentinelMainApp(
                                     viewModel.startManualScan()
                                 },
                                 isRefreshing = state.isRefreshing,
+                                aiAnalysisAvailable = cloudAuthState.firebaseConfigured,
                                 geminiAnalysisState = geminiAnalysisState,
                                 onAnalyzeWithGemini = { viewModel.analyzeSecurityWithGemini() }
                             )
@@ -765,8 +766,6 @@ fun SentinelMainApp(
                                 onStopService = { viewModel.stopTelemetryService() },
                                 onToggleWorkManager = { viewModel.setBackgroundWorkerEnabled(it) },
                                 onClearHistory = { viewModel.clearPersistedHistory() },
-                                onToggleDnsCategory = { cat, enabled -> viewModel.toggleDnsCategory(cat, enabled) },
-                                onUpdateDnsBlockerConfig = { cfg -> viewModel.updateDnsBlockerConfig(cfg) },
                                 onOpenPermissionWizard = { commandSubTab = CommandSubTab.PERMISSIONS },
                                 onOpenNotifications = { commandSubTab = CommandSubTab.ALERTS },
                                 onOpenEvidenceArchive = { commandSubTab = CommandSubTab.EVIDENCE },

@@ -21,18 +21,16 @@ enum class SentinelSoundEffect(
 
     DETECTION_INFO("Informational Notice", AudioCategory.DETECTION, R.raw.detection_info),
     DETECTION_LOW("Low Severity Advisory", AudioCategory.DETECTION, R.raw.detection_low),
-    DETECTION_HIGH("High Threat Detected", AudioCategory.DETECTION, R.raw.detection_high, "High threat detected", isCritical = true),
-    DETECTION_CRITICAL("Critical Security Alert", AudioCategory.DETECTION, R.raw.detection_critical, "Critical security alert. Immediate review recommended.", isCritical = true),
+    DETECTION_HIGH("High Severity Notice", AudioCategory.DETECTION, R.raw.detection_high, "High severity observation. Review the details.", isCritical = true),
+    DETECTION_CRITICAL("Top Severity Notice", AudioCategory.DETECTION, R.raw.detection_critical, "Unusual observation recorded. Review the details.", isCritical = true),
 
     CELLULAR_ANOMALY("Cellular Anomaly", AudioCategory.CELLULAR, R.raw.cellular_anomaly, "Cellular radio anomaly detected"),
-    IMSI_WARNING("IMSI Catcher Warning", AudioCategory.CELLULAR, R.raw.imsi_warning, "Warning. Tracking area mutation or rogue base station signature detected.", isCritical = true),
+    TRACKING_AREA_NOTICE("Tracking Area Notice", AudioCategory.CELLULAR, R.raw.tracking_area_notice, "The tracking area changed for the same cell. This can be normal network maintenance.", isCritical = true),
 
     NETWORK_ANOMALY("Network Anomaly", AudioCategory.NETWORK, R.raw.network_anomaly, "Network routing anomaly detected"),
-    DNS_THREAT("DNS Threat Blocked", AudioCategory.NETWORK, R.raw.dns_threat, "Malicious DNS query blocked"),
-    FIREWALL_BLOCK("Firewall Egress Blocked", AudioCategory.NETWORK, R.raw.firewall_block),
 
     BLE_DEVICE_DETECTED("BLE Device Discovered", AudioCategory.BLUETOOTH, R.raw.ble_device_detected),
-    TRACKER_WARNING("Suspicious Tracker Alert", AudioCategory.BLUETOOTH, R.raw.tracker_warning, "Warning. Unidentified BLE tracking beacon in proximity.", isCritical = true),
+    TRACKER_WARNING("Bluetooth Tag Nearby", AudioCategory.BLUETOOTH, R.raw.tracker_warning, "A Bluetooth tag was seen nearby.", isCritical = true),
 
     PRIVACY_PROTECTED("Privacy Shield Active", AudioCategory.PRIVACY, R.raw.privacy_protected, "Privacy shield enabled"),
     EVIDENCE_CAPTURED("Evidence Record Logged", AudioCategory.PRIVACY, R.raw.evidence_captured),
@@ -48,7 +46,7 @@ enum class AudioCategory(val displayName: String) {
     UI("User Interface"),
     DETECTION("Security Detections"),
     CELLULAR("Cellular Radio Alerts"),
-    NETWORK("Network & DNS Threats"),
+    NETWORK("Network Alerts"),
     BLUETOOTH("Bluetooth & BLE Beacons"),
     PRIVACY("Privacy & Evidence")
 }

@@ -162,7 +162,10 @@ class CellTelemetryService : Service() {
                     isStarted = true
                     runCatching { registerTelephonyListeners() }
                     startAdaptiveBatteryAwareUpdates()
-                    runCatching { scheduleBackgroundWorker(applicationContext) }
+                    // The idle check is a separate opt-in. Starting the monitor must not turn it on.
+                    if (CellTelemetryWorker.isIdleSyncEnabled(applicationContext)) {
+                        runCatching { scheduleBackgroundWorker(applicationContext) }
+                    }
                 }
 
                 sharedRepository.updateServiceRunning(
@@ -185,18 +188,22 @@ class CellTelemetryService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        // Avoid runBlocking on the main thread; do cleanup asynchronously then cancel.
-        serviceScope.launch {
-            runCatching {
+        // Finish cleanup before cancelling the scope so listeners cannot leak
+        // and the shared repository cannot remain in the running state.
+        isStopping = true
+        try {
+            runBlocking {
                 stateMutex.withLock {
-                    isStopping = true
                     stopActiveMonitoringLocked()
                 }
             }
+        } catch (e: Exception) {
+            android.util.Log.e("CellTelemetryService", "Failed to clean up telemetry service", e)
+        } finally {
+            serviceScope.cancel()
+            runCatching { telephonyExecutor.shutdownNow() }
+            super.onDestroy()
         }
-        serviceScope.cancel()
-        runCatching { telephonyExecutor.shutdownNow() }
-        super.onDestroy()
     }
 
     @Suppress("OVERRIDE_DEPRECATION")

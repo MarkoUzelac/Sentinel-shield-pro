@@ -63,7 +63,7 @@ fun CellAnomalyScreen(
                             color = PhosphorPrimary
                         )
                         Text(
-                            text = "Room-backed heuristic audit for rogue BTS & IMSI catchers",
+                            text = "Rule-based review of recorded cell readings",
                             fontSize = 11.sp,
                             color = TextMuted,
                             fontFamily = JetBrainsMonoFontFamily
@@ -221,7 +221,7 @@ private fun AnomalyFindingCard(finding: CellAnomalyFinding) {
     }
 
     TacticalCard(
-        title = "${finding.type.name} [${finding.riskLevel.displayName.uppercase()}]",
+        title = "HEURISTIC · ${finding.riskLevel.displayName.uppercase()}",
         icon = typeIcon
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

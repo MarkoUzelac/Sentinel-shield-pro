@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
  * from the Quick Settings shade when required telemetry permissions are granted.
  */
 @RequiresApi(Build.VERSION_CODES.N)
-class ImsiScannerTileService : TileService() {
+class CellWatchTileService : TileService() {
 
     private var tileScope: CoroutineScope? = null
     private var stateJob: Job? = null
@@ -131,7 +131,7 @@ class ImsiScannerTileService : TileService() {
         ) == PackageManager.PERMISSION_GRANTED
 
         tile.icon = Icon.createWithResource(applicationContext, R.drawable.ic_sentinel_notification)
-        tile.label = getString(R.string.qs_tile_imsi_scanner_label)
+        tile.label = getString(R.string.qs_tile_cell_watch_label)
         tile.state = when {
             !hasLocation -> Tile.STATE_INACTIVE
             isRunning -> Tile.STATE_ACTIVE

@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import com.uzylabs.sentinelshield.prosec.model.BleEvidence
 import com.uzylabs.sentinelshield.prosec.model.CellEvidence
 import com.uzylabs.sentinelshield.prosec.model.CellularSnapshot
-import com.uzylabs.sentinelshield.prosec.model.DnsBlockerConfig
 import com.uzylabs.sentinelshield.prosec.model.EvidenceStatus
 import com.uzylabs.sentinelshield.prosec.model.GpsEvidence
 import com.uzylabs.sentinelshield.prosec.model.NetworkEvidence
@@ -323,7 +322,7 @@ class BridgeIntegrityUiTest {
             MyApplicationTheme(reducedMotion = true) {
                 VpnSettingsScreen(
                     state = state,
-                    vpnState = VpnTunnelState(dnsBlockerConfig = DnsBlockerConfig()),
+                    vpnState = VpnTunnelState(),
                     openCellIdConfig = OpenCellIdConfig(),
                     customSatelliteUrl = "",
                     permissionState = PermissionDashboardState(),
@@ -333,8 +332,6 @@ class BridgeIntegrityUiTest {
                     onStartService = {},
                     onStopService = {},
                     onToggleWorkManager = {},
-                    onToggleDnsCategory = { _, _ -> },
-                    onUpdateDnsBlockerConfig = {},
                     onOpenPermissionWizard = {},
                     onOpenNotifications = {},
                     onOpenEvidenceArchive = {},

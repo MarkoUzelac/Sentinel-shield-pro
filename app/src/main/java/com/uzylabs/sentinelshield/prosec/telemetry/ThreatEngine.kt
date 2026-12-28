@@ -9,7 +9,7 @@ import java.util.TimeZone
 /**
  * Evidence-based Threat and Anomaly Engine.
  * Evaluates real telemetry across cellular, Wi-Fi, BLE beacon, and network domains.
- * Never invents threats, IMSI catchers, or arbitrary security scores.
+ * Never invents findings or arbitrary security scores.
  */
 class ThreatEngine {
 
@@ -46,7 +46,7 @@ class ThreatEngine {
                         title = "2G / Legacy Radio Connection Active",
                         classification = ThreatClassification.POTENTIAL_ANOMALY,
                         category = "CELLULAR",
-                        summary = "Device is connected via ${serving.technology}. Legacy 2G networks lack mutual authentication and expose users to interception risks.",
+                        summary = "Device is connected via ${serving.technology}. 2G has weaker security than 4G and 5G. Coverage gaps can cause this.",
                         evidenceDetails = "Observed Tech: ${serving.technology}, CI: ${serving.cellId ?: "N/A"}, AreaCode: ${serving.areaCode ?: "N/A"}, Signal: ${serving.signalDbm?.let { "$it dBm" } ?: "UNAVAILABLE"}",
                         provenance = cellular.provenance,
                         timestamp = timestamp,
@@ -120,7 +120,7 @@ class ThreatEngine {
             if ("EVIL_TWIN_MIXED_SECURITY" in wifi.auditFlags) {
                 findings += ThreatFinding(
                     id = "WIFI_EVIL_TWIN_SUSPECTED",
-                    title = "Same-SSID Security Mismatch (Evil Twin Risk)",
+                    title = "Same Wi-Fi Name, Different Security",
                     classification = ThreatClassification.POTENTIAL_ANOMALY,
                     category = "WIFI",
                     summary = "Another nearby BSSID broadcasts '${wifi.connectedSsid}' with unencrypted OPEN/WEP security alongside your encrypted AP.",
@@ -173,10 +173,10 @@ class ThreatEngine {
                 val sample = nearbyTrackers.first()
                 findings += ThreatFinding(
                     id = "BLE_TRACKER_PROXIMITY",
-                    title = "Close-Range BLE Tracker Beacon Detected (${nearbyTrackers.size})",
+                    title = "Bluetooth Tag Nearby (${nearbyTrackers.size})",
                     classification = ThreatClassification.POTENTIAL_ANOMALY,
                     category = "BLUETOOTH",
-                    summary = "Observed ${nearbyTrackers.size} BLE tracker frame(s) within strong proximity (>= -75 dBm).",
+                    summary = "Observed ${nearbyTrackers.size} Bluetooth tag signal(s) at -75 dBm or stronger. This does not show who owns a tag or whether it is following you.",
                     evidenceDetails = "Protocol=${sample.beaconProtocol ?: sample.deviceCategory}, Id=${sample.beaconIdentifier ?: sample.address}, MAC=${sample.address}, RSSI=${sample.rssi} dBm",
                     provenance = ble.provenance,
                     timestamp = timestamp,
@@ -202,10 +202,10 @@ class ThreatEngine {
             } else {
                 findings += ThreatFinding(
                     id = "NETWORK_VPN_ENCRYPTED",
-                    title = "Active VPN Tunnel Verified",
+                    title = "VPN Interface Active",
                     classification = ThreatClassification.VERIFIED,
                     category = "NETWORK",
-                    summary = "All egress traffic is routed through verified virtual tunnel interface ${vpn.vpnInterface ?: "tun0"}.",
+                    summary = "Android reports an active VPN interface (${vpn.vpnInterface ?: "tun"}). The profile decides which traffic uses it.",
                     evidenceDetails = "Interface: ${vpn.vpnInterface ?: "tun"}, Status: ${vpn.verifiedState}",
                     provenance = vpn.provenance,
                     timestamp = timestamp,
@@ -218,7 +218,7 @@ class ThreatEngine {
         if (findings.none { it.classification == ThreatClassification.POTENTIAL_ANOMALY || it.classification == ThreatClassification.VERIFIED }) {
             findings += ThreatFinding(
                 id = "SYSTEM_INTEGRITY_NORMAL",
-                title = "No Anomalies Detected in Telemetry",
+                title = "No Configured Rule Matched",
                 classification = ThreatClassification.NO_DETECTED_ANOMALY,
                 category = "SYSTEM",
                 summary = "Active cellular, Wi-Fi, BLE, and network telemetry match expected operational parameters.",

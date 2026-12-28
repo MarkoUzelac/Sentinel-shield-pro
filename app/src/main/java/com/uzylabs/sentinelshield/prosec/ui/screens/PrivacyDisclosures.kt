@@ -55,6 +55,7 @@ internal fun PrivacyPolicyButton() {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(policy, modifier = Modifier.testTag("privacy_notice"))
+                    ExternalLink("Email a privacy question", "mailto:kontakt@markouzelacuzy.com")
                     ExternalLink("Open public inquiry form", "https://github.com/MarkoUzelac/Sentinel-shield-pro/issues/new")
                 }
             },

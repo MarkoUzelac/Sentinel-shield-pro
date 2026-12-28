@@ -2,7 +2,7 @@
 
 **Current status: NOT VERIFIED.** This checklist distinguishes source/build checks from Google Play Console and real-device checks.
 
-The [1.0.6 candidate folder](../release/1.0.6/) contains the listing drafts and explains the separate local signing and inspection paths. Public project pages must not host the paid APK or AAB.
+Use the [Play Console guide](PLAY_CONSOLE_SUBMISSION.md) for the price, Data safety, content rating and declaration answers. The [1.0.6 candidate folder](../release/1.0.6/) contains the listing drafts and explains the separate local signing and inspection paths. Public project pages must not host the paid APK or AAB.
 
 ## Repository/build checks
 

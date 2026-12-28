@@ -9,5 +9,5 @@
 | Cellular & Network Telemetry | `CellRepository.kt`, `CellTelemetryService.kt` | Implemented & Verified | Telemetry worker tests |
 | Wi-Fi & BLE Discovery | `WifiAnalysisScreen.kt`, `RadarScreen.kt` | Implemented & Verified | Scanner tests |
 | GNSS & Tactical Map | `TacticalMapScreen.kt`, `GnssMonitorScreen.kt` | Implemented & Verified | Geospatial engine tests |
-| VPN & WireGuard/OpenVPN | `VpnRepository.kt`, `SentinelVpnService.kt` | Implemented & Verified | VpnService & DNS blocker tests |
+| VPN & WireGuard/OpenVPN | `VpnRepository.kt`, `SentinelVpnService.kt` | Implemented & Verified | VpnService tests. The app has no DNS blocker |
 | Notifications & Diagnostics | `NotificationCenterScreen.kt`, `ExportManager.kt` | Implemented & Verified | Export & notification unit tests |

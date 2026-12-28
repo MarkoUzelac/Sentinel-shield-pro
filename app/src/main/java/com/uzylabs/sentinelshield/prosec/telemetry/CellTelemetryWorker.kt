@@ -103,7 +103,7 @@ class CellTelemetryWorker(
         fun isIdleSyncEnabled(context: Context): Boolean =
             context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_IDLE_SYNC_ENABLED, true)
+                .getBoolean(KEY_IDLE_SYNC_ENABLED, false)
 
         fun setIdleSyncEnabled(context: Context, enabled: Boolean) {
             context.applicationContext

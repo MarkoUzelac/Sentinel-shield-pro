@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Standalone Sentinel Shield PRO release runner.
-# Runs on Linux with JDK 17 + Android SDK; no GitHub Actions runner required.
+# Runs on Linux with JDK 21 + Android SDK; no GitHub Actions runner required.
 set -Eeuo pipefail
 IFS=$'\n\t'
 
@@ -69,10 +69,10 @@ test_build(){
 check_features(){
   local source="app/src/main/java/com/uzylabs/sentinelshield/prosec" manifest="app/src/main/AndroidManifest.xml"
   test -s "$source/data/local/ForensicDataExporter.kt" || die "ForensicDataExporter is missing."
-  test -s "$source/telemetry/ImsiScannerTileService.kt" || die "ImsiScannerTileService is missing."
+  test -s "$source/telemetry/CellWatchTileService.kt" || die "CellWatchTileService is missing."
   grep -Fq 'PathMeasure' "$source/ui/components/RealTimeSignalChart.kt" || die "PathMeasure chart animation is missing."
   grep -Fq 'PhosphorPrimary' "$source/ui/components/RealTimeSignalChart.kt" || die "PhosphorPrimary styling is missing."
-  grep -Fq 'ImsiScannerTileService' "$manifest" || die "IMSI Quick Settings tile is not registered in manifest."
+  grep -Fq 'CellWatchTileService' "$manifest" || die "Cell Watch Quick Settings tile is not registered in manifest."
   grep -Fq 'android.permission.BIND_QUICK_SETTINGS_TILE' "$manifest" || die "Quick Settings binding permission is missing."
   grep -Fq 'android.service.quicksettings.action.QS_TILE' "$manifest" || die "Quick Settings tile intent action is missing."
 }

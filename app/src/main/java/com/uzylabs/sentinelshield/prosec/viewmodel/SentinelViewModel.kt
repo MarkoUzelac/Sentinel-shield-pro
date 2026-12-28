@@ -137,7 +137,7 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
             when (finding.riskLevel) {
                 CellAnomalyRiskLevel.CRITICAL_ANOMALY -> {
                     if (finding.type == CellAnomalyType.TAC_MUTATION_SAME_CELL) {
-                        audioManager.playAnomaly(SentinelSoundEffect.IMSI_WARNING, finding.type.name + finding.technicalEvidence.hashCode())
+                        audioManager.playAnomaly(SentinelSoundEffect.TRACKING_AREA_NOTICE, finding.type.name + finding.technicalEvidence.hashCode())
                     } else {
                         audioManager.playAnomaly(SentinelSoundEffect.DETECTION_CRITICAL, finding.type.name + finding.technicalEvidence.hashCode())
                     }
@@ -753,14 +753,6 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     fun runIpLeakCheck() = vpnRepository.runIpCheck()
     fun fetchFreeOpenVpnDirectory() = vpnRepository.fetchFreeOpenVpnDirectory()
     fun selectOpenVpnServer(ip: String) = vpnRepository.selectOpenVpnServer(ip)
-    fun updateDnsBlockerConfig(config: DnsBlockerConfig) {
-        vpnRepository.updateDnsBlockerConfig(config)
-        scheduleCloudPreferencesSync()
-    }
-    fun toggleDnsCategory(category: IocCategory, enabled: Boolean) {
-        vpnRepository.toggleDnsCategory(category, enabled)
-        scheduleCloudPreferencesSync()
-    }
     fun exportSelectedOpenVpnProfile(onReady: (Result<android.net.Uri>) -> Unit) {
         viewModelScope.launch {
             onReady(vpnRepository.exportSelectedOpenVpnProfile())
@@ -1119,14 +1111,6 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     }
 
     private suspend fun applyCloudPreferencesLocally(cloudPrefs: CloudAppPreferences) {
-        vpnRepository.updateDnsBlockerConfig(
-            DnsBlockerConfig(
-                spywareC2Enabled = cloudPrefs.dnsSpywareC2Enabled,
-                malwareEnabled = cloudPrefs.dnsMalwareEnabled,
-                trackersEnabled = cloudPrefs.dnsTrackersEnabled,
-                includeUnverified = cloudPrefs.dnsIncludeUnverified
-            )
-        )
         val mappedCategories = cloudPrefs.notifEnabledCategories
             .mapNotNull { name -> NotificationCategory.entries.firstOrNull { it.name == name } }
             .toSet()
@@ -1241,7 +1225,6 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
         if (!_cloudAuthState.value.isSignedIn || activeCloudUid == null) return
         viewModelScope.launch {
             repo.syncPreferences(
-                dnsConfig = vpnRepository.vpnState.value.dnsBlockerConfig,
                 notificationPrefs = notificationRepository.preferences.value,
                 audioPrefs = audioPreferencesRepository.preferences.value,
                 telemetryRefreshSeconds = _systemState.value.autoRefreshIntervalSec,
@@ -1253,7 +1236,6 @@ class SentinelViewModel(application: Application) : AndroidViewModel(application
     private suspend fun performCloudSyncInternal(repo: FirestoreSyncRepository) {
         _cloudSyncSummary.update { it.copy(status = CloudSyncStatus.SYNCING, errorMessage = null) }
         val prefsResult = repo.syncPreferences(
-            dnsConfig = vpnRepository.vpnState.value.dnsBlockerConfig,
             notificationPrefs = notificationRepository.preferences.value,
             audioPrefs = audioPreferencesRepository.preferences.value,
             telemetryRefreshSeconds = _systemState.value.autoRefreshIntervalSec,

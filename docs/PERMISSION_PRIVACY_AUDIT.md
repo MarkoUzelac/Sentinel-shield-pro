@@ -9,7 +9,7 @@ The manifest does not request `READ_PHONE_NUMBERS` or `READ_SMS`. This is not a 
 - `READ_PHONE_STATE`: Optional SIM and carrier details.
 - `ACCESS_WIFI_STATE`: Wi-Fi connection and access point information where Android permits it.
 - `BLUETOOTH_SCAN` & `BLUETOOTH_CONNECT`: BLE security scanner.
-- `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_LOCATION`: User-started monitoring that can continue while another app is visible.
+- `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_LOCATION`: User-started monitoring that can continue while another app is visible. Idle cell logging is a separate WorkManager option and is off by default.
 - `POST_NOTIFICATIONS`: Security alert notifications.
 
 ## Data Governance
