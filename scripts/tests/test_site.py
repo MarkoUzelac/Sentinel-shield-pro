@@ -32,7 +32,7 @@ class ProjectPageTest(unittest.TestCase):
                     url = urlsplit(link)
                     self.assertNotIn(Path(url.path).suffix, {".apk", ".aab"})
                     if url.scheme:
-                        self.assertEqual(url.scheme, "https")
+                        self.assertIn(url.scheme, {"https", "mailto"})
                     elif url.path:
                         file = (page.parent / url.path).resolve()
                         self.assertTrue(file.is_relative_to(SITE) and file.is_file())
