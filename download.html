@@ -34,9 +34,10 @@
     dd { margin: 0; overflow-wrap: anywhere; }
     .shots { display: flex; flex-wrap: wrap; gap: 12px; }
     img.shot { width: 100%; max-width: 280px; border-radius: 12px; border: 1px solid var(--line); }
-    [data-lang="hr"] { display: none; }
-    html[lang="hr"] [data-lang="en"] { display: none; }
+    [data-lang="hr"], a.button[data-lang="hr"] { display: none; }
+    html[lang="hr"] [data-lang="en"], html[lang="hr"] a.button[data-lang="en"] { display: none; }
     html[lang="hr"] [data-lang="hr"] { display: revert; }
+    html[lang="hr"] a.button[data-lang="hr"] { display: inline-block; }
     @media (max-width: 640px) { dl { grid-template-columns: 1fr; } }
   </style>
 </head>
