@@ -123,7 +123,7 @@ jobs:
           )
 
       - name: Upload TEST APK and verification reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sentinel-shield-test-${{ github.run_number }}
           path: |
