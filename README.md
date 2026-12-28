@@ -22,7 +22,11 @@ Version **1.0.6 (10006)** is intended for paid distribution through Google Play.
 
 The recommended launch price is 5.99 EUR. See the [Play Console guide](docs/PLAY_CONSOLE_SUBMISSION.md).
 
-GitHub Pages serves the `gh-pages` branch. The [policy workflow](.github/workflows/pages.yml) copies [`site/legal/privacy.html`](site/legal/privacy.html) there from `main`. The public policy URL is <https://markouzelac.github.io/Sentinel-shield-pro/legal/privacy.html>.
+GitHub Pages serves the `gh-pages` branch. The public site source is in [`web/`](web/). The [Pages workflow](.github/workflows/pages.yml) builds that site, copies [`site/legal/privacy.html`](site/legal/privacy.html) and [`download.html`](download.html), and publishes the result.
+
+- Public site: <https://markouzelac.github.io/Sentinel-shield-pro/>
+- Download page: <https://markouzelac.github.io/Sentinel-shield-pro/download.html>
+- Privacy policy: <https://markouzelac.github.io/Sentinel-shield-pro/legal/privacy.html>
 
 ## Historical 1.0.5 debug download
 
@@ -30,7 +34,8 @@ The following links are for the **1.0.5 debug test APK** only. It is not a produ
 
 | Link | What it is |
 |---|---|
-| [Download page](download.html) | Browser page with install steps and screenshots |
+| [Download page](https://markouzelac.github.io/Sentinel-shield-pro/download.html) | Public browser page with install steps and screenshots |
+| [Download page source](download.html) | The same page in this repository |
 | [Install guide](docs/DOWNLOAD.md) | Plain-text download and install instructions |
 | [SentinelShieldPRO-1.0.5-debug.apk](release/SentinelShieldPRO-1.0.5-debug.apk) | Debug APK, 91,028,673 bytes |
 | [SHA256SUMS-1.0.5-debug.txt](release/SHA256SUMS-1.0.5-debug.txt) | Checksum for that APK |

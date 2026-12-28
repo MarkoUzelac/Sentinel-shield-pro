@@ -10,7 +10,8 @@ This page is the download and install guide for the 1.0.5 debug test build.
 |---|---|
 | [SentinelShieldPRO-1.0.5-debug.apk](../release/SentinelShieldPRO-1.0.5-debug.apk) | Debug test APK |
 | [SHA256SUMS-1.0.5-debug.txt](../release/SHA256SUMS-1.0.5-debug.txt) | SHA-256 of that exact APK |
-| [Download page](../download.html) | Browser download page |
+| [Download page](https://markouzelac.github.io/Sentinel-shield-pro/download.html) | Public browser download page |
+| [Download page source](../download.html) | The same page in this repository |
 
 - Package: `com.uzylabs.sentinelshield.prosec`
 - Version name: `1.0.5`

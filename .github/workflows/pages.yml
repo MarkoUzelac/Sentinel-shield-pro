@@ -1,12 +1,14 @@
-name: Sentinel Shield PRO · Publish privacy policy
+name: Sentinel Shield PRO · Publish GitHub Pages
 
-# GitHub Pages serves the gh-pages branch, which also holds the project site.
-# Copy only the policy there, so the public page matches the copy bundled in the app.
+# GitHub Pages serves the gh-pages branch.
+# Build the public site from web/, then copy the privacy policy and download page.
 on:
   push:
     branches: [main]
     paths:
       - "site/legal/**"
+      - "web/**"
+      - "download.html"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -27,22 +29,42 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate the policy page
         run: python3 -B -m unittest discover -s scripts/tests -p test_site.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the public site
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          test -f dist/index.html
+          test -f dist/404.html
+          test -f dist/.nojekyll
+          ! grep -R --include='*.html' --include='*.js' --include='*.css' -E 'href="/assets/|src="/assets/' dist
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: gh-pages
           path: gh-pages
-      - name: Update legal/privacy.html on gh-pages
+      - name: Publish the site, privacy policy and download page
         run: |
           set -euo pipefail
+          find gh-pages -mindepth 1 -maxdepth 1 ! -name legal ! -name .git -exec rm -rf {} +
+          cp -a web/dist/. gh-pages/
           mkdir -p gh-pages/legal
           cp site/legal/privacy.html gh-pages/legal/privacy.html
+          cp download.html gh-pages/download.html
+          test -f gh-pages/index.html
+          test -f gh-pages/download.html
+          test -f gh-pages/legal/privacy.html
           cd gh-pages
-          git add legal/privacy.html
+          git add -A
           if git diff --cached --quiet; then
-            echo "The public policy is already current."
+            echo "The public site is already current."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update privacy policy from ${GITHUB_SHA::7}"
+          git commit -m "Publish site from ${GITHUB_SHA::7}"
           git push origin HEAD:gh-pages

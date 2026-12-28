@@ -7,6 +7,8 @@ local.properties
 /build/
 /app/build/
 /dist/
+/web/node_modules/
+/web/dist/
 /release/*/unsigned/
 /release/*/signed/
 *.apk
