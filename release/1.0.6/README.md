@@ -20,13 +20,13 @@ Follow the [runner setup](../../scripts/runner/README.md). Use `bash scripts/run
 
 The verifier checks the package, version, non-debuggable flags, bundled privacy notice, bundle validity, native and ZIP alignment, VPN service permission and signing mode. It does not verify Play eligibility or hardware behavior. Keep signing materials, mapping files and binaries out of Git.
 
-### Local inspection · December 27, 2026
+### Local inspection · December 28, 2026
 
-Both unsigned files identify [Android source 30398d0](https://github.com/MarkoUzelac/Sentinel-shield-pro/commit/30398d01bd1ed1dd56e9644742870b0484d42c48). The APK is 61,529,310 bytes and the AAB is 34,014,657 bytes. The checksums in the report apply to these files only, not to a subsequent build or signed upload.
+Both unsigned files identify [Android source 2b536ae](https://github.com/MarkoUzelac/Sentinel-shield-pro/commit/2b536ae05990d30cf6a764afcdd007054df8667f). The APK is 61,499,694 bytes and the AAB is 33,975,598 bytes. The checksums in the report apply to these files only, not to a subsequent build or signed upload.
 
-- 136 Android unit/Robolectric tests passed, none skipped. Debug and release lint each reported 93 warnings and no errors.
+- 138 Android unit/Robolectric tests passed, none skipped. Debug and release lint each reported 95 warnings and no errors.
 - R8 and resource shrinking completed. Bundletool 1.18.3 validated the bundle. The APK passed 16 KB ZIP alignment and all 12 packaged 64-bit libraries passed the ELF LOAD alignment check in both archives.
-- The ordinary signing check stopped because owner signing inputs were unavailable. No signed build, physical device pass, Play review or store publication is claimed.
+- Owner signing inputs were unavailable. No signed build, physical device pass, Play review or store publication is claimed.
 
 ## Before offering the app for sale
 

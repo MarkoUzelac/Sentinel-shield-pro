@@ -17,7 +17,7 @@ Sentinel Shield PRO is a diagnostic and security-awareness tool. Its findings ar
 - [x] The historical 1.0.5 download metadata matches the committed debug APK, and the web workflow always verifies it with `scripts/verify-debug-download.py`.
 - [x] The privacy policy is available offline in the app and in `site/legal/privacy.html`. WARP registration and VPN connection require separate approval.
 
-The earlier unsigned 1.0.6 inspection build from Android source `30398d0` passed 136 Android unit/Robolectric tests; debug and release lint reported 93 warnings each and no errors. Those results apply only to that earlier build. Rebuild and retest the final release commit.
+The unsigned 1.0.6 inspection build from Android source `2b536ae` passed 138 Android unit/Robolectric tests; debug and release lint reported 95 warnings each and no errors. Those results apply only to that build. Rebuild and retest the final release commit.
 
 ## 1. Build and signing
 
