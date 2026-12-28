@@ -16,11 +16,13 @@ Sentinel Shield PRO is a Kotlin and Jetpack Compose app for reading what Android
 
 ## 1.0.6 · Google Play candidate
 
-[Project page](site/) · [Release folder](release/1.0.6/) · [Release notes](RELEASE_NOTES.md) · [Play checklist](docs/GOOGLE_PLAY_RELEASE_CHECKLIST.md) · [Production release checklist](PRODUCTION_RELEASE_CHECKLIST.md)
+[Project page](site/) · [Release folder](release/1.0.6/) · [Release notes](RELEASE_NOTES.md) · [Play Console guide](docs/PLAY_CONSOLE_SUBMISSION.md) · [Play checklist](docs/GOOGLE_PLAY_RELEASE_CHECKLIST.md) · [Production release checklist](PRODUCTION_RELEASE_CHECKLIST.md)
 
 Version **1.0.6 (10006)** is intended for paid distribution through Google Play. It is not yet published. The candidate includes dark-mode and themed radar icons, an offline privacy policy, and separate controls for WARP setup and VPN connections. Signed and unsigned release outputs stay off the public site.
 
-The responsive site lives in [`site/`](site/). For hosting, select **GitHub Actions** under [Settings → Pages](https://github.com/MarkoUzelac/Sentinel-shield-pro/settings/pages). The [Pages workflow](.github/workflows/pages.yml) publishes static assets only from `main`. Use the verified Pages deployment URL plus `legal/privacy.html` for the policy once live.
+The recommended launch price is 5.99 EUR. See the [Play Console guide](docs/PLAY_CONSOLE_SUBMISSION.md).
+
+GitHub Pages serves the `gh-pages` branch. The [policy workflow](.github/workflows/pages.yml) copies [`site/legal/privacy.html`](site/legal/privacy.html) there from `main`. The public policy URL is <https://markouzelac.github.io/Sentinel-shield-pro/legal/privacy.html>.
 
 ## Historical 1.0.5 debug download
 
@@ -167,7 +169,7 @@ Read [docs/ABOUT.md](docs/ABOUT.md), [docs/PERMISSION_PRIVACY_AUDIT.md](docs/PER
 
 ## Build from source
 
-Requirements: JDK 17 or 21, Android SDK with platforms 36 and 36.1 and Build Tools 36.0.0, and the repository Gradle wrapper.
+Requirements: JDK 21, Android SDK with platforms 36 and 36.1 and Build Tools 36.0.0, and the repository Gradle wrapper.
 
 ```bash
 git clone https://github.com/MarkoUzelac/Sentinel-shield-pro.git
